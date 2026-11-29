@@ -51,8 +51,8 @@ GIG_P_MAX: float = 50.0
 #: Positive prior scales, including those below this floor, are preserved.
 B_POST_FLOOR: float = 1e-6
 
-#: Shape margin above one for the same-family VG/NInvG reference used by EM.
-ALPHA_REFERENCE_MARGIN: float = 0.1
+#: Minimum mixing-moment product when EM substitutes a divergent VG/NInvG moment.
+EM_REFERENCE_PRODUCT: float = 11.0
 
 #: Shape margin above the VG density or inverse-moment threshold in ``fit(alpha_min=...)``.
 ALPHA_MIN_MARGIN: float = 0.1

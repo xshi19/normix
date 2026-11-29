@@ -29,7 +29,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from normix.utils.constants import MOMENT_CANCEL_ATOL
+from normix.utils.constants import EM_REFERENCE_PRODUCT, MOMENT_CANCEL_ATOL
 
 
 def _moment_origin(mu: jax.Array, E_inv_Y: jax.Array) -> jax.Array:
@@ -37,6 +37,24 @@ def _moment_origin(mu: jax.Array, E_inv_Y: jax.Array) -> jax.Array:
     finite = jnp.isfinite(E_inv_Y)
     cancel = jnp.finfo(jnp.float64).eps * jnp.where(finite, E_inv_Y, 0.0) * jnp.sum(mu ** 2)
     return jnp.where(~finite | (cancel > MOMENT_CANCEL_ATOL), mu, jnp.zeros_like(mu))
+
+
+def _finite_em_moment(moment, reciprocal, log_bound, at_pole):
+    r"""Complete a divergent VG or NInvG moment for EM.
+
+    For VG, Jensen gives :math:`E[1/Y]\ge\exp(-E[\log Y])` and
+    :math:`E[Y]=\alpha/\beta`. For NInvG it gives
+    :math:`E[Y]\ge\exp(E[\log Y])` and :math:`E[1/Y]=\alpha/\beta`.
+    The two log moments are :math:`\psi(\alpha)-\log\beta` for VG and
+    :math:`\log\beta-\psi(\alpha)` for NInvG. Both exponential bounds equal
+    :math:`\beta\exp(-\psi(\alpha))`.
+    Requiring a product of at least :math:`c=11=1.1/(1.1-1)` gives the
+    second lower bound :math:`c\beta/\alpha` on the missing moment.
+    """
+    missing = at_pole & ~jnp.isfinite(moment)
+    product_bound = EM_REFERENCE_PRODUCT / jnp.where(missing, reciprocal, 1.0)
+    jensen_bound = jnp.exp(jnp.where(missing, log_bound, 0.0))
+    return jnp.where(missing, jnp.maximum(product_bound, jensen_bound), moment)
 
 
 def _combine_split(eta_fin: jax.Array, m: jax.Array, v: jax.Array) -> jax.Array:

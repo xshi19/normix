@@ -17,7 +17,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from scipy.special import digamma
+from scipy.special import digamma, polygamma
 
 from normix import FactorNormalInverseGamma, FactorVarianceGamma, Gamma
 from normix.distributions.variance_gamma import VarianceGamma
@@ -35,6 +35,7 @@ from normix.fitting.eta_rules import (
     AffineUpdate,
 )
 from normix.fitting.shrinkage_targets import (
+    _em_reference_eta,
     eta0_from_model,
     eta0_isotropic,
     eta0_diagonal,
@@ -136,12 +137,10 @@ def test_compute_eta_round_trip(dist_name):
         err_msg=f"{dist_name} gamma not recovered from compute_eta_from_model",
     )
 
-@pytest.mark.parametrize("alpha", [0.05, 0.1, 0.2, 1.0, 1.01, 1.05, 1.1, 2.0])
+@pytest.mark.parametrize("alpha", [0.05, 0.1, 0.2, 0.5, 1.0, 1.01, 1.05, 1.1, 1.5])
 @pytest.mark.parametrize("full,factor", [(VarianceGamma, FactorVarianceGamma),
                                          (NormalInverseGamma, FactorNormalInverseGamma)])
 def test_prior_moments_and_em_reference(alpha, full, factor):
-    from normix.fitting.shrinkage_targets import _em_reference_eta
-
     params = dict(mu=jnp.array([1.0]), gamma=jnp.array([0.5]), alpha=alpha, beta=2.0)
     model = full.from_classical(**params, sigma=jnp.array([[2.0]]))
     fa = factor.from_classical(**params, F=jnp.array([[1.0]]), D=jnp.array([1.0]))
@@ -165,16 +164,23 @@ def test_prior_moments_and_em_reference(alpha, full, factor):
                            eta0_isotropic(m, 1.0)):
                 check(target, alpha)
         ref = _em_reference_eta(m)
-        check(ref, max(alpha, 1.1))
-        if alpha >= 1.1:
-            for field in vars(eta):
-                np.testing.assert_array_equal(getattr(eta, field), getattr(ref, field))
+        for field in vars(eta):
+            public = np.asarray(getattr(eta, field))
+            finite = np.isfinite(public)
+            np.testing.assert_array_equal(np.asarray(getattr(ref, field))[finite], public[finite])
+        if alpha <= 1:
+            m_ref = ref.E_inv_Y if full is VarianceGamma else ref.E_Y
+            np.testing.assert_allclose(m_ref, max(22 / alpha, 2 * np.exp(-digamma(alpha))),
+                                       rtol=1e-12)
+            assert ref.E_inv_Y * ref.E_Y >= 11
+        assert -jnp.log(ref.E_inv_Y) <= ref.E_log_Y <= jnp.log(ref.E_Y)
         assert all(np.isfinite(v).all() for v in jax.tree.leaves(ref))
         for finite_eta in ([ref, eta] if alpha > 1.0 else [ref]):
             fitted = m.m_step_normal(finite_eta)
             np.testing.assert_allclose(fitted.mu, m.mu, atol=1e-12)
             np.testing.assert_allclose(fitted.gamma, m.gamma, atol=1e-12)
-            np.testing.assert_allclose(fitted.sigma(), m.sigma(), atol=2e-8, rtol=0)
+            scatter_roundoff = 8 * np.finfo(float).eps * np.max(np.abs(finite_eta.E_XXT_inv_Y))
+            np.testing.assert_allclose(fitted.sigma(), m.sigma(), atol=2e-8 + scatter_roundoff, rtol=0)
 
 
 @pytest.mark.parametrize("full,factor", [(VarianceGamma, FactorVarianceGamma),
@@ -191,6 +197,12 @@ def test_half_moment_existence(full, factor, alpha):
     np.testing.assert_array_equal(joint_eta[3:5], m.mean())
     eta = fa.compute_eta_from_model()
     np.testing.assert_array_equal(eta.origin, m.mu)
+    for model in (m, fa):
+        ref = _em_reference_eta(model)
+        assert all(np.isfinite(v).all() for v in jax.tree.leaves(ref))
+        recovered = model.m_step_normal(ref)
+        np.testing.assert_allclose(recovered.mu, model.mu, atol=1e-12)
+        np.testing.assert_allclose(recovered.gamma, model.gamma, atol=1e-12)
     if full is VarianceGamma:
         expected = np.inf if alpha <= 0.5 else 0.5
         assert joint_eta[6] == expected
@@ -207,13 +219,14 @@ def test_half_moment_existence(full, factor, alpha):
 
 
 @pytest.mark.parametrize("factor", [FactorVarianceGamma, FactorNormalInverseGamma])
-def test_factor_public_prior_under_vmap(factor):
+@pytest.mark.parametrize("reference", [False, True])
+def test_factor_prior_under_vmap(factor, reference):
     def prior(a):
         model = factor.from_classical(mu=jnp.zeros(1), gamma=jnp.zeros(1), F=jnp.ones((1, 1)),
                                       D=jnp.ones(1), alpha=a, beta=2.0)
-        return model.compute_eta_from_model()
+        return _em_reference_eta(model) if reference else model.compute_eta_from_model()
 
-    shapes = jnp.array([0.2, 0.75, 1.0, 1.05, 2.0])
+    shapes = jnp.array([0.05, 0.2, 0.75, 1.0, 1.05, 2.0])
     batched = jax.jit(jax.vmap(prior))(shapes)
     for i, a in enumerate(shapes):
         expected = prior(a)
@@ -250,6 +263,66 @@ def test_prior_pole_under_transforms(full):
     values, grads = jax.jit(jax.vmap(jax.value_and_grad(moment)))(alphas)
     np.testing.assert_allclose(values, [np.inf, np.inf, 40.0])
     np.testing.assert_allclose(grads, [0.0, 0.0, -800.0])
+
+
+@pytest.mark.parametrize("full", [VarianceGamma, NormalInverseGamma])
+def test_em_reference_under_transforms(full):
+    model = full.from_classical(mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1),
+                                alpha=2.0, beta=2.0)
+
+    def moment(alpha):
+        ref = _em_reference_eta(model.replace(alpha=alpha))
+        return ref.E_inv_Y if full is VarianceGamma else ref.E_Y
+
+    alphas = np.array([0.05, 0.5, 1.0, 1.05])
+    values, grads = jax.jit(jax.vmap(jax.value_and_grad(moment)))(jnp.asarray(alphas))
+    bound = 2 * np.exp(-digamma(alphas[0]))
+    np.testing.assert_allclose(values, [bound, 44, 22, 40], rtol=1e-12)
+    np.testing.assert_allclose(grads, [-bound * polygamma(1, alphas[0]), -88, -22, -800],
+                               rtol=1e-12)
+
+
+@pytest.mark.parametrize("full", [VarianceGamma, NormalInverseGamma])
+@pytest.mark.parametrize("alpha,beta", [(0.001, 2.0), (1 + 1e-12, 1e300)])
+def test_em_reference_float64_limit(full, alpha, beta):
+    model = full.from_classical(mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1),
+                                alpha=alpha, beta=beta)
+    log_moment = np.log(beta) - (digamma(alpha) if alpha <= 1 else np.log(alpha - 1))
+    assert log_moment > np.log(np.finfo(float).max)
+    with pytest.raises(eqx.EquinoxRuntimeError, match="EM reference moment exceeds"):
+        _em_reference_eta(model)
+
+
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("full", [VarianceGamma, NormalInverseGamma])
+def test_reference_subordinator_round_trip_at_small_shape(full, backend):
+    model = full.from_classical(mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1),
+                                alpha=0.05, beta=2.0)
+    fit = model.m_step_subordinator(_em_reference_eta(model), backend=backend)
+    np.testing.assert_allclose([fit.alpha, fit.beta], [0.05, 2.0], rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("cls", [VarianceGamma, NormalInverseGamma])
+@pytest.mark.parametrize("inner", [1, 2])
+def test_incremental_small_shape_fit(cls, inner):
+    """Five minibatches from a simulated shape-0.65 law, starting at its batch fit."""
+    rng = np.random.default_rng(2026)
+    g = rng.gamma(0.65, 1.0, 512)
+    if cls is VarianceGamma:
+        y = g
+        alpha, beta, mu, gamma, sigma = 0.819743, 0.456893, 0.001136, -0.050438, 0.330039
+    else:
+        y = 1 / g
+        alpha, beta, mu, gamma, sigma = 0.657554, 0.126448, -0.137853, -0.021516, 6.993397
+    X = jnp.asarray(np.sqrt(y) * rng.normal(size=y.size))[:, None]
+    start = cls.from_classical(alpha=alpha, beta=beta, mu=jnp.array([mu]),
+                               gamma=jnp.array([gamma]), sigma=jnp.array([[sigma]]))
+    fitter = IncrementalEMFitter(inner_iter=inner, batch_size=64, max_steps=5,
+                                 e_step_backend="jax", m_step_backend="jax")
+    fit = fitter.fit(start, X, key=jax.random.PRNGKey(7)).model
+    assert abs(float(fit.alpha) - alpha) < 0.01
+    assert fit.marginal_log_likelihood(X) >= start.marginal_log_likelihood(X) - 0.003
 
 
 def test_incremental_em_heavy_peaked_vg_finite():

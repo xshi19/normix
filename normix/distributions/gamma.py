@@ -364,19 +364,16 @@ def _newton_digamma(
 ) -> jax.Array:
     r"""
     Solve :math:`\psi(\alpha) - \log\alpha = \text{target}` for :math:`\alpha > 0`
-    via Newton iterations.
+    via Newton iterations. The bound
+    :math:`\log\alpha-\psi(\alpha)>1/(2\alpha)` gives a positive
+    initial value below the root for every negative target.
 
     Uses ``jax.lax.while_loop`` (typically converges in <10 steps; capped at
     ``max_iter``). Decorated with ``@jax.jit`` so repeated Python-loop calls
     (e.g. inside the VG/NInvG M-step) hit the XLA cache instead of re-tracing
     the body every time.
     """
-    alpha0 = jnp.where(
-        target >= -2.22,
-        1.0 / (2.0 * (-target)),
-        jnp.exp(-target),
-    )
-    alpha0 = jnp.maximum(alpha0, 0.1)
+    alpha0 = 0.5 / (-target)
 
     def _residual(alpha):
         return jax.scipy.special.digamma(alpha) - jnp.log(alpha) - target
@@ -406,10 +403,7 @@ def _newton_digamma_cpu(target: float, n_iter: int = 20, tol: float = 1e-12) -> 
     import math
     from scipy.special import digamma, polygamma
 
-    if target >= -2.22:
-        alpha = max(1.0 / (2.0 * (-target)), 0.1) if target < 0 else 0.1
-    else:
-        alpha = max(math.exp(-target), 0.1)
+    alpha = 0.5 / (-target) if target < 0 else 0.1
 
     for _ in range(n_iter):
         f = float(digamma(alpha)) - math.log(alpha) - target

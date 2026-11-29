@@ -268,7 +268,7 @@ from there. Never define magic numbers locally in distribution files.
 | `GIG_CLAMP_HI` | `1e6` | Upper clamp for GIG `a`, `b` in the GH M-step |
 | `GIG_P_MAX` | `50.0` | Maximum \|p\| from GIG solver before fallback |
 | `B_POST_FLOOR` | `1e-6` | Floor for posterior GIG scale `b_post` in E-step, applied only when the prior `b = 0` (VG); positive prior scales are kept (E12) |
-| `ALPHA_REFERENCE_MARGIN` | `0.1` | Shape margin above one for the internal VG/NInvG EM reference |
+| `EM_REFERENCE_PRODUCT` | `11.0` | Minimum mixing-moment product when EM substitutes a divergent VG/NInvG moment |
 | `ALPHA_MIN_MARGIN` | `0.1` | Margin ε for the opt-in VG `fit(alpha_min=…)` shape bound: `'density'`→`d/2+ε`, `'inverse_moment'`→`d/2+1+ε` |
 | `SIGMA_REG` | `1e-8` | Covariance regularisation in M-step |
 | `MOMENT_CANCEL_ATOL` | `1e-6` | Statistic producers set `origin = μ` (moments of X−μ) when ε‖μ‖²\|E[1/Y]\| exceeds this (E16) |

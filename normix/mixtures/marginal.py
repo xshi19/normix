@@ -26,8 +26,8 @@ import jax.numpy as jnp
 
 from normix.exponential_family import _normalize_sample_weight, _weighted_mean
 from normix.fitting.eta import (
-    EStepResult, NormalMixtureEta, _combine_split, _half_moments_exist, _moment_origin,
-    _prior_location_moments, _unpack_gig_eta,
+    EStepResult, NormalMixtureEta, _combine_split, _finite_em_moment, _half_moments_exist,
+    _moment_origin, _prior_location_moments, _unpack_gig_eta,
 )
 
 
@@ -253,12 +253,22 @@ class MarginalMixture(eqx.Module):
         r"""Exact :math:`(E[\log Y],E[1/Y],E[Y])` from the subordinator's GIG layout."""
         return _combine_split(*self.subordinator()._gig_layout_eta())
 
-    def _prior_eta(self, sigma, *, group_cross=False):
+    def _prior_eta(self, sigma, *, em_reference=False, group_cross=True):
         E_log_Y, E_inv_Y, E_Y = self._subordinator_expectations()
         origin = _moment_origin(self.mu, E_inv_Y)
+        if em_reference:
+            at_pole = self.alpha <= 1
+            E_inv_Y, E_Y = (_finite_em_moment(E_inv_Y, E_Y, -E_log_Y, at_pole),
+                            _finite_em_moment(E_Y, E_inv_Y, E_log_Y, at_pole))
+            E_inv_Y, E_Y = eqx.error_if(
+                (E_inv_Y, E_Y), ~jnp.isfinite(E_inv_Y) | ~jnp.isfinite(E_Y),
+                "The EM reference moment exceeds the floating-point range.")
+            half_inv = half_y = True
+        else:
+            half_inv, half_y = _half_moments_exist(self.subordinator())
         ex, ex_inv, scatter = _prior_location_moments(
             self.mu - origin, self.gamma, sigma, E_inv_Y, E_Y,
-            *_half_moments_exist(self.subordinator()), group_cross=group_cross)
+            half_inv, half_y, group_cross=group_cross)
         return NormalMixtureEta(E_inv_Y, E_Y, E_log_Y, ex, ex_inv, scatter, origin=origin)
 
     @abc.abstractmethod
@@ -580,7 +590,7 @@ class NormalMixture(MarginalMixture):
         The M-step restores the origin after reconstructing the covariance.
         """
 
-        return self._prior_eta(self.sigma(), group_cross=True)
+        return self._prior_eta(self.sigma())
 
     # ------------------------------------------------------------------
     # EM E-step

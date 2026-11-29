@@ -312,8 +312,20 @@ a nonexistent moment is $+\infty$. In particular, for $\alpha\le1$ the VG
 inverse moment $E[1/Y]$ and the NInvG forward moment $E[Y]$ diverge.
 
 `Shrinkage(base, tau=tau)` uses the fitter's finite reference to the initial
-model. An explicit `eta0` must have finite entries. EM also uses the internal
-reference when it reconstructs running statistics. The normal M-step rejects
+model. EM uses the same reference to initialize running statistics and to
+reconstruct them after inner minibatch iterations. An explicit `eta0` must
+have finite entries.
+
+For VG and NInvG at $0<\alpha\le1$, EM keeps $E[\log Y]$ and the finite
+mixing moment $\alpha/\beta$ at the fitted shape. It substitutes
+$\max(11\beta/\alpha,\,\beta\exp(-\psi(\alpha)))$ for the divergent moment
+and builds the location and factor statistics from these finite values.
+Here $\psi$ is the digamma function. The first bound keeps the product at
+least 11. The second gives $E[1/Y]\ge\exp(-E[\log Y])$ for VG and
+$E[Y]\ge\exp(E[\log Y])$ for NInvG. If the bound exceeds floating-point
+range, EM reports an error. For $\alpha>1$ it uses all exact moments.
+
+The normal M-step rejects
 nonfinite statistics, nonpositive mixing moments $E[Y]$ or $E[1/Y]$, and
 violations of $E[Y]E[1/Y]\ge1$ beyond roundoff. The factor M-step also
 requires a nonsingular Schur block that is positive definite up to roundoff.

@@ -34,14 +34,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import equinox as eqx
 import jax
 import jax.numpy as jnp
 
 from normix.distributions.gamma import Gamma
 from normix.distributions.inverse_gamma import InverseGamma
 from normix.fitting.eta import NormalMixtureEta
-from normix.utils.constants import ALPHA_REFERENCE_MARGIN
 
 if TYPE_CHECKING:  # pragma: no cover
     from normix.mixtures.marginal import MarginalMixture, NormalMixture
@@ -56,10 +54,9 @@ __all__ = [
 
 
 def _em_reference_eta(model: "MarginalMixture") -> NormalMixtureEta:
-    """Finite fitting statistics from the same family and normal parameters."""
+    """Build the running-state or shrinkage reference at the model's own shape."""
     if isinstance(model.subordinator(), (Gamma, InverseGamma)):
-        alpha = jnp.maximum(model.alpha, 1.0 + ALPHA_REFERENCE_MARGIN)
-        model = eqx.tree_at(lambda m: m.alpha, model, alpha)
+        return model._prior_eta(model.sigma(), em_reference=True)
     return model.compute_eta_from_model()
 
 
@@ -113,7 +110,7 @@ def eta0_with_sigma(
     if not isinstance(model, NormalMixture):
         raise TypeError("Dispersion-substitution targets require a full or univariate mixture")
     Sigma0 = jnp.asarray(Sigma0, dtype=jnp.float64)
-    return model._prior_eta(Sigma0)
+    return model._prior_eta(Sigma0, group_cross=False)
 
 
 def eta0_isotropic(

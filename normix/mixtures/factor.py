@@ -607,25 +607,29 @@ class FactorNormalMixture(MarginalMixture):
         subordinator. A statistic without a first absolute moment is
         reported as :math:`+\infty`.
         """
-        eta = self._prior_eta(self.sigma())
-        finite = jnp.isfinite(eta.E_inv_Y) & jnp.isfinite(eta.E_Y)
+        return self._prior_eta(self.sigma())
+
+    def _prior_eta(self, sigma, *, em_reference=False):
+        eta = super()._prior_eta(sigma, em_reference=em_reference, group_cross=False)
+        finite_prior = (self.alpha > 1 if em_reference
+                        else jnp.isfinite(eta.E_inv_Y) & jnp.isfinite(eta.E_Y))
 
         def finite_z_stats(model, e):
             return model._z_stats_from_six(e.E_inv_Y, e.E_Y, e.E_X, e.E_X_inv_Y,
                                            e.E_XXT_inv_Y, origin=e.origin)
 
         def tail_z_stats(model, e):
-            half_inv, half_y = _half_moments_exist(model.subordinator())
+            half_inv, half_y = (True, True) if em_reference else _half_moments_exist(model.subordinator())
             exists = ((model.mu == e.origin) | half_inv) & ((model.gamma == 0) | half_y)
             zeros = jnp.zeros(model.r)
             return (jnp.where(exists[:, None], model.F, jnp.inf),
                     jnp.where(half_inv, zeros, jnp.inf), jnp.where(half_y, zeros, jnp.inf),
                     jnp.eye(model.r))
 
-        if isinstance(finite, jax.core.Tracer):
-            z_stats = jax.lax.cond(finite, finite_z_stats, tail_z_stats, self, eta)
+        if isinstance(finite_prior, jax.core.Tracer):
+            z_stats = jax.lax.cond(finite_prior, finite_z_stats, tail_z_stats, self, eta)
         else:
-            z_stats = (finite_z_stats if finite else tail_z_stats)(self, eta)
+            z_stats = (finite_z_stats if finite_prior else tail_z_stats)(self, eta)
         return FactorMixtureStats(**vars(eta), E_XZT_inv_sqrtY=z_stats[0],
                                   E_Z_inv_sqrtY=z_stats[1], E_Z_sqrtY=z_stats[2],
                                   E_ZZT=z_stats[3])

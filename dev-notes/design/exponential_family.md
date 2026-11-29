@@ -340,7 +340,7 @@ coefficient**: VG(α ≤ 1) vs any b_q > 0 target or shifted μ is honestly
 infinite, while two VGs with identical (μ, Σ) differing only in (α, β)
 have A = 0 and stay finite — the mathematically correct extended-real
 semantics. Public expectations use exact moments. EM reconstructs its running statistics
-from a [finite reference law](em_framework.md#prior-moment-reconstruction-e13).
+using [finite reference moments](em_framework.md#prior-moment-reconstruction-e13).
 
 Per-family η overrides: Gamma/InverseGamma closed forms with the split
 (unfloored, honest ±∞ pole); InverseGaussian inherits the interior GIG
