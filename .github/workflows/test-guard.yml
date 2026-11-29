@@ -1,0 +1,125 @@
+# Copy to .github/workflows/test-guard.yml, and the script to scripts/test-guard.py.
+# Flags pull requests that weaken tests or checks (deleted tests, fewer assertions,
+# new skip/xfail/only, lowered gates, new `sorry`/axioms in Lean).
+#
+# Why pull_request_target: GitHub then runs the workflow file and the script from the
+# BASE branch, so a PR cannot edit or loosen the guard that judges it. The job never
+# executes code from the PR. It only reads the PR's git history (checkout, then
+# `git diff` / `git show`), with no credentials kept. The PR description is passed
+# in an environment variable, never interpolated into the shell.
+# Consequence: the PR that first adds the guard is not checked by it. Review that PR
+# by hand and run `python3 scripts/test-guard.py --base <base> --head HEAD` locally.
+#
+# Editing the PR description re-runs the job (types: edited); that is how an
+# acknowledgement line takes effect.
+#
+# Phase 1 (advisory): ADVISORY is "true", the job uses continue-on-error, and
+# findings go only to the job summary, file annotations, and a pull-request
+# comment. Do not add this job as a required status check. When leaving phase 1,
+# set ADVISORY to "false", remove continue-on-error from the job, and only then
+# consider making the check required (a repository-owner decision).
+name: test-guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write  # sticky advisory comment only
+
+concurrency:
+  group: test-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test-guard:
+    name: test-guard
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      ADVISORY: "true"
+    steps:
+      # The base branch: trusted script and config come from here.
+      - name: Check out base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The PR head: only read by git, never executed.
+      - name: Check out PR head
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The head checkout may not contain the base commit (forks, shallow
+      # history). Fetch it from the local base clone; no token is needed.
+      - name: Make the base commit visible
+        working-directory: pr
+        run: |
+          set -euo pipefail
+          git remote add trusted-base "$GITHUB_WORKSPACE/base"
+          git fetch --quiet trusted-base
+
+      - name: Run test-guard
+        id: run
+        working-directory: pr
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # Passed through the environment, never interpolated into the shell script.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          guard="$GITHUB_WORKSPACE/base/scripts/test-guard.py"
+          config="$GITHUB_WORKSPACE/base/.test-guard.toml"
+          report="$GITHUB_WORKSPACE/test-guard-report.md"
+          if [ ! -f "$guard" ]; then
+            echo "No test-guard on the base branch yet; nothing to run."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ -f "$config" ] || config=/dev/null
+          extra=""
+          if [ "$ADVISORY" = "true" ]; then extra="--advisory"; fi
+          python3 "$guard" --base "$BASE_SHA" --head HEAD --config "$config" --markdown "$report" $extra
+
+      - name: Comment on the pull request
+        if: always() && steps.run.outputs.skipped != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REPORT: ${{ github.workspace }}/test-guard-report.md
+        run: |
+          set -euo pipefail
+          marker="<!-- test-guard-report -->"
+          body="$(mktemp)"
+          {
+            echo "$marker"
+            echo "## test-guard (advisory)"
+            echo
+            if [ -f "$REPORT" ]; then
+              cat "$REPORT"
+            else
+              echo "test-guard did not write a report (the script may have failed before finishing)."
+            fi
+          } > "$body"
+          payload="$(mktemp)"
+          jq -n --rawfile body "$body" '{body: $body}' > "$payload"
+          id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.body | contains("<!-- test-guard-report -->")) | .id' \
+            | tail -n 1 || true)"
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" --input "$payload"
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" --input "$payload"
+          fi

@@ -1,0 +1,9 @@
+# Python / pytest. Place this file at the repository root as .test-guard.toml.
+[python]
+# Excluded by the default addopts (-m "not slow and not stress and not integration and not gpu"):
+# adding one of these markers to a test quietly takes it out of the default run.
+deselected_markers = ["slow", "stress", "integration", "gpu"]
+
+[paths]
+# Mutation-test helper is not a test.
+exclude = ["tests/mutmut_jax_memory.py"]
