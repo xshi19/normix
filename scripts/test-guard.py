@@ -144,7 +144,8 @@ def load_config(path: str | None) -> Config:
 
 
 def die(msg: str, code: int = 2):
-    print(f"test-guard: error: {msg}", file=sys.stderr)
+    safe = msg.encode("utf-8", "backslashreplace").decode("utf-8")
+    print(f"test-guard: error: {safe}", file=sys.stderr)
     sys.exit(code)
 
 
@@ -198,8 +199,8 @@ class Repo:
     def run(args: list[str], check: bool = True) -> str:
         proc = subprocess.run(["git", "-c", "core.quotepath=off", *args], capture_output=True)
         if proc.returncode != 0 and check:
-            die(f"git {' '.join(args)} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
-        return proc.stdout.decode("utf-8", "replace")
+            die(f"git {' '.join(args)} failed: {os.fsdecode(proc.stderr).strip()}")
+        return os.fsdecode(proc.stdout)
 
     def rev_parse(self, ref: str) -> str:
         out = self.run(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], check=False).strip()
@@ -227,9 +228,26 @@ class Repo:
             return None
         key = (rev, path)
         if key not in self._cache:
-            proc = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True)
-            self._cache[key] = proc.stdout.decode("utf-8", "replace") if proc.returncode == 0 else None
+            self._cache[key] = self._read_blob(rev, path)
         return self._cache[key]
+
+    def _read_blob(self, rev: str, path: str) -> str:
+        found = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{rev}:{path}"],
+            capture_output=True,
+        )
+        sha = found.stdout.decode("ascii", "replace").strip() if found.returncode == 0 else ""
+        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", sha):
+            self._read_failed(rev, path, found.stderr)
+        blob = subprocess.run(["git", "cat-file", "blob", sha], capture_output=True)
+        if blob.returncode != 0:
+            self._read_failed(rev, path, blob.stderr)
+        return blob.stdout.decode("utf-8", "replace")
+
+    @staticmethod
+    def _read_failed(rev: str, path: str, err: bytes) -> None:
+        detail = os.fsdecode(err).strip()
+        die(f"cannot read {path!r} at {rev}" + (f": {detail}" if detail else ""))
 
     def hunks(self, old: str | None, new: str | None):
         """Added and removed lines (zero context). Returns list of (removed[], added[(lineno, text)])."""
@@ -253,8 +271,8 @@ class Repo:
         return hunks
 
     def head_lean_files(self, cfg: Config) -> list[str]:
-        out = self.run(["ls-tree", "-r", "--name-only", self.head])
-        return [p for p in out.split("\n") if p and is_lean(p, cfg)]
+        out = self.run(["ls-tree", "-r", "-z", "--name-only", self.head])
+        return [p for p in out.split("\0") if p and is_lean(p, cfg)]
 
 
 # --------------------------------------------------------------------------- classification
@@ -871,7 +889,8 @@ def gh_escape(s: str, prop: bool = False) -> str:
 
 
 def clean(text: str) -> str:
-    return re.sub(r"[\x00-\x1f\x7f]", "?", text)
+    text = re.sub(r"[\x00-\x1f\x7f]", "?", text)
+    return text.encode("utf-8", "replace").decode("utf-8")
 
 
 def markdown_report(head, findings, advisory) -> str:

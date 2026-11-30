@@ -349,3 +349,109 @@ def test_sticky_comment_posts_when_no_bot_report_starts_with_the_marker(tmp_path
     ])
     assert call[2] == "POST"
     assert call[3] == "repos/xshi19/normix/issues/178/comments"
+
+
+def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[bytes]:
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
+    if check and proc.returncode != 0:
+        raise AssertionError(proc.stderr.decode("utf-8", "replace"))
+    return proc
+
+
+def _init_repo(path: Path) -> Path:
+    repo = path / "repo"
+    repo.mkdir(parents=True)
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "test")
+    _git(repo, "config", "gc.auto", "0")
+    return repo
+
+
+def _write(repo: Path, rel: str, text: str) -> None:
+    dest = os.path.join(os.fsencode(repo), os.fsencode(rel))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "wb") as fh:
+        fh.write(text.encode())
+
+
+def _commit_all(repo: Path, message: str) -> str:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", message)
+    return _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
+
+
+def _guard(repo: Path, base: str, head: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "test-guard.py"),
+         "--base", base, "--head", head, "--config", str(ROOT / ".test-guard.toml")],
+        cwd=repo, capture_output=True, text=True,
+    )
+
+
+def test_failed_blob_read_exits_2(tmp_path):
+    repo = _init_repo(tmp_path)
+    rel = "tests/test_sample.py"
+    _write(repo, rel, "def test_kept():\n    assert True\n")
+    base = _commit_all(repo, "base")
+    blob = _git(repo, "rev-parse", f"{base}:{rel}").stdout.decode().strip()
+    _git(repo, "rm", rel)
+    head = _commit_all(repo, "delete")
+    obj = repo / ".git" / "objects" / blob[:2] / blob[2:]
+    assert obj.is_file()
+    obj.unlink()
+    proc = _guard(repo, base, head)
+    assert proc.returncode == 2, proc.stderr
+
+
+def test_added_and_deleted_files_skip_the_missing_side(tmp_path):
+    deleted = _init_repo(tmp_path / "deleted")
+    _write(deleted, "tests/test_old.py", "def test_old():\n    assert True\n")
+    base = _commit_all(deleted, "base")
+    _git(deleted, "rm", "tests/test_old.py")
+    head = _commit_all(deleted, "delete")
+    proc = _guard(deleted, base, head)
+    assert proc.returncode == 1, proc.stderr
+    assert "test-count-decrease" in proc.stdout
+    assert "tests/test_old.py" in proc.stdout
+
+    added = _init_repo(tmp_path / "added")
+    _write(added, "tests/test_keep.py", "def test_kept():\n    assert True\n")
+    base = _commit_all(added, "base")
+    _write(added, "tests/test_new.py", "def test_new():\n    assert True\n")
+    head = _commit_all(added, "add")
+    proc = _guard(added, base, head)
+    assert proc.returncode == 0, proc.stderr
+    assert "error:" not in proc.stderr
+
+
+def test_changed_test_path_with_newline_or_non_utf8_is_decoded(tmp_path, monkeypatch):
+    repo = _init_repo(tmp_path)
+    newline_path = "tests/test_a\nb.py"
+    raw_path = os.fsdecode(b"tests/test_\xff.py")
+    lean_newline = "Thm\nName.lean"
+    lean_raw = os.fsdecode(b"Bad\xff.lean")
+    body = "def test_one():\n    assert True\n\ndef test_two():\n    assert True\n"
+    _write(repo, newline_path, body)
+    _write(repo, raw_path, body)
+    _write(repo, lean_newline, "theorem foo : True := by trivial\n")
+    _write(repo, lean_raw, "theorem bar : True := by trivial\n")
+    base = _commit_all(repo, "base")
+    shorter = "def test_one():\n    assert True\n"
+    _write(repo, newline_path, shorter)
+    _write(repo, raw_path, shorter)
+    head = _commit_all(repo, "head")
+    monkeypatch.chdir(repo)
+    out = tmp_path / "findings.json"
+    code = guard.main(["--base", base, "--head", head, "--config", str(ROOT / ".test-guard.toml"),
+                       "--json", str(out)])
+    assert code == 1
+    found = {item["path"] for item in json.loads(out.read_text(encoding="utf-8"))
+             if item["rule"] == "test-count-decrease"}
+    assert newline_path in found
+    assert raw_path in found
+    scanned = guard.Repo(base, head)
+    cfg = guard.load_config(str(ROOT / ".test-guard.toml"))
+    listed = set(scanned.head_lean_files(cfg))
+    assert lean_newline in listed
+    assert lean_raw in listed
