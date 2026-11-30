@@ -5,9 +5,9 @@
 # on a broad rule to keep a narrower path out of it.
 # Globs: `*` and `?` never cross `/`; `**` crosses directories; a pattern
 # without `/` matches only at the repo root.
-# Built in (scripts/tier_check.py): workflows, hooks, gitleaks config, this file
-# and the checker are D; AGENTS.md, .agents/, .cursor/, .codex/, pyproject.toml
-# and uv.lock are at least C.
+# Built in (scripts/tier_check.py): workflows, this file and the checker are always
+# D (gate-self-modify); hooks and gitleaks config are D; AGENTS.md, .agents/,
+# .cursor/, .codex/, pyproject.toml and uv.lock are at least C.
 
 version = 1
 default_tier = "C"
@@ -21,6 +21,8 @@ d_min_lines = 1001
 d_min_modules = 4
 
 [modules]
+# Only paths covered by a pattern count as modules. Each subpackage normix/<sub>/
+# is one module; files directly in normix/ (or scripts/) share the parent module.
 patterns = ["normix/*", "asv_bench/*", "scripts/*"]
 
 [tests]
@@ -126,5 +128,5 @@ conventional = true
 # Required checks, copied from the master ruleset. tier-check is checked separately.
 [checks]
 required = ["docstring-check", "leak-check", "plotting-tests", "readme-examples", "test (3.12)", "wheel-smoke"]
-allow_neutral = ["Cursor Bugbot"]
+allow_neutral = ["Cursor Bugbot"]   # GitHub check-run name
 allow_skipped = []

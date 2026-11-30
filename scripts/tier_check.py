@@ -48,7 +48,7 @@ BUILTIN_D = [
     ".githooks/**",
     ".gitleaks*",
     ".merge-tiers.toml",
-    "scripts/tier-check.py",
+    "scripts/tier-check.py",  # legacy name of the checker: kept on purpose so old copies stay D
     "scripts/tier_check.py",
     "scripts/test-guard.py",
     "scripts/test_guard.py",
@@ -67,7 +67,20 @@ BUILTIN_D = [
     "**/id_ed25519*",
     "**/*secret*",
     "**/*credential*",
+    "**/*secret*/**",
+    "**/*credential*/**",
 ]
+# Changes that can swap the judge itself (workflows, the checker, its rules). Always D
+# with reason id `gate-self-modify`; gate.py refuses any tier but D (and any auto-merge)
+# for such a PR. Matched case-insensitively; checked before every repo rule but "block".
+SELF_MODIFY = [
+    ".github/workflows/**",
+    ".github/actions/**",
+    ".merge-tiers.toml",
+    "scripts/tier-check.py",  # legacy checker name, kept on purpose
+    "scripts/tier_check.py",
+]
+SELF_MODIFY_ID = "gate-self-modify"
 # Repo-configured sensitive words ([sensitive] words) match whole words of a path
 # segment (split on punctuation and camelCase), case-insensitively, never substrings.
 DEFAULT_TEST_PATTERNS = [
@@ -217,6 +230,9 @@ class FileChange:
     n_removed: int | None = None
     binary: bool = False  # binary, symlink or submodule: content not countable
     mode_change: bool = False
+    opaque: bool = False  # symlink, submodule or type change (never read as text)
+    attr_hidden: bool = False  # .gitattributes (binary / -diff) hid a text diff; rediffed with --text
+    rescan: bool = False  # rename/copy: scan the whole new-path text, not only the diff
 
     @property
     def paths(self):
@@ -296,6 +312,7 @@ def parse_raw_numstat(raw: bytes, numstat: bytes) -> list:
             old, new = fsdecode(toks[k]), fsdecode(toks[k + 1])
             k += 2
             fc = FileChange("R", old, new) if st == "R" else FileChange("A", None, new)
+            fc.rescan = True
         else:
             path = fsdecode(toks[k])
             k += 1
@@ -304,7 +321,8 @@ def parse_raw_numstat(raw: bytes, numstat: bytes) -> list:
             )
         modes = {old_mode, new_mode} - {"000000"}
         fc.mode_change = st in ("M", "R", "T") and old_mode != new_mode and "000000" not in (old_mode, new_mode)
-        fc.binary = bool(modes & OPAQUE_MODES) or st == "T"
+        fc.opaque = bool(modes & OPAQUE_MODES) or st == "T"
+        fc.binary = fc.opaque
         changes.append(fc)
     toks = numstat.split(b"\0")
     k, i = 0, 0
@@ -351,45 +369,46 @@ def parse_patch(patch: bytes, fc) -> None:
 DIFF_OPTS = ("-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M")
 
 
+def blob(rev: str, path: str) -> bytes:
+    """Raw blob bytes. Never touches .gitattributes, textconv or filters."""
+    return gitb("cat-file", "blob", f"{rev}:{path}")
+
+
+def is_nul_binary(data: bytes) -> bool:
+    return b"\0" in data
+
+
 def collect_changes(base: str, head: str, load_texts=None) -> list:
     """Byte-safe, rename-aware diff of merge-base(base, head)..head.
     Counts come from --numstat; line content (for content rules) from a per-file
-    patch. load_texts: optional predicate(path) -> bool for full file texts."""
+    patch. load_texts: optional predicate(path) -> bool for full file texts.
+    A file git calls binary only because of .gitattributes (`binary`, `-diff`) is
+    read as raw blobs: no NUL byte = text, rediffed with --text and scanned as usual.
+    Its line counts then come from that patch. Renames and copies always load the full new-path text (and old text) for rescans."""
     mb = git("merge-base", base, head).strip()
     raw = gitb(*DIFF_OPTS, "--raw", "-z", mb, head)
     numstat = gitb(*DIFF_OPTS, "--numstat", "-z", mb, head)
     changes = parse_raw_numstat(raw, numstat)
     for c in changes:
-        if not c.binary and c.lines:
-            parse_patch(gitb(*DIFF_OPTS, "--unified=0", mb, head, "--", *c.paths), c)
-        if load_texts and not c.binary and any(load_texts(p) for p in c.paths):
+        blobs = {}
+        if c.binary and not c.opaque:
             if c.old:
-                c.old_text = gitb("show", f"{mb}:{c.old}").decode("utf-8", "replace")
+                blobs["old"] = blob(mb, c.old)
             if c.new:
-                c.new_text = gitb("show", f"{head}:{c.new}").decode("utf-8", "replace")
+                blobs["new"] = blob(head, c.new)
+            if not any(is_nul_binary(b) for b in blobs.values()):
+                # --numstat obeys `-diff` even with --text, so count from the --text patch
+                c.n_added = c.n_removed = None
+                c.binary, c.attr_hidden = False, True
+        if not c.binary and (c.lines or c.attr_hidden):
+            parse_patch(gitb(*DIFF_OPTS, "--text", "--unified=0", mb, head, "--", *c.paths), c)
+        want = c.rescan or (load_texts and any(load_texts(p) for p in c.paths))
+        if want and not c.binary:
+            if c.old:
+                c.old_text = (blobs["old"] if "old" in blobs else blob(mb, c.old)).decode("utf-8", "replace")
+            if c.new:
+                c.new_text = (blobs["new"] if "new" in blobs else blob(head, c.new)).decode("utf-8", "replace")
     return changes
-
-
-def changes_from_api(files: list) -> list:
-    """Build changes from the GitHub PR files API (status, filename, previous_filename, patch)."""
-    res = []
-    for f in files:
-        st = f.get("status")
-        if st == "renamed":
-            fc = FileChange("R", f["previous_filename"], f["filename"])
-        elif st == "removed":
-            fc = FileChange("D", f["filename"], None)
-        elif st in ("added", "copied"):
-            fc = FileChange("A", None, f["filename"])
-        else:
-            fc = FileChange("M", f["filename"], f["filename"])
-        for line in (f.get("patch") or "").splitlines():
-            if line.startswith("+") and not line.startswith("+++"):
-                fc.added.append(line[1:])
-            elif line.startswith("-") and not line.startswith("---"):
-                fc.removed.append(line[1:])
-        res.append(fc)
-    return res
 
 
 def changes_for(base: str, head: str, rules: dict) -> list:
@@ -499,6 +518,8 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
     for entry in rules.get("paths", []):
         if entry.get("tier") == "block" and any_match(path, entry.get("globs", [])):
             return {"tier": "block", "kind": "check", "why": f"path rule {entry.get('id')}", "builtin_d": True}
+    if any_match(path, SELF_MODIFY, ci=True):
+        return {"tier": "D", "kind": "check", "why": SELF_MODIFY_ID, "builtin_d": True, "self_modify": True}
     if any_match(path, BUILTIN_D, ci=True):
         return {"tier": "D", "kind": "check", "why": "built-in D (checks, secrets, tier rules)", "builtin_d": True}
     word = sensitive_hit(path, rules)
@@ -613,12 +634,22 @@ def is_comment_only(fc, conf: dict) -> bool:
     return True
 
 
-def module_of(path: str, rules: dict) -> str:
-    for pat in rules.get("modules", {}).get("patterns", []):
-        parts, pparts = path.split("/"), pat.split("/")
+def module_of(path: str, rules: dict) -> str | None:
+    """Module of a code path, or None if it does not count toward the module limit.
+    With [modules] patterns: only paths covered by a pattern count; a pattern that
+    matches the file itself (e.g. `normix/*` on normix/a.py) collapses to the parent
+    directory, so files side by side are one module. Without patterns: top-level
+    directory (legacy fallback, root files are "(root)")."""
+    patterns = rules.get("modules", {}).get("patterns", [])
+    parts = path.split("/")
+    for pat in patterns:
+        pparts = pat.split("/")
         if len(parts) >= len(pparts) and all(glob_match(a, b) for a, b in zip(parts, pparts, strict=False)):
-            return "/".join(parts[: len(pparts)])
-    return path.split("/")[0] if "/" in path else "(root)"
+            depth = len(pparts) if len(parts) > len(pparts) else len(pparts) - 1
+            return "/".join(parts[:depth]) or "(root)"
+    if patterns:
+        return None
+    return parts[0] if len(parts) > 1 else "(root)"
 
 
 def comment_downgrade(fc, infos, rules: dict, res) -> bool:
@@ -642,24 +673,102 @@ def comment_downgrade(fc, infos, rules: dict, res) -> bool:
     return True
 
 
+def scan_lines(fc, rule: dict) -> tuple[list, list]:
+    """(added, removed) as lists of (line number, text) for one content rule.
+    A rename or copy is rescanned in full: every line of the new-path text counts as
+    added when the new path is covered by the rule, and every line of the old text
+    counts as removed when only the old path is (content leaving a watched path)."""
+    added = [(fc.added_at(i), t) for i, t in enumerate(fc.added)]
+    removed = [(fc.removed_at(i), t) for i, t in enumerate(fc.removed)]
+    if fc.rescan:
+        files = rule.get("files", ["**"])
+        new_in = bool(fc.new) and any_match(fc.new, files)
+        old_in = bool(fc.old) and any_match(fc.old, files)
+        if new_in and fc.new_text is not None:
+            added = list(enumerate(fc.new_text.splitlines(), 1))
+        if old_in and not new_in and fc.old_text is not None:
+            removed = list(enumerate(fc.old_text.splitlines(), 1))
+    return added, removed
+
+
+def apply_option_bounds(fc, rule: dict, res, name: str) -> None:
+    """[[option_bounds]]: numeric options where only loosening is risky, e.g. Lean
+    `set_option maxHeartbeats N`. Lowering never escalates. Removing a value falls
+    back to the default: that escalates only when the removed value was at or below
+    the default (or there is no default); removing a raised value is tightening.
+    regex needs groups `key` and `value`; `trigger_regex` lines that do not parse
+    escalate (fail closed); `defaults` gives the value an added or removed option is
+    compared to; `unlimited` values (default ["0"]) count as infinitely high."""
+    rx = re.compile(rule["regex"])
+    trig = re.compile(rule["trigger_regex"]) if rule.get("trigger_regex") else None
+    unlimited = set(rule.get("unlimited", ["0"]))
+    defaults = rule.get("defaults", {})
+    tier = rule.get("tier", "C")
+    added, removed = scan_lines(fc, rule)
+    if fc.rescan and fc.old_text is not None and fc.old and any_match(fc.old, rule.get("files", ["**"])):
+        removed = list(enumerate(fc.old_text.splitlines(), 1))  # compare whole old file with whole new file
+
+    def collect(lines):
+        vals, bad = {}, None
+        for ln, text in lines:
+            m = rx.search(text)
+            if m:
+                v = m.group("value")
+                vals.setdefault(m.group("key"), []).append((float("inf") if v in unlimited else int(v), ln))
+            elif trig and trig.search(text) and bad is None:
+                bad = ln
+        return vals, bad
+
+    new, bad_new = collect(added)
+    old, bad_old = collect(removed)
+    if bad_new is not None:
+        res.raise_to(tier, f"{name}: option rule {rule['id']}: unparsed option at line {bad_new}")
+        return
+    if bad_old is not None:
+        res.raise_to(tier, f"{name}: option rule {rule['id']}: unparsed option removed (base line {bad_old})")
+        return
+    for key in sorted(set(new) | set(old)):
+        a = sorted(new.get(key, []))
+        r = sorted(old.get(key, []))
+        default = defaults.get(key, None)
+        # pair the kept values with the smallest old ones, so the dropped ones are the largest
+        for v, ln in r[len(a) :]:
+            if default is None or v <= default:
+                res.raise_to(tier, f"{name}: option rule {rule['id']}: {key} removed (base line {ln})")
+                return
+        r = r[: len(a)]
+        base_vals = [v for v, _ in r] + [default] * (len(a) - len(r))
+        for (v, ln), b in zip(a, base_vals, strict=True):
+            if b is None or v > b:
+                res.raise_to(tier, f"{name}: option rule {rule['id']}: {key} raised at line {ln}")
+                return
+
+
 def apply_content_rules(fc, rules: dict, res) -> None:
     name = shown(fc.new or fc.old)
+    scanned = rules.get("content", []) + rules.get("blocks", []) + rules.get("option_bounds", [])
+    if fc.binary and not fc.opaque:
+        # truly binary (NUL bytes) under a rule that names its files: unscannable, so D
+        hit = next((r for r in scanned if r.get("files") and any(any_match(p, r["files"]) for p in fc.paths)), None)
+        if hit is not None:
+            res.raise_to("D", f"{name}: binary content (NUL bytes) under rule {hit['id']} cannot be scanned")
+        return
     for rule in rules.get("content", []):
         if not any(any_match(p, rule.get("files", ["**"])) for p in fc.paths):
             continue
         where = None  # never the line text: it may hold a secret
+        added, removed = scan_lines(fc, rule)
         if "added_regex" in rule:
             rx = re.compile(rule["added_regex"])
-            i = next((n for n, line in enumerate(fc.added) if rx.search(line)), None)
-            if i is not None:
-                where = f"line {fc.added_at(i)}"
+            where = next((f"line {ln}" for ln, line in added if rx.search(line)), None)
         if where is None and "removed_regex" in rule:
             rx = re.compile(rule["removed_regex"])
-            i = next((n for n, line in enumerate(fc.removed) if rx.search(line)), None)
-            if i is not None:
-                where = f"base line {fc.removed_at(i)}"
+            where = next((f"base line {ln}" for ln, line in removed if rx.search(line)), None)
         if where is not None:
             res.raise_to(rule["tier"], f"{name}: content rule {rule['id']} at {where}")
+    for rule in rules.get("option_bounds", []):
+        if any(any_match(p, rule.get("files", ["**"])) for p in fc.paths):
+            apply_option_bounds(fc, rule, res, name)
     for rule in rules.get("blocks", []):
         if not any(any_match(p, rule.get("files", ["**"])) for p in fc.paths):
             continue
@@ -702,6 +811,8 @@ def evaluate(
                 res.raise_to(bin_conf.get("min_tier", "C"), f"{name}: binary, symlink or submodule change")
             if fc.mode_change:
                 res.raise_to("C", f"{name}: file mode changed")
+            if fc.attr_hidden:
+                res.raise_to("C", f"{name}: diff hidden by .gitattributes (content read from blobs)")
         if not exempt_all and comment_downgrade(fc, infos, rules, res):
             text_lines += fc.lines
             continue
@@ -728,7 +839,9 @@ def evaluate(
             code_lines += fc.lines
             code_files.add(fc.new or fc.old)
             if kind != "test-data" and not any(info.get("builtin_c") for _, info in infos):
-                modules.add(module_of(fc.new or fc.old, rules))
+                mod = module_of(fc.new or fc.old, rules)
+                if mod is not None:
+                    modules.add(mod)
         if not exempt_all:
             apply_content_rules(fc, rules, res)
 

@@ -1,6 +1,8 @@
 # .github/workflows/tier-check.yml: computes the merge risk tier and labels the PR.
 # Security model: the checker script and the rules file come from the BASE commit;
 # the PR head is only data for `git diff` / `git show`. Nothing from the PR is executed.
+# A PR that edits this file, the checker or the rules is always D (gate-self-modify): on
+# pull_request the PR's own copy of this workflow runs, so the D card review must read it.
 name: tier-check
 on:
   pull_request:            # not pull_request_target: the compute job never gets a write token
@@ -70,6 +72,16 @@ jobs:
           [[ "$TIER" =~ ^(A|B|C|D|block)$ ]] || { echo "invalid tier value"; exit 1; }
           current=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
           if [ "$current" != "$HEAD_SHA" ]; then echo "head moved; a newer run will label"; exit 0; fi
-          keep=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name | select(startswith("tier:") | not)]')
-          jq -n --argjson keep "$keep" --arg t "tier:$TIER" '{labels: ($keep + [$t])}' \
-            | gh api -X PUT "repos/$REPO/issues/$PR/labels" --input - > /dev/null
+          # Add the new label first, then delete only stale tier:* labels one by one.
+          # Never PUT the whole set: that would undo other label edits made meanwhile.
+          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=tier:$TIER" > /dev/null
+          gh api --paginate "repos/$REPO/issues/$PR/labels" --jq '.[].name' | while IFS= read -r name; do
+            case "$name" in
+              "tier:$TIER") ;;
+              tier:*)
+                enc=$(jq -rn --arg n "$name" '$n|@uri')
+                gh api -X DELETE "repos/$REPO/issues/$PR/labels/$enc" > /dev/null 2>&1 \
+                  || echo "label $name already gone"
+                ;;
+            esac
+          done
