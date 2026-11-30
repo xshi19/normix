@@ -1,0 +1,130 @@
+# .merge-tiers.toml - merge risk tier rules for normix.
+# Read by scripts/tier_check.py from the base branch, so a pull request
+# cannot change its own tier. Changing this file is always tier D.
+# Every matching path rule applies and the highest tier wins; use `exclude`
+# on a broad rule to keep a narrower path out of it.
+# Globs: `*` and `?` never cross `/`; `**` crosses directories; a pattern
+# without `/` matches only at the repo root.
+# Built in (scripts/tier_check.py): workflows, hooks, gitleaks config, this file
+# and the checker are D; AGENTS.md, .agents/, .cursor/, .codex/, pyproject.toml
+# and uv.lock are at least C.
+
+version = 1
+default_tier = "C"
+default_kind = "code"
+
+[limits]
+a_max_lines = 400
+b_max_lines = 200
+b_max_files = 8
+d_min_lines = 1001
+d_min_modules = 4
+
+[modules]
+patterns = ["normix/*", "asv_bench/*", "scripts/*"]
+
+[tests]
+check_replaces_tests = false
+# Files that count as a new test or benchmark. Other files under a kind = "test"
+# rule (READMEs, results, data) count as code.
+patterns = [
+  "**/test_*.*",
+  "**/*_test.*",
+  "**/tests/**/test*.*",
+  "**/conftest.py",
+  "benchmarks/bench_*.py",
+  "asv_bench/benchmarks/*.py",
+  "examples/**/*.py",
+  "notebooks/**/*.py",
+]
+
+# Prose with no effect on results.
+[[paths]]
+id = "text"
+globs = ["README.md", "asv_bench/README.md", "dev-notes/**", "docs/**"]
+exclude = ["docs/conf.py", "docs/Makefile", "docs/.gitignore"]
+tier = "A"
+kind = "text"
+
+# Library code: every change needs owner approval.
+[[paths]]
+id = "library"
+globs = ["normix/**"]
+tier = "C"
+kind = "code"
+
+# Only newly added test or benchmark files can be B; edits to existing ones are C.
+[[paths]]
+id = "tests-benchmarks-examples"
+globs = ["tests/**", "benchmarks/**", "asv_bench/benchmarks/**", "examples/**", "notebooks/**"]
+tier = "B"
+kind = "test"
+
+# Reference data, theory and design contracts.
+[[paths]]
+id = "reference-and-contracts"
+globs = [
+  "tests/data/**",
+  "data/**",
+  "scripts/gen_*_reference.py",
+  "docs/theory/**",
+  "docs/design/**",
+  "dev-notes/design/**",
+  "formal/**",
+]
+tier = "C"
+
+# Checks, lint contracts and benchmark config.
+[[paths]]
+id = "checks"
+globs = [
+  "scripts/check_*",
+  "scripts/run_mutmut.sh",
+  "tests/test_lint_contracts.py",
+  "asv_bench/asv.conf.json",
+  "asv_bench/_asv_install.py",
+]
+tier = "D"
+kind = "check"
+
+# Release metadata.
+[[paths]]
+id = "release"
+globs = ["CHANGELOG.md", "docs/changelog.md", ".release-please-manifest.json", "release-please-config.json"]
+tier = "D"
+
+[generated]
+globs = []
+max_deletions = 50
+
+[[content]]
+id = "tolerance-changed"
+files = ["tests/**", "asv_bench/**", "benchmarks/**"]
+added_regex = '\b(rtol|atol|tol|tolerance|decimal|places)\s*='
+tier = "C"
+
+[[content]]
+id = "marker-changed"
+files = ["tests/**"]
+added_regex = '@pytest\.mark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|pytest\.(skip|xfail|importorskip)\('
+tier = "C"
+
+[[content]]
+id = "assert-removed"
+files = ["tests/**"]
+removed_regex = '^\s*(assert\b|np\.testing\.assert|npt\.assert|pytest\.approx|assert_allclose)'
+tier = "C"
+
+# Binary files (figures, PDFs) cannot be line-counted.
+[binary]
+min_tier = "C"
+exclude = []
+
+[release_title]
+conventional = true
+
+# Required checks, copied from the master ruleset. tier-check is checked separately.
+[checks]
+required = ["docstring-check", "leak-check", "plotting-tests", "readme-examples", "test (3.12)", "wheel-smoke"]
+allow_neutral = ["Cursor Bugbot"]
+allow_skipped = []

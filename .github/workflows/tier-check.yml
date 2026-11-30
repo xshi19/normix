@@ -1,0 +1,75 @@
+# .github/workflows/tier-check.yml: computes the merge risk tier and labels the PR.
+# Security model: the checker script and the rules file come from the BASE commit;
+# the PR head is only data for `git diff` / `git show`. Nothing from the PR is executed.
+name: tier-check
+on:
+  pull_request:            # not pull_request_target: the compute job never gets a write token
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+permissions: {}
+concurrency:               # a newer push cancels the older run, so a stale tier cannot win
+  group: tier-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  compute:
+    name: tier-check       # the check name the merge gate looks for
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tier: ${{ steps.tier.outputs.tier }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # literal pin: compute checks out the PR head, so never read the version from a file
+      - name: Compute tier from the base commit's checker and rules
+        id: tier
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/tier"; mkdir -p "$T"
+          printf '%s' "$PR_TITLE" > "$T/title.txt"
+          rc=0
+          if git show "$BASE_SHA:scripts/tier_check.py" > "$T/tier_check.py" 2>/dev/null; then
+            python3 -I "$T/tier_check.py" --base "$BASE_SHA" --head "$HEAD_SHA" \
+              --pr-title-file "$T/title.txt" --json "$T/tier.json" || rc=$?
+          else
+            echo '{"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"]}' > "$T/tier.json"
+          fi
+          tier=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tier"])' "$T/tier.json" 2>/dev/null || echo error)
+          if ! [[ "$tier" =~ ^(A|B|C|D|block)$ ]] || [ "$rc" -ge 2 ]; then
+            echo "tier=D" >> "$GITHUB_OUTPUT"
+            echo "tier-check failed (exit $rc); labelled D" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          python3 -I -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["reasons"]))' "$T/tier.json" >> "$GITHUB_STEP_SUMMARY"
+  label:
+    needs: compute
+    if: ${{ always() && needs.compute.outputs.tier != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write   # setting labels on a PR; labels are pre-created, so no issues: write
+    steps:
+      - name: Set exactly one tier label
+        env:
+          TIER: ${{ needs.compute.outputs.tier }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TIER" =~ ^(A|B|C|D|block)$ ]] || { echo "invalid tier value"; exit 1; }
+          current=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          if [ "$current" != "$HEAD_SHA" ]; then echo "head moved; a newer run will label"; exit 0; fi
+          keep=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name | select(startswith("tier:") | not)]')
+          jq -n --argjson keep "$keep" --arg t "tier:$TIER" '{labels: ($keep + [$t])}' \
+            | gh api -X PUT "repos/$REPO/issues/$PR/labels" --input - > /dev/null
