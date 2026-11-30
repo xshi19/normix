@@ -382,10 +382,14 @@ def _init_repo(path: Path) -> Path:
 
 
 def _write(repo: Path, rel: str, text: str) -> None:
+    _write_bytes(repo, rel, text.encode())
+
+
+def _write_bytes(repo: Path, rel: str, data: bytes) -> None:
     dest = os.path.join(os.fsencode(repo), os.fsencode(rel))
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     with open(dest, "wb") as fh:
-        fh.write(text.encode())
+        fh.write(data)
 
 
 def _commit_all(repo: Path, message: str) -> str:
@@ -626,27 +630,29 @@ def test_same_method_name_does_not_transfer_marker_credit(tmp_path):
 
         class TestA:
             @pytest.mark.slow
-            def test_case(self):
-                assert True
-
-        class TestB:
-            def test_case(self):
-                assert True
+            def test_case(self):  # A
+                assert True  # A
+        class TestB:  # base
+            def test_case(self):  # B
+                assert True  # B
     """))
     base = _commit_all(repo, "base")
     _write(repo, "tests/test_sample.py", _src("""
         import pytest
 
         class TestA:
-            def test_case(self):
-                assert True
-
-        class TestB:
-            @pytest.mark.slow
-            def test_case(self):
-                assert True
+            def test_case(self):  # A2
+                assert True  # A2
+        class TestB:  # head
+            @pytest.mark.slow()
+            def test_case(self):  # B2
+                assert True  # B2
     """))
     head = _commit_all(repo, "head")
+    diff = _git(repo, "diff", "-U0", base, head, "--", "tests/test_sample.py").stdout.decode()
+    assert diff.count("\n@@") == 1
+    assert "\n-    @pytest.mark.slow\n" in diff
+    assert "\n+    @pytest.mark.slow()\n" in diff
     out = tmp_path / "findings.json"
     proc = _guard(repo, base, head, out)
     findings = _assert_exit_matches_json(proc, out)
@@ -682,7 +688,9 @@ def test_editing_the_second_identical_decorator_is_not_a_new_exclusion(tmp_path)
     head = _commit_all(repo, "head")
     out = tmp_path / "findings.json"
     proc = _guard(repo, base, head, out)
-    findings = _assert_exit_matches_json(proc, out)
+    assert proc.returncode == 0, proc.stderr
+    assert out.is_file()
+    findings = json.loads(out.read_text(encoding="utf-8"))
     assert [f for f in findings if f["rule"] == "deselected-marker-added"] == []
 
 
@@ -748,6 +756,15 @@ def test_bad_explicit_paths_exit_2(tmp_path):
                         cwd=repo, capture_output=True, text=True)
     assert md.returncode == 2, md.stderr
 
+    empty_json = subprocess.run([*script, "--config", str(ROOT / ".test-guard.toml"), "--json", ""],
+                                cwd=repo, capture_output=True, text=True)
+    assert empty_json.returncode == 2, empty_json.stderr
+    assert "json" in empty_json.stderr
+    empty_md = subprocess.run([*script, "--config", str(ROOT / ".test-guard.toml"), "--markdown", ""],
+                              cwd=repo, capture_output=True, text=True)
+    assert empty_md.returncode == 2, empty_md.stderr
+    assert "markdown" in empty_md.stderr
+
 
 def test_skip_call_compares_the_whole_condition(tmp_path):
     def run(name: str, base_src: str, head_src: str) -> list[dict]:
@@ -758,7 +775,9 @@ def test_skip_call_compares_the_whole_condition(tmp_path):
         head = _commit_all(repo, "head")
         out = repo / "findings.json"
         proc = _guard(repo, base, head, out)
-        return _assert_exit_matches_json(proc, out)
+        assert proc.returncode == 0, proc.stderr
+        assert out.is_file()
+        return json.loads(out.read_text(encoding="utf-8"))
 
     keyword = run("keyword",
         _src("""
@@ -918,3 +937,233 @@ def test_skipif_condition_change_and_module_skip_are_reported():
     found = _rules(_findings(base_mark, head_mark, mark_hunks), "skip-added")
     assert len(found) == 1
     assert "pytestmark" in found[0].message
+
+
+def test_class_decorator_and_conditional_pytestmark_are_exclusions(tmp_path):
+    def run(name: str, base_src: str, head_src: str) -> list[dict]:
+        repo = _init_repo(tmp_path / name)
+        _write(repo, "tests/test_sample.py", base_src)
+        base = _commit_all(repo, "base")
+        _write(repo, "tests/test_sample.py", head_src)
+        head = _commit_all(repo, "head")
+        out = repo / "findings.json"
+        proc = _guard(repo, base, head, out)
+        return _assert_exit_matches_json(proc, out)
+
+    klass = run(
+        "class",
+        _src("""
+            import pytest
+
+            class TestGroup:
+                def test_one(self):
+                    assert True
+
+                def test_two(self):
+                    assert True
+        """),
+        _src("""
+            import pytest
+
+            @pytest.mark.slow
+            class TestGroup:
+                def test_one(self):
+                    assert True
+
+                def test_two(self):
+                    assert True
+        """),
+    )
+    assert [f["message"] for f in klass if f["rule"] == "deselected-marker-added"] == [
+        "existing test TestGroup now carries `slow`, which the default run excludes",
+    ]
+
+    conditional = run(
+        "conditional",
+        _src("""
+            import pytest
+            import sys
+
+            def test_kept():
+                assert True
+        """),
+        _src("""
+            import pytest
+            import sys
+
+            if sys.platform.startswith("linux"):
+                pytestmark = pytest.mark.slow
+
+            def test_kept():
+                assert True
+        """),
+    )
+    assert [f["message"] for f in conditional if f["rule"] == "deselected-marker-added"] == [
+        "existing test (whole module) now carries `slow`, which the default run excludes",
+    ]
+
+
+def test_param_mark_and_comment_do_not_offset_a_real_marker(tmp_path):
+    def run(name: str, base_src: str, head_src: str) -> list[dict]:
+        repo = _init_repo(tmp_path / name)
+        _write(repo, "tests/test_sample.py", base_src)
+        base = _commit_all(repo, "base")
+        _write(repo, "tests/test_sample.py", head_src)
+        head = _commit_all(repo, "head")
+        out = repo / "findings.json"
+        proc = _guard(repo, base, head, out)
+        return _assert_exit_matches_json(proc, out)
+
+    param = run(
+        "param",
+        _src("""
+            import pytest
+
+            @pytest.mark.parametrize("x", [1, pytest.param(2, marks=pytest.mark.slow)])
+            def test_one(x):
+                assert x
+        """),
+        _src("""
+            import pytest
+
+            @pytest.mark.slow
+            @pytest.mark.parametrize("x", [1, 2])
+            def test_one(x):
+                assert x
+        """),
+    )
+    assert [f["message"] for f in param if f["rule"] == "deselected-marker-added"] == [
+        "existing test test_one now carries `slow`, which the default run excludes",
+    ]
+
+    comment = run(
+        "comment",
+        _src("""
+            import pytest
+
+            pytestmark = []  # pytest.mark.slow used to be the default
+
+            def test_kept():
+                assert True
+        """),
+        _src("""
+            import pytest
+
+            pytestmark = pytest.mark.slow
+
+            def test_kept():
+                assert True
+        """),
+    )
+    assert [f["message"] for f in comment if f["rule"] == "deselected-marker-added"] == [
+        "existing test (whole module) now carries `slow`, which the default run excludes",
+    ]
+
+
+def test_multiline_skipif_condition_change_is_reported(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        @pytest.mark.skipif(
+            condition=False,
+            reason="optional",
+        )
+        def test_kept():
+            assert True
+    """))
+    base = _commit_all(repo, "base")
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        @pytest.mark.skipif(
+            condition=True,
+            reason="optional",
+        )
+        def test_kept():
+            assert True
+    """))
+    head = _commit_all(repo, "head")
+    out = repo / "findings.json"
+    proc = _guard(repo, base, head, out)
+    findings = _assert_exit_matches_json(proc, out)
+    assert any(f["rule"] == "skip-conditional-added" for f in findings)
+
+
+def test_latin1_python_skip_is_reported(tmp_path):
+    repo = _init_repo(tmp_path)
+    rel = "tests/test_sample.py"
+    _write_bytes(repo, rel, b"# coding: latin-1\nimport pytest\n\ndef test_kept():\n    assert True\n")
+    base = _commit_all(repo, "base")
+    _write_bytes(
+        repo, rel,
+        b"# coding: latin-1\nimport pytest\n\n@pytest.mark.skip(reason=\"caf\xe9\")\ndef test_kept():\n    assert True\n",
+    )
+    head = _commit_all(repo, "head")
+    out = repo / "findings.json"
+    proc = _guard(repo, base, head, out)
+    assert "Traceback" not in proc.stderr
+    findings = _assert_exit_matches_json(proc, out)
+    assert any(f["rule"] == "skip-added" and "café" in f["message"] for f in findings)
+
+
+def test_reason_or_title_edits_are_not_new_skips(tmp_path):
+    def run(name: str, rel: str, base_src: str, head_src: str) -> list[dict]:
+        repo = _init_repo(tmp_path / name)
+        _write(repo, rel, base_src)
+        base = _commit_all(repo, "base")
+        _write(repo, rel, head_src)
+        head = _commit_all(repo, "head")
+        out = repo / "findings.json"
+        proc = _guard(repo, base, head, out)
+        assert proc.returncode == 0, proc.stderr
+        assert out.is_file()
+        return json.loads(out.read_text(encoding="utf-8"))
+
+    positional = run(
+        "positional",
+        "tests/test_sample.py",
+        _src("""
+            import pytest
+
+            @pytest.mark.skip("old reason")
+            def test_kept():
+                assert True
+        """),
+        _src("""
+            import pytest
+
+            @pytest.mark.skip("new reason")
+            def test_kept():
+                assert True
+        """),
+    )
+    assert not any(f["rule"] in {"skip-added", "skip-conditional-added"} for f in positional)
+
+    bare = run(
+        "bare",
+        "tests/test_sample.py",
+        _src("""
+            import pytest
+
+            @pytest.mark.skip
+            def test_kept():
+                assert True
+        """),
+        _src("""
+            import pytest
+
+            @pytest.mark.skip("only a reason")
+            def test_kept():
+                assert True
+        """),
+    )
+    assert not any(f["rule"] in {"skip-added", "skip-conditional-added"} for f in bare)
+
+    title = run(
+        "title",
+        "tests/sample.test.ts",
+        "test.skip('a', () => { expect(1).toBe(1); });\n",
+        "test.skip('b', () => { expect(1).toBe(1); });\n",
+    )
+    assert not any(f["rule"] in {"skip-added", "skip-conditional-added"} for f in title)

@@ -2,12 +2,14 @@
 # Local deviations
 # - An empty parametrize axis counts as zero cases, even when another axis is not a literal.
 # - A removed deselected marker offsets only that marker on the same qualified test, class, or module.
-# - An empty --config, a bad --pr-body-file, or a directory --json/--markdown path exits 2.
-# - A skip's identity is the parsed skipif/xfail call with its reason removed.
+# - Only a real marker node counts, including a class decorator and a conditional pytestmark.
+# - An empty --config, --json, or --markdown path, a bad --pr-body-file, or a directory output path exits 2.
+# - A skip's identity is its enclosing call with reason and title arguments removed.
+# - Decoded Python source is not re-encoded as UTF-8 for parsing or report output.
 # - A non-Python blob that is not valid UTF-8 exits 2.
 # - Known limit: a string quoting a skip or sorry can still be reported.
 # - Known limit: an inline acknowledgement on a gate line is ignored.
-# - Known limit: marker credit rescans the base file for every removed line.
+# - Known limit: marker credit rescans the base file when a removed line has no number.
 # - Known limit: a pipe in a path can split the markdown table.
 """test-guard: flag pull requests that make the tests or checks weaker.
 
@@ -589,17 +591,80 @@ TOL = re.compile(r"\b(?:atol|rtol|abs_tol|rel_tol|tolerance|tol|abs|rel)\s*=\s*(
 TOL_CMP = re.compile(r"<=?\s*([0-9]*\.?[0-9]+[eE]-\d+|0\.0+[1-9]\d*)")
 
 
-_SKIP_NAMES = {"skipif", "skipIf", "skipUnless", "xfail", "skip", "skipTest", "importorskip"}
+_TS_SKIP_TITLE = re.compile(
+    r"""^(\s*(?:it|test|describe|suite)\s*\.\s*(?:skip|todo|fails)\s*\(\s*)"""
+    r"""(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)(\s*,)?"""
+)
+_TS_X_TITLE = re.compile(
+    r"""^(\s*x(?:it|test|describe)\s*\(\s*)"""
+    r"""(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)(\s*,)?"""
+)
 
 
-def _skip_name(call: ast.Call) -> tuple[str, bool]:
-    func = call.func
-    if isinstance(func, ast.Attribute):
-        marked = isinstance(func.value, ast.Attribute) and func.value.attr == "mark"
-        return func.attr, marked
+@dataclass(frozen=True)
+class _SkipSite:
+    start: int
+    end: int
+    key: tuple
+    rule: str
+    what: str
+
+
+def _call_parts(node: ast.AST) -> tuple[str, bool, str] | None:
+    func = node.func if isinstance(node, ast.Call) else node
     if isinstance(func, ast.Name):
-        return func.id, False
-    return "", False
+        return func.id, False, ""
+    if not isinstance(func, ast.Attribute):
+        return None
+    marked = isinstance(func.value, ast.Attribute) and func.value.attr == "mark"
+    root = ""
+    if isinstance(func.value, ast.Name):
+        root = func.value.id
+    elif isinstance(func.value, ast.Attribute) and isinstance(func.value.value, ast.Name):
+        root = func.value.value.id
+    return func.attr, marked, root
+
+
+def _skip_class(name: str, marked: bool, root: str) -> tuple[int, str, str] | None:
+    unconditional = (0, "skip-added", "unconditional skip/xfail added")
+    conditional = (2, "skip-conditional-added", "conditional skip added")
+    if marked and name in {"skip", "xfail"}:
+        return unconditional
+    if marked and name == "skipif":
+        return conditional
+    if not marked and name in {"skip", "expectedFailure"} and root in {"", "unittest"}:
+        return unconditional
+    if not marked and name in {"skip", "xfail", "importorskip"} and root == "pytest":
+        return conditional
+    if not marked and name in {"skipIf", "skipUnless", "skipTest"}:
+        return conditional
+    return None
+
+
+def _condition_key(node: ast.AST, name: str, marked: bool) -> str:
+    """Identity of one skip, with reason and title arguments removed."""
+    if not isinstance(node, ast.Call):
+        return ast.dump(node, include_attributes=False)
+    args = list(node.args)
+    if name in {"skip", "skipTest"}:
+        args = []
+    elif name == "xfail" and not marked:
+        args = []
+    elif name in {"skipIf", "skipUnless"}:
+        args = args[:1]
+    keywords = [kw for kw in node.keywords if kw.arg != "reason"]
+    if not args and not keywords:
+        return ast.dump(node.func, include_attributes=False)
+    cleaned = ast.Call(func=node.func, args=args, keywords=keywords)
+    return ast.dump(cleaned, include_attributes=False)
+
+
+def _strip_ts_title(text: str) -> str:
+    for pattern in (_TS_SKIP_TITLE, _TS_X_TITLE):
+        match = pattern.match(text)
+        if match:
+            return match.group(1) + text[match.end():]
+    return text
 
 
 def _skip_condition(text: str) -> str:
@@ -607,32 +672,108 @@ def _skip_condition(text: str) -> str:
     src = text.strip()
     src = src[1:] if src.startswith("@") else src
     tree = None
-    for mode in ("exec", "eval"):
-        try:
-            tree = ast.parse(src, mode=mode)
-            break
-        except SyntaxError:
-            continue
-    if tree is None:
-        return re.sub(r"\s+", "", text)
-    dumps = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        name, marked = _skip_name(node)
-        if name not in _SKIP_NAMES:
-            continue
-        args = [] if name in {"xfail", "skip", "skipTest"} and not marked else list(node.args)
-        if name in {"skipIf", "skipUnless"}:
-            args = args[:1]
-        keywords = [kw for kw in node.keywords if kw.arg != "reason"]
-        dumps.append(ast.dump(ast.Call(func=node.func, args=args, keywords=keywords), include_attributes=False))
-    return "|".join(dumps) if dumps else re.sub(r"\s+", "", text)
+    try:
+        for mode in ("exec", "eval"):
+            try:
+                tree = ast.parse(src, mode=mode)
+                break
+            except SyntaxError:
+                continue
+    except UnicodeEncodeError:
+        tree = None
+    if tree is not None:
+        dumps = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            parts = _call_parts(node)
+            if parts is None:
+                continue
+            name, marked, root = parts
+            if _skip_class(name, marked, root) is None:
+                continue
+            dumps.append(_condition_key(node, name, marked))
+        if dumps:
+            return "|".join(dumps)
+    return re.sub(r"\s+", "", _strip_ts_title(text))
 
 
 def skip_key(idx: int, text: str) -> tuple:
     """Same skip: same pattern, same module-versus-test scope, and the same call once its reason is removed."""
     return idx, "pytestmark" in text, _skip_condition(text)
+
+
+def _is_pytestmark(stmt: ast.AST) -> bool:
+    if isinstance(stmt, ast.Assign):
+        return any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in stmt.targets)
+    return (isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+            and stmt.target.id == "pytestmark")
+
+
+def _skip_sites(src: str | None) -> list[_SkipSite]:
+    """Skip decorators and calls, keyed by the whole call with reason and title removed."""
+    if not src:
+        return []
+    try:
+        tree = ast.parse(src)
+    except (SyntaxError, UnicodeEncodeError, ValueError):
+        return []
+    sites: list[_SkipSite] = []
+
+    def add(node: ast.AST, pytestmark: bool) -> bool:
+        parts = _call_parts(node)
+        if parts is None:
+            return False
+        name, marked, root = parts
+        kind = _skip_class(name, marked, root)
+        if kind is None:
+            return False
+        idx, rule, what = kind
+        start = node.lineno
+        end = getattr(node, "end_lineno", None) or start
+        sites.append(_SkipSite(start, end, (idx, pytestmark, _condition_key(node, name, marked)), rule, what))
+        return True
+
+    def note_expr(expr: ast.AST, pytestmark: bool, bare_name: bool) -> None:
+        if isinstance(expr, ast.Call) and add(expr, pytestmark):
+            for child in list(expr.args) + [kw.value for kw in expr.keywords]:
+                note_expr(child, pytestmark, False)
+            return
+        if isinstance(expr, ast.Attribute) and add(expr, pytestmark):
+            return
+        if bare_name and isinstance(expr, ast.Name) and add(expr, pytestmark):
+            return
+        for child in ast.iter_child_nodes(expr):
+            note_expr(child, pytestmark, False)
+
+    def visit(node: ast.AST) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for dec in node.decorator_list:
+                note_expr(dec, False, True)
+            for stmt in node.body:
+                visit(stmt)
+            return
+        if _is_pytestmark(node) and getattr(node, "value", None) is not None:
+            note_expr(node.value, True, False)
+            return
+        if isinstance(node, ast.Call) and add(node, False):
+            for child in list(node.args) + [kw.value for kw in node.keywords]:
+                visit(child)
+            return
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    visit(tree)
+    return sites
+
+
+def _skip_site_at(sites: list[_SkipSite], lineno: int | None) -> _SkipSite | None:
+    if not lineno:
+        return None
+    found = [site for site in sites if site.start <= lineno <= site.end]
+    if not found:
+        return None
+    return min(found, key=lambda site: (site.end - site.start, site.start))
 
 
 def is_comment_line(line: str, py: bool) -> bool:
@@ -648,41 +789,129 @@ def _hunk_lineno(item) -> int | None:
     return item[0] if isinstance(item, tuple) else None
 
 
-def _marker_carriers(src: str | None) -> dict[int, str]:
-    """Map a marker line to Class.method, the class name, or (whole module)."""
+def _source_line(lines: list[str], lineno: int | None, fallback: str) -> str:
+    """Decoded source for this line. The diff text is not re-encoded for parsing or output."""
+    if lineno and 1 <= lineno <= len(lines):
+        return lines[lineno - 1]
+    return fallback
+
+
+def _resolved_lineno(item, base_lines: list[str], used: set[int]) -> int | None:
+    lineno = _hunk_lineno(item)
+    if lineno:
+        return lineno
+    text = _hunk_text(item)
+    for i, line in enumerate(base_lines):
+        if i in used or line != text:
+            continue
+        used.add(i)
+        return i + 1
+    return None
+
+
+def _line_skip_hit(text: str, table, py: bool):
+    for idx, (rx, rule, what, in_comment) in enumerate(table):
+        if not in_comment and is_comment_line(text, py):
+            continue
+        if rx.search(text):
+            return idx, rule, what
+    return None
+
+
+def _pytest_mark_name(node: ast.AST) -> str | None:
+    target = node.func if isinstance(node, ast.Call) else node
+    if (isinstance(target, ast.Attribute)
+            and isinstance(target.value, ast.Attribute)
+            and target.value.attr == "mark"
+            and isinstance(target.value.value, ast.Name)
+            and target.value.value.id == "pytest"):
+        return target.attr
+    return None
+
+
+def _is_pytest_param(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "param"
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "pytest")
+
+
+def _mark_exprs(expr: ast.AST) -> list[tuple[ast.AST, str]]:
+    """pytest.mark nodes in an expression. A mark inside pytest.param does not count."""
+    if _is_pytest_param(expr):
+        return []
+    name = _pytest_mark_name(expr)
+    if name:
+        return [(expr, name)]
+    found = []
+    for child in ast.iter_child_nodes(expr):
+        found.extend(_mark_exprs(child))
+    return found
+
+
+def _add_span(out: dict[int, list[tuple[str, str]]], node: ast.AST, marker: str, carrier: str) -> None:
+    item = (marker, carrier)
+    row = out.setdefault(node.lineno, [])
+    if item not in row:
+        row.append(item)
+
+
+def _marker_carriers(src: str | None) -> dict[int, list[tuple[str, str]]]:
+    """Map each real marker node's line to (marker, carrier).
+
+    The carrier is Class.method, the class name, or (whole module).
+    Class decorators and a pytestmark nested under a conditional count.
+    A pytest.param mark and a comment do not.
+    """
     if not src:
         return {}
     try:
         tree = ast.parse(src)
-    except SyntaxError:
+    except (SyntaxError, UnicodeEncodeError, ValueError):
         return {}
-    out: dict[int, str] = {}
+    out: dict[int, list[tuple[str, str]]] = {}
 
-    def cover(node, carrier: str) -> None:
-        start = node.lineno
-        end = getattr(node, "end_lineno", None) or start
-        for lineno in range(start, end + 1):
-            out[lineno] = carrier
-
-    def is_pytestmark(stmt) -> bool:
-        if isinstance(stmt, ast.Assign):
-            return any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in stmt.targets)
-        return (isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
-                and stmt.target.id == "pytestmark")
+    def record_decorator(dec: ast.AST, carrier: str) -> None:
+        name = _pytest_mark_name(dec)
+        if name:
+            _add_span(out, dec, name, carrier)
 
     def visit(body, prefix: str) -> None:
+        carrier = prefix[:-1] if prefix else "(whole module)"
         for node in body:
             if isinstance(node, ast.ClassDef):
-                visit(node.body, prefix + node.name + ".")
+                class_name = prefix + node.name
+                for dec in node.decorator_list:
+                    record_decorator(dec, class_name)
+                visit(node.body, class_name + ".")
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if node.name.startswith("test"):
                     for dec in node.decorator_list:
-                        cover(dec, prefix + node.name)
-            elif is_pytestmark(node):
-                cover(node, prefix[:-1] if prefix else "(whole module)")
+                        record_decorator(dec, prefix + node.name)
+            elif _is_pytestmark(node) and node.value is not None:
+                for expr, name in _mark_exprs(node.value):
+                    _add_span(out, expr, name, carrier)
+            else:
+                for sub in _nested_stmt_lists(node):
+                    visit(sub, prefix)
 
     visit(tree.body, "")
     return out
+
+
+def _nested_stmt_lists(node: ast.AST) -> list[list]:
+    lists = []
+    for name in ("body", "orelse", "finalbody"):
+        block = getattr(node, name, None)
+        if isinstance(block, list) and block and isinstance(block[0], ast.stmt):
+            lists.append(block)
+    for handler in getattr(node, "handlers", ()) or ():
+        body = getattr(handler, "body", None)
+        if body:
+            lists.append(body)
+    for case in getattr(node, "cases", ()) or ():
+        body = getattr(case, "body", None)
+        if body:
+            lists.append(body)
+    return lists
 
 
 def _carrier_known(target: str, stats: dict) -> bool:
@@ -694,27 +923,16 @@ def _carrier_known(target: str, stats: dict) -> bool:
     return any(name.startswith(prefix) for name in stats)
 
 
-def _removed_marker_keys(item, base_lines: list[str], carriers: dict[int, str], used: set[int],
-                         markers: list[str]) -> list[tuple[str, str]]:
-    """(marker, carrier) credits for one removed line. A string that merely mentions a marker pays for nothing."""
-    text = _hunk_text(item)
-    if is_comment_line(text, True) or not (text.lstrip().startswith("@") or "pytestmark" in text):
-        return []
-    lineno = _hunk_lineno(item)
-    if lineno is None:
-        for i, line in enumerate(base_lines):
-            if i in used or line != text:
-                continue
-            used.add(i)
-            lineno = i + 1
-            break
+def _removed_marker_keys(item, base_lines: list[str], marks: dict[int, list[tuple[str, str]]],
+                         used: set[int], markers: list[str]) -> list[tuple[str, str]]:
+    """(marker, carrier) credits for one removed line. Only a real marker node pays."""
+    lineno = _resolved_lineno(item, base_lines, used)
     if not lineno:
         return []
-    target = carriers.get(lineno)
-    if not target:
+    shown = _source_line(base_lines, lineno, _hunk_text(item))
+    if is_comment_line(shown, True):
         return []
-    return [(marker, target) for marker in markers
-            if re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", text)]
+    return [(name, carrier) for name, carrier in marks.get(lineno, []) if name in markers]
 
 
 def inline_ack(head_lines: list[str], lineno: int, added_linenos: set[int]) -> str | None:
@@ -810,56 +1028,81 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
         if status != "D" and (py_t or ts_t):
             head_lines = (head_src or "").split("\n")
             base_lines = (base_src or "").split("\n")
-            used_base: set[int] = set()
-            base_carriers = _marker_carriers(base_src)
-            head_carriers = _marker_carriers(head_src)
-            base_stats = py_stats(base_src)
+            used_skip: set[int] = set()
+            used_mark: set[int] = set()
+            base_marks = _marker_carriers(base_src) if py_t else {}
+            head_marks = _marker_carriers(head_src) if py_t else {}
+            base_sites = _skip_sites(base_src) if py_t else []
+            head_sites = _skip_sites(head_src) if py_t else []
+            base_stats = py_stats(base_src) if py_t else {}
             table = PY_SKIP if py_t else TS_SKIP
+            selected = cfg.get("deselected_markers")
+
+            def emit_skip(rule: str, what: str, line: str, lineno: int, lines: list[str],
+                          ack_lines: set[int], file_path: str) -> None:
+                ack = inline_ack(lines, lineno, ack_lines)
+                before = len(findings)
+                add(rule, file_path, f"{what}: {line.strip()[:100]}", lineno)
+                if ack and len(findings) > before:
+                    findings[-1].acked_by = f"inline: {ack}"
+
             for removed, added in repo.hunks(old, new):
                 added_linenos = {n for n, _ in added}
                 # An edited line that already carried the same skip (new reason, new text) is not new.
                 quota = {}
+                seen_removed: set[int] = set()
                 for item in removed:
-                    t = _hunk_text(item)
-                    for idx, (rx, _rule, _what, in_comment) in enumerate(table):
-                        if (in_comment or not is_comment_line(t, py_t)) and rx.search(t):
-                            k = skip_key(idx, t)
-                            quota[k] = quota.get(k, 0) + 1
-                            break
+                    lineno = _resolved_lineno(item, base_lines, used_skip)
+                    shown = _source_line(base_lines, lineno, _hunk_text(item))
+                    site = (_skip_site_at(base_sites, lineno)
+                            if py_t and lineno and not is_comment_line(shown, True) else None)
+                    if site is not None and id(site) not in seen_removed:
+                        seen_removed.add(id(site))
+                        quota[site.key] = quota.get(site.key, 0) + 1
+                        continue
+                    hit = _line_skip_hit(shown, table, py_t)
+                    if hit:
+                        idx, _rule, _what = hit
+                        key = skip_key(idx, shown)
+                        quota[key] = quota.get(key, 0) + 1
                 # A removed marker pays only for the same marker on the same qualified test, class, or module.
                 marker_quota: dict[tuple[str, str], int] = {}
                 if py_t:
                     for item in removed:
-                        for key in _removed_marker_keys(
-                                item, base_lines, base_carriers, used_base, cfg.get("deselected_markers")):
+                        for key in _removed_marker_keys(item, base_lines, base_marks, used_mark, selected):
                             marker_quota[key] = marker_quota.get(key, 0) + 1
+                seen_added: set[int] = set()
                 for lineno, text in added:
-                    for idx, (rx, rule, what, in_comment) in enumerate(table):
-                        if not in_comment and is_comment_line(text, py_t):
-                            continue
-                        if rx.search(text):
-                            k = skip_key(idx, text)
-                            if quota.get(k, 0) > 0:
-                                quota[k] -= 1
-                                break
-                            ack = inline_ack(head_lines, lineno, added_linenos)
-                            before = len(findings)
-                            add(rule, path, f"{what}: {text.strip()[:100]}", lineno)
-                            if ack and len(findings) > before:
-                                findings[-1].acked_by = f"inline: {ack}"
-                            break
-                    for marker in cfg.get("deselected_markers"):
-                        if (py_t and status != "A" and not is_comment_line(text, True)
-                                and re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", text)):
-                            target = head_carriers.get(lineno)
-                            if target and _carrier_known(target, base_stats):
-                                key = (marker, target)
-                                if marker_quota.get(key, 0) > 0:
-                                    marker_quota[key] -= 1
-                                    continue
-                                add("deselected-marker-added", path,
-                                    f"existing test {target} now carries `{marker}`, which the default run excludes",
-                                    lineno)
+                    shown = _source_line(head_lines, lineno, text)
+                    site = (_skip_site_at(head_sites, lineno)
+                            if py_t and not is_comment_line(shown, True) else None)
+                    if site is not None:
+                        if id(site) not in seen_added:
+                            seen_added.add(id(site))
+                            if quota.get(site.key, 0) > 0:
+                                quota[site.key] -= 1
+                            else:
+                                emit_skip(site.rule, site.what, shown, lineno, head_lines, added_linenos, path)
+                    else:
+                        hit = _line_skip_hit(shown, table, py_t)
+                        if hit:
+                            idx, rule, what = hit
+                            key = skip_key(idx, shown)
+                            if quota.get(key, 0) > 0:
+                                quota[key] -= 1
+                            else:
+                                emit_skip(rule, what, shown, lineno, head_lines, added_linenos, path)
+                    if py_t and status != "A" and not is_comment_line(shown, True):
+                        for name, target in head_marks.get(lineno, []):
+                            if name not in selected or not _carrier_known(target, base_stats):
+                                continue
+                            key = (name, target)
+                            if marker_quota.get(key, 0) > 0:
+                                marker_quota[key] -= 1
+                                continue
+                            add("deselected-marker-added", path,
+                                f"existing test {target} now carries `{name}`, which the default run excludes",
+                                lineno)
                 # tolerance: compare within one hunk
                 removed_text = [_hunk_text(t) for t in removed]
                 rem = [float(v) for t in removed_text for v in TOL.findall(t)] + \
@@ -1147,6 +1390,10 @@ def main(argv=None) -> int:
     ap.add_argument("--markdown", dest="markdown_out", help="append a markdown table (same as the job summary)")
     ap.add_argument("--advisory", action="store_true", help="always exit 0 (report only)")
     args = ap.parse_args(argv)
+    if args.json_out is not None and not args.json_out:
+        die("json path is empty")
+    if args.markdown_out is not None and not args.markdown_out:
+        die("markdown path is empty")
 
     if args.config is None:
         cfg = load_config(".test-guard.toml", explicit=False)
