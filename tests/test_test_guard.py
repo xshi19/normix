@@ -1097,7 +1097,9 @@ def test_latin1_python_skip_is_reported(tmp_path):
     base = _commit_all(repo, "base")
     _write_bytes(
         repo, rel,
-        b"# coding: latin-1\nimport pytest\n\n@pytest.mark.skip(reason=\"caf\xe9\")\ndef test_kept():\n    assert True\n",
+        b"# coding: latin-1\nimport pytest\n\n"
+        b"@pytest.mark.skip(reason=\"caf\xe9\")\n"
+        b"def test_kept():\n    assert True\n",
     )
     head = _commit_all(repo, "head")
     out = repo / "findings.json"
