@@ -16,17 +16,26 @@
 # - Library code (normix/**) is C. Module patterns are normix/* (each
 #   subpackage is a module, not the whole package).
 # - Docs and dev-notes prose is A, except theory/design (C), skill-overlays
-#   (C), and CODEOWNERS (D).
+#   (C), CODEOWNERS (D), native notebooks (**/*.ipynb, C), and *.py under
+#   docs/** or dev-notes/** (C).
 # - N1: not all of docs/** is C. Named myst-nb pages (README plus tutorials,
 #   getting-started quickstart/first_model, and distributions) are C. A
 #   bounded content rule also raises any docs/** file to C when a change
 #   adds jupytext/kernelspec / file_format: mystnb or a {code-cell} directive.
-# - N2: B only for newly added test/benchmark/example/notebook files
-#   (status = ["added"]). **/conftest.py and non-test helpers (including
-#   benchmarks/quadrature_reference.py) are C.
-# - N3: test-skip-marker is bounded and also covers stress/integration/gpu
-#   and from unittest import skip / @skip(. A skip after 400 characters on
-#   the same line is an accepted residual.
+# - N01 (known limit): a later edit to an already-executable MyST page
+#   outside the static path list can stay A if the change does not add markers.
+# - N2: B only for a newly added real test or bench file (tests/**/test_*.py,
+#   tests/**/*_test.py, benchmarks/bench_*.py, asv_bench/benchmarks/*.py,
+#   status = ["added"]). Any other new file under tests/, benchmarks/,
+#   examples/, or notebooks/ is C. **/conftest.py is C.
+# - N3: test-skip-marker is bounded and also covers stress/integration/gpu,
+#   from unittest import skip / expectedFailure (including later names in
+#   the import list), and bare @skip / @expectedFailure.
+# - N04 (known limit): a large edit to existing conftest.py stays C
+#   (kind = test, so the D line floor does not apply).
+# - N06 (known limit): a genuine new ASV benchmark cannot earn B because
+#   the engine's test-definition detector does not recognize time_* methods.
+# - N5: a native .ipynb anywhere is C; *.py under dev-notes/** and docs/** is C.
 # - N4: formal/lean/check_coverage.py and formal/**/check_* /
 #   formal/**/*coverage*.py are D, the same floor as scripts/check_*.
 #   formal/lean/coverage.toml stays C (correspondence map, not the checker).
@@ -55,14 +64,11 @@ check_replaces_tests = false
 # Files that count as a new test or benchmark. Other files under a kind = "test"
 # rule (READMEs, results, data) count as code.
 patterns = [
-  "**/test_*.*",
-  "**/*_test.*",
-  "**/tests/**/test*.*",
-  "**/conftest.py",
+  "**/test_*.py",
+  "**/*_test.py",
+  "**/tests/**/test_*.py",
   "benchmarks/bench_*.py",
   "asv_bench/benchmarks/*.py",
-  "examples/**/*.py",
-  "notebooks/**/*.py",
 ]
 
 # Prose with no effect on results. Highest matching tier wins, so the
@@ -70,7 +76,14 @@ patterns = [
 [[paths]]
 id = "text"
 globs = ["README.md", "asv_bench/README.md", "dev-notes/**", "docs/**"]
-exclude = ["docs/conf.py", "docs/Makefile", "docs/.gitignore"]
+exclude = [
+  "docs/conf.py",
+  "docs/Makefile",
+  "docs/.gitignore",
+  "docs/**/*.py",
+  "dev-notes/**/*.py",
+  "**/*.ipynb",
+]
 tier = "A"
 kind = "text"
 
@@ -98,6 +111,14 @@ globs = ["dev-notes/skill-overlays/**"]
 tier = "C"
 kind = "text"
 
+# Native notebooks anywhere, and Python files under docs or dev-notes, are C
+# (they are excluded from the prose A rule above).
+[[paths]]
+id = "notebooks-and-embedded-python"
+globs = ["**/*.ipynb", "dev-notes/**/*.py", "docs/**/*.py"]
+tier = "C"
+kind = "code"
+
 # Ownership policy. **/ matches at the repo root as well.
 [[paths]]
 id = "codeowners"
@@ -111,26 +132,18 @@ globs = ["normix/**"]
 tier = "C"
 kind = "code"
 
-# Only newly added files under these globs can be B. Edits to existing
-# tests, conftest, and helpers are C (or higher if another rule says so).
+# Only a newly added real test or bench file can be B. Any other new file
+# under tests/, benchmarks/, examples/, or notebooks/ is C (default, or a
+# higher rule). Edits to existing tests are C.
 [[paths]]
 id = "tests-benchmarks-examples"
-globs = ["tests/**", "benchmarks/**", "asv_bench/benchmarks/**", "examples/**", "notebooks/**"]
-exclude = [
-  "**/conftest.py",
-  "tests/mutmut_jax_memory.py",
-  "tests/**/__init__.py",
-  "benchmarks/quadrature_reference.py",
-  "benchmarks/utils.py",
-  "benchmarks/compare.py",
-  "benchmarks/compare_finance_demos.py",
-  "benchmarks/run_all.py",
-  "benchmarks/__init__.py",
-  "benchmarks/README.md",
-  "asv_bench/benchmarks/__init__.py",
-  "notebooks/subordinator_tracking/lib.py",
-  "notebooks/README.md",
+globs = [
+  "tests/**/test_*.py",
+  "tests/**/*_test.py",
+  "benchmarks/bench_*.py",
+  "asv_bench/benchmarks/*.py",
 ]
+exclude = ["asv_bench/benchmarks/__init__.py"]
 status = ["added"]
 tier = "B"
 kind = "test"
@@ -141,25 +154,6 @@ id = "conftest"
 globs = ["**/conftest.py"]
 tier = "C"
 kind = "test"
-
-# Non-test helpers that would otherwise ride the B glob.
-[[paths]]
-id = "test-and-benchmark-helpers"
-globs = [
-  "tests/mutmut_jax_memory.py",
-  "tests/**/__init__.py",
-  "benchmarks/quadrature_reference.py",
-  "benchmarks/utils.py",
-  "benchmarks/compare.py",
-  "benchmarks/compare_finance_demos.py",
-  "benchmarks/run_all.py",
-  "benchmarks/__init__.py",
-  "benchmarks/README.md",
-  "asv_bench/benchmarks/__init__.py",
-  "notebooks/subordinator_tracking/lib.py",
-  "notebooks/README.md",
-]
-tier = "C"
 
 # Reference data, theory and design contracts.
 [[paths]]
@@ -207,6 +201,7 @@ max_deletions = 50
 [[content]]
 id = "executed-myst-docs"
 files = ["docs/**"]
+exclude = ["**/*.pdf"]
 added_regex = '^\s{0,20}(jupytext\s{0,20}:|kernelspec\s{0,20}:|file_format\s{0,20}:\s{0,20}mystnb\b)|\{code-cell\}'
 tier = "C"
 
@@ -224,7 +219,7 @@ tier = "C"
 [[content]]
 id = "test-skip-marker"
 files = ["tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
-added_regex = '^(?!\s{0,20}#).{0,400}(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s{0,20}\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b|\bfrom\s{1,40}unittest\s{1,20}import\s{1,80}(skip|skipIf|skipUnless|expectedFailure)\b|@(skip|skipIf|skipUnless|expectedFailure)\s{0,20}\()'
+added_regex = '^(?!\s{0,20}#).{0,400}(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s{0,20}\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b|\bfrom\s{1,40}unittest\s{1,20}import\s{1,80}([A-Za-z_][A-Za-z0-9_]*\s{0,20},\s{0,20}){0,8}(skip|skipIf|skipUnless|expectedFailure)\b|@(skip|skipIf|skipUnless|expectedFailure)\b)'
 tier = "C"
 
 [[content]]
