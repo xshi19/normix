@@ -314,7 +314,7 @@ def _cases(fn, consts: dict) -> int | None:
         if isinstance(values, ast.Name):
             values = consts.get(values.id, values)
         if isinstance(values, (ast.List, ast.Tuple)):
-            n *= max(1, len(values.elts))
+            n *= len(values.elts)
         else:
             return None
     return n
@@ -622,6 +622,14 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                         if (in_comment or not is_comment_line(t, py_t)) and rx.search(t):
                             quota[idx] = quota.get(idx, 0) + 1
                             break
+                marker_quota = {}
+                if py_t:
+                    for t in removed:
+                        if is_comment_line(t, True):
+                            continue
+                        for marker in cfg.get("deselected_markers"):
+                            if re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", t):
+                                marker_quota[marker] = marker_quota.get(marker, 0) + 1
                 for lineno, text in added:
                     for idx, (rx, rule, what, in_comment) in enumerate(table):
                         if not in_comment and is_comment_line(text, py_t):
@@ -639,6 +647,9 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                     for marker in cfg.get("deselected_markers"):
                         if (py_t and status != "A" and not is_comment_line(text, True)
                                 and re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", text)):
+                            if marker_quota.get(marker, 0) > 0:
+                                marker_quota[marker] -= 1
+                                continue
                             target = None
                             if "pytestmark" in text:
                                 target = "(whole module)"

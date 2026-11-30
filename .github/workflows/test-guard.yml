@@ -116,7 +116,7 @@ jobs:
           payload="$(mktemp)"
           jq -n --rawfile body "$body" '{body: $body}' > "$payload"
           id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq '.[] | select(.body | contains("<!-- test-guard-report -->")) | .id' \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- test-guard-report -->"))) | .id' \
             | tail -n 1 || true)"
           if [ -n "$id" ]; then
             gh api --method PATCH "repos/$REPO/issues/comments/$id" --input "$payload"
