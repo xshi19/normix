@@ -175,7 +175,9 @@ def glob_re(pattern: str) -> re.Pattern:
         else:
             out.append(re.escape(c))
             i += 1
-    rx = re.compile("^" + "".join(out) + "$")
+    # DOTALL and \Z: a newline inside a path (any component) must still match `**`/`*`,
+    # or the file is silently left out of every check. `$` would also match before a trailing newline.
+    rx = re.compile("^" + "".join(out) + r"\Z", re.DOTALL)
     _glob_cache[pattern] = rx
     return rx
 
@@ -191,8 +193,11 @@ class Repo:
         self.base_arg, self.head_arg = base, head
         self.head = self.rev_parse(head)
         base_sha = self.rev_parse(base)
-        mb = self.run(["merge-base", base_sha, self.head], check=False).strip()
-        self.base = mb or base_sha
+        # a failed merge-base (git error, no common history) is an error, never "use the base tip"
+        mb = self.run(["merge-base", base_sha, self.head]).strip()
+        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", mb):
+            die(f"git merge-base gave no commit for {base} and {head}")
+        self.base = mb
         self._cache: dict[tuple[str, str], str | None] = {}
 
     @staticmethod
@@ -402,7 +407,9 @@ _TS_ASSERT = re.compile(r"\bexpect(?:TypeOf)?\s*[(<]|\bassert(?:\.\w+)?\s*\(|\.s
 def ts_stats(src: str | None):
     if src is None:
         return 0, 0
-    clean = _TS_COMMENTS.sub("", src)
+    # keep a token boundary (and the line breaks) where a comment was: `a/**/expect(` must not
+    # become `aexpect(`, and a test after a multi-line comment stays at the start of its line
+    clean = _TS_COMMENTS.sub(lambda m: "\n" * m.group().count("\n") or " ", src)
     return len(_TS_TEST.findall(clean)), len(_TS_ASSERT.findall(clean))
 
 
@@ -537,6 +544,35 @@ def is_comment_line(line: str, py: bool) -> bool:
     return s.startswith("#") if py else s.startswith(("//", "*", "/*"))
 
 
+def _marker_target(lines: list[str], index: int, text: str) -> str | None:
+    """The test or module a marker line applies to, judged the same way for removed and added lines."""
+    if "pytestmark" in text:
+        return "(whole module)"
+    for nxt in lines[index + 1:index + 13]:
+        found = re.match(r"\s*(?:async\s+)?def\s+(test\w*)", nxt)
+        if found:
+            return found.group(1)
+    return None
+
+
+def _removed_marker_keys(text: str, base_lines: list[str], used: set[int], markers: list[str]) -> list[tuple[str, str]]:
+    """(marker, carrier) credits for one removed line. A string that merely mentions a marker pays for nothing."""
+    if is_comment_line(text, True):
+        return []
+    for i, line in enumerate(base_lines):
+        if i in used or line != text:
+            continue
+        used.add(i)
+        if is_comment_line(line, True) or not (line.lstrip().startswith("@") or "pytestmark" in line):
+            return []
+        target = _marker_target(base_lines, i, line)
+        if not target:
+            return []
+        return [(marker, target) for marker in markers
+                if re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", line)]
+    return []
+
+
 def inline_ack(head_lines: list[str], lineno: int, added_linenos: set[int]) -> str | None:
     """An ack comment on the flagged line, or on a comment-only line directly above that the PR also added."""
     candidates = [lineno]
@@ -630,6 +666,8 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
         py_t, ts_t = new_py, new_ts
         if status != "D" and (py_t or ts_t):
             head_lines = (head_src or "").split("\n")
+            base_lines = (base_src or "").split("\n")
+            used_base: set[int] = set()
             table = PY_SKIP if py_t else TS_SKIP
             for removed, added in repo.hunks(old, new):
                 added_linenos = {n for n, _ in added}
@@ -640,14 +678,12 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                         if (in_comment or not is_comment_line(t, py_t)) and rx.search(t):
                             quota[idx] = quota.get(idx, 0) + 1
                             break
-                marker_quota = {}
+                # A removed marker pays only for the same marker on the same test or module.
+                marker_quota: dict[tuple[str, str], int] = {}
                 if py_t:
                     for t in removed:
-                        if is_comment_line(t, True):
-                            continue
-                        for marker in cfg.get("deselected_markers"):
-                            if re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", t):
-                                marker_quota[marker] = marker_quota.get(marker, 0) + 1
+                        for key in _removed_marker_keys(t, base_lines, used_base, cfg.get("deselected_markers")):
+                            marker_quota[key] = marker_quota.get(key, 0) + 1
                 for lineno, text in added:
                     for idx, (rx, rule, what, in_comment) in enumerate(table):
                         if not in_comment and is_comment_line(text, py_t):
@@ -665,19 +701,12 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                     for marker in cfg.get("deselected_markers"):
                         if (py_t and status != "A" and not is_comment_line(text, True)
                                 and re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", text)):
-                            target = None
-                            if "pytestmark" in text:
-                                target = "(whole module)"
-                            else:
-                                for nxt in head_lines[lineno:lineno + 12]:
-                                    m = re.match(r"\s*(?:async\s+)?def\s+(test\w*)", nxt)
-                                    if m:
-                                        target = m.group(1)
-                                        break
+                            target = _marker_target(head_lines, lineno - 1, text)
                             base_names = {k.split(".")[-1] for k in py_stats(base_src)}
                             if target == "(whole module)" or (target and target in base_names):
-                                if marker_quota.get(marker, 0) > 0:
-                                    marker_quota[marker] -= 1
+                                key = (marker, target)
+                                if marker_quota.get(key, 0) > 0:
+                                    marker_quota[key] -= 1
                                     continue
                                 add("deselected-marker-added", path,
                                     f"existing test {target} now carries `{marker}`, which the default run excludes",
@@ -889,8 +918,9 @@ def gh_escape(s: str, prop: bool = False) -> str:
 
 
 def clean(text: str) -> str:
-    text = re.sub(r"[\x00-\x1f\x7f]", "?", text)
-    return text.encode("utf-8", "replace").decode("utf-8")
+    # control characters, and non-UTF-8 bytes kept from file names, become printable
+    text = text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    return re.sub(r"[\x00-\x1f\x7f]", "?", text)
 
 
 def markdown_report(head, findings, advisory) -> str:

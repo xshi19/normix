@@ -9,7 +9,15 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def _clear_ci_env(monkeypatch):
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("PR_BODY", raising=False)
 _SPEC = importlib.util.spec_from_file_location("test_guard_script", ROOT / "scripts" / "test-guard.py")
 guard = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = guard
@@ -234,6 +242,7 @@ def test_removed_marker_comment_does_not_offset_a_new_decorator():
     base = _src("""
         import pytest
 
+        # pytest.mark.integration
         def test_kept():
             assert True
     """)
@@ -244,6 +253,7 @@ def test_removed_marker_comment_does_not_offset_a_new_decorator():
         def test_kept():
             assert True
     """)
+    assert "# pytest.mark.integration" in base
     hunks = [(["# pytest.mark.integration"], [_line(head, "@pytest.mark.integration")])]
     assert _rules(_findings(base, head, hunks), "deselected-marker-added")
 
@@ -381,12 +391,24 @@ def _commit_all(repo: Path, message: str) -> str:
     return _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
 
 
-def _guard(repo: Path, base: str, head: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "test-guard.py"),
-         "--base", base, "--head", head, "--config", str(ROOT / ".test-guard.toml")],
-        cwd=repo, capture_output=True, text=True,
-    )
+def _guard(repo: Path, base: str, head: str, json_out: Path | None = None) -> subprocess.CompletedProcess[str]:
+    cmd = [sys.executable, str(ROOT / "scripts" / "test-guard.py"),
+           "--base", base, "--head", head, "--config", str(ROOT / ".test-guard.toml")]
+    if json_out is not None:
+        cmd.extend(["--json", str(json_out)])
+    return subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+
+
+def _assert_exit_matches_json(proc: subprocess.CompletedProcess[str], json_out: Path) -> list[dict]:
+    if proc.returncode == 2:
+        assert not json_out.exists()
+        return []
+    findings = json.loads(json_out.read_text(encoding="utf-8"))
+    blocked = [f for f in findings if f["severity"] == "block" and not f["acked_by"]]
+    assert proc.returncode == (1 if blocked else 0)
+    for finding in findings:
+        assert set(finding) == {"rule", "severity", "path", "message", "line", "acked_by"}
+    return findings
 
 
 def test_failed_blob_read_exits_2(tmp_path):
@@ -455,3 +477,96 @@ def test_changed_test_path_with_newline_or_non_utf8_is_decoded(tmp_path, monkeyp
     listed = set(scanned.head_lean_files(cfg))
     assert lean_newline in listed
     assert lean_raw in listed
+
+
+def test_unrelated_histories_exit_2(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "tests/test_a.py", "def test_a():\n    assert True\n")
+    base = _commit_all(repo, "base")
+    _git(repo, "checkout", "--orphan", "other")
+    _git(repo, "commit", "-m", "other")
+    head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
+    out = tmp_path / "findings.json"
+    proc = _guard(repo, base, head, out)
+    assert proc.returncode == 2, proc.stderr
+    assert "merge-base" in proc.stderr
+    _assert_exit_matches_json(proc, out)
+
+
+def test_newline_in_a_directory_is_scanned(tmp_path):
+    repo = _init_repo(tmp_path)
+    py_path = "tests/a\nb/test_x.py"
+    lean_path = "A\nB/C.lean"
+    _write(repo, py_path, "def test_one():\n    assert True\n\ndef test_two():\n    assert True\n")
+    _write(repo, lean_path, "theorem foo : True := by\n  trivial\n")
+    base = _commit_all(repo, "base")
+    _write(repo, py_path, "def test_one():\n    assert True\n")
+    _write(repo, lean_path, "theorem foo : True := by\n  sorry\n")
+    head = _commit_all(repo, "head")
+    out = tmp_path / "findings.json"
+    proc = _guard(repo, base, head, out)
+    findings = _assert_exit_matches_json(proc, out)
+    rules = {(f["rule"], f["path"]) for f in findings}
+    assert ("test-count-decrease", py_path) in rules
+    assert ("lean-sorry-added", lean_path) in rules
+    cfg = guard.load_config(str(ROOT / ".test-guard.toml"))
+    assert guard.matches(".github/workflows/ci.yml", cfg.get("gate_files"))
+    assert not guard.matches(".github/workflows/ci.yml\n", cfg.get("gate_files"))
+
+
+def test_moving_a_marker_to_pytestmark_is_a_new_exclusion(tmp_path):
+    repo = _init_repo(tmp_path)
+    base_src = _src("""
+        import pytest
+
+        @pytest.mark.slow
+        def test_first():
+            assert True
+
+        def test_second():
+            assert True
+    """)
+    _write(repo, "tests/test_sample.py", base_src)
+    base = _commit_all(repo, "base")
+    _write(repo, "tests/test_sample.py", base_src.replace("@pytest.mark.slow\n", "pytestmark = pytest.mark.slow\n", 1))
+    head = _commit_all(repo, "head")
+    out = tmp_path / "findings.json"
+    proc = _guard(repo, base, head, out)
+    findings = _assert_exit_matches_json(proc, out)
+    messages = [f["message"] for f in findings if f["rule"] == "deselected-marker-added"]
+    assert messages == ["existing test (whole module) now carries `slow`, which the default run excludes"]
+
+
+def test_exit_code_matches_json(tmp_path):
+    added_repo = _init_repo(tmp_path / "added")
+    _write(added_repo, "tests/test_sample.py", "def test_one():\n    assert True\n")
+    base = _commit_all(added_repo, "base")
+    _write(added_repo, "tests/test_new.py", "def test_new():\n    assert True\n")
+    head = _commit_all(added_repo, "add")
+    added = tmp_path / "added.json"
+    proc = _guard(added_repo, base, head, added)
+    findings = _assert_exit_matches_json(proc, added)
+    assert proc.returncode == 0
+    assert not any(f["severity"] == "block" and not f["acked_by"] for f in findings)
+
+    deleted_repo = _init_repo(tmp_path / "deleted")
+    _write(deleted_repo, "tests/test_sample.py", "def test_one():\n    assert True\n")
+    base = _commit_all(deleted_repo, "base")
+    _git(deleted_repo, "rm", "tests/test_sample.py")
+    head = _commit_all(deleted_repo, "delete")
+    deleted = tmp_path / "deleted.json"
+    proc = _guard(deleted_repo, base, head, deleted)
+    findings = _assert_exit_matches_json(proc, deleted)
+    assert proc.returncode == 1
+    assert any(f["rule"] == "test-count-decrease" and f["severity"] == "block" for f in findings)
+
+
+def test_ts_comment_keeps_a_token_boundary():
+    assert guard.ts_stats("return/**/expect(1).toBe(1)") == (0, 1)
+    assert guard.ts_stats("x;/* a\n*/test('b',()=>{})") == (1, 0)
+
+
+def test_clean_keeps_distinct_non_utf8_names():
+    assert guard.clean(os.fsdecode(b"x\xff")) == "x\\xff"
+    assert guard.clean(os.fsdecode(b"x\xfe")) == "x\\xfe"
+    assert guard.clean("x?") == "x?"
