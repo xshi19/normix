@@ -5,9 +5,10 @@
 # on a broad rule to keep a narrower path out of it.
 # Globs: `*` and `?` never cross `/`; `**` crosses directories; a pattern
 # without `/` matches only at the repo root.
-# Built in (scripts/tier_check.py): workflows, this file and the checker are always
-# D (gate-self-modify); hooks and gitleaks config are D; AGENTS.md, .agents/,
-# .cursor/, .codex/, pyproject.toml and uv.lock are at least C.
+# The checker itself only forces D for gate-self-modify paths (workflows, this
+# file, the checker, and test-guard files if present) and fails closed on errors.
+# Other floors that used to be built in (hooks, secrets, agent rules, lockfiles,
+# sensitive path words) are in the suggested-defaults block below.
 
 version = 1
 default_tier = "C"
@@ -143,7 +144,7 @@ tier = "C"
 # Comment lines are ignored. Also covers stress/integration/gpu.
 [[content]]
 id = "test-skip-marker"
-files = ["tests/**"]
+files = ["tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
 added_regex = '^(?!\s{0,20}#).{0,400}(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s{0,20}\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b)'
 tier = "C"
 
@@ -168,3 +169,41 @@ conventional = true
 required = ["docstring-check", "leak-check", "plotting-tests", "readme-examples", "test (3.12)", "wheel-smoke"]
 allow_neutral = ["Cursor Bugbot"]   # GitHub check-run name
 allow_skipped = []
+
+# ---- suggested defaults (round 11)
+# Kept in full so classification stays at least as strict as when these floors
+# were built into the checker. ignore_case matches the former built-in D globs.
+
+# Other checks and hooks: changing them weakens the safety net.
+[[paths]]
+id = "checks-and-hooks"
+globs = [".githooks/**", ".gitleaks*"]
+tier = "D"
+kind = "check"
+ignore_case = true
+
+# Secret files by exact name, name prefix or extension.
+[[paths]]
+id = "secret-files"
+globs = ["**/.env", "**/.env.*", "**/.env*", "**/.npmrc", "**/.pypirc", "**/.netrc",
+         "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx", "**/*.jks", "**/*.keystore", "**/*.ppk",
+         "**/id_rsa*", "**/id_dsa*", "**/id_ecdsa*", "**/id_ed25519*"]
+tier = "D"
+kind = "check"
+ignore_case = true
+
+# Agent instructions and dependency pins change behaviour without code: at least C.
+[[paths]]
+id = "agent-rules-and-deps"
+globs = ["AGENTS.md", "**/AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents/**", "skills/**", ".cursor/**",
+         ".codex/**", "pyproject.toml", "uv.lock", "requirements*.txt", "**/package.json",
+         "**/package-lock.json", "lake-manifest.json", "lean-toolchain"]
+tier = "C"
+
+# Sensitive path words (tier D). Whole words of a path segment, split on
+# punctuation and camelCase, never substrings. A word with a space matches
+# adjacent words in one segment. exclude waives words and segments.
+[sensitive]
+words = ["token", "tokens", "secret", "secrets", "credential", "credentials", "service account", "service accounts"]
+segments = []
+exclude = []

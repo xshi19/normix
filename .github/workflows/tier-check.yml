@@ -10,7 +10,7 @@
 # A head commit with [skip ci] (or similar) runs nothing, so tier-check stays "Expected":
 # push another commit without the marker.
 # test-guard (round 10): when the base commit has scripts/test-guard.py, the checker runs
-# that BASE copy against the head (acks from the PR description, passed via env PR_BODY);
+# that BASE copy against the head (acks from the PR description, in a file: PR_BODY_FILE);
 # an unacknowledged guard block makes the tier block. The gate's recompute does the same.
 # Exit codes: the checker exits 1 exactly when the tier is block. Any other exit, or an
 # exit that disagrees with the JSON tier, is treated as block and the check goes red.
@@ -52,17 +52,26 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}   # test-guard acks; env only, never interpolated
+        # The PR description (test-guard acks) is read from the event payload file into
+        # $RUNNER_TEMP and passed as PR_BODY_FILE: an environment variable can be too small.
         run: |
           set -euo pipefail
-          T="$RUNNER_TEMP/tier"; mkdir -p "$T"
+          T="$RUNNER_TEMP/tier"; mkdir -p "$T"; rm -f "$T/tier.json"
           printf '%s' "$PR_TITLE" > "$T/title.txt"
-          rc=0
-          if git show "$BASE_SHA:scripts/tier_check.py" > "$T/tier_check.py" 2>/dev/null; then
+          export PR_BODY_FILE="$T/pr_body.txt"
+          rc=0; note=""
+          if ! python3 -I -c 'import json,os,sys; e=json.load(open(os.environ["GITHUB_EVENT_PATH"],encoding="utf-8")); open(sys.argv[1],"w",encoding="utf-8").write(e["pull_request"].get("body") or "")' "$PR_BODY_FILE"; then
+            note="could not read the PR description from the event payload: treated as block"
+          elif ! listing=$(git ls-tree --full-tree "$BASE_SHA" -- scripts/tier_check.py); then
+            note="git error while looking for the base checker: treated as block"
+          elif [ -z "$listing" ]; then
+            # proven absent on the base (git listed nothing): bootstrap
+            echo '{"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"]}' > "$T/tier.json"
+          elif git show "$BASE_SHA:scripts/tier_check.py" > "$T/tier_check.py"; then
             timeout 720 python3 -I "$T/tier_check.py" --base "$BASE_SHA" --head "$HEAD_SHA" \
               --pr-title-file "$T/title.txt" --json "$T/tier.json" || rc=$?
           else
-            echo '{"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"]}' > "$T/tier.json"
+            note="git error while reading the base checker: treated as block"
           fi
           tier=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tier"])' "$T/tier.json" 2>/dev/null || echo error)
           # exit 0 with A-D, or exit 1 with block; anything else (crash, timeout, exit 1 with
@@ -70,7 +79,9 @@ jobs:
           ok=false
           if [ "$rc" -eq 0 ] && [[ "$tier" =~ ^(A|B|C|D)$ ]]; then ok=true; fi
           if [ "$rc" -eq 1 ] && [ "$tier" = block ]; then ok=true; fi
-          if [ "$ok" != true ]; then
+          if [ -n "$note" ]; then
+            tier=block
+          elif [ "$ok" != true ]; then
             note="tier-check exit $rc with tier '$tier': treated as block"
             tier=block
           fi

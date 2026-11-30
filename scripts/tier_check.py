@@ -14,7 +14,8 @@ Usage:
         [--pr-title-file FILE] [--test-guard-json FILE] [--generated-verified]
         [--time-budget SECONDS] [--json OUT]
 
-Exit codes: 0 tier computed (any of A-D), 1 block, 2 usage or git error.
+Exit codes: 0 tier computed (any of A-D), 1 block. Every error (bad arguments, git
+failure, unreadable rules, guard or report) is block with exit 1 and a valid JSON file.
 The JSON `tier` and the exit code always agree: exit 1 if and only if tier is block.
 
 test-guard: when the BASE commit has scripts/test-guard.py (or test_guard.py), that
@@ -55,60 +56,27 @@ from dataclasses import dataclass, field
 ORDER = {"A": 0, "B": 1, "C": 2, "D": 3, "block": 4}
 RULES_FILE = ".merge-tiers.toml"
 
-# Built-in floors. A repo rules file can raise these, never lower them,
-# except that an [exempt] section may waive the BUILTIN_C list.
-# Matched case-insensitively. Repo rules cannot lower these: the highest tier wins
-# and the built-in D check runs before any repo rule (only a repo "block" rule beats it).
-BUILTIN_D = [
-    ".github/workflows/**",
-    ".githooks/**",
-    ".gitleaks*",
-    ".merge-tiers.toml",
-    "scripts/tier-check.py",  # legacy name of the checker: kept on purpose so old copies stay D
-    "scripts/tier_check.py",
-    "scripts/test-guard.py",
-    "scripts/test_guard.py",
-    ".test-guard.toml",
-    # Secret files by exact name, name prefix or extension (round 9). Secret WORDS
-    # (token, secret, credentials, service account) are matched as whole path words
-    # (BUILTIN_D_WORDS below), never as substrings: secretary.md, tokenizer.py are not D.
-    "**/.env",
-    "**/.env.*",
-    "**/.env*",  # .envrc, .env-prod, .envProduction too (round 8)
-    "**/.npmrc",
-    "**/.pypirc",
-    "**/.netrc",
-    "**/*.pem",
-    "**/*.key",
-    "**/*.p12",
-    "**/*.pfx",
-    "**/*.jks",
-    "**/*.keystore",
-    "**/*.ppk",
-    "**/id_rsa*",  # private key names and variants (id_rsa.pub, id_ed25519_sk, id_rsa-work)
-    "**/id_dsa*",
-    "**/id_ecdsa*",
-    "**/id_ed25519*",
-]
-# Changes that can swap the judge itself (workflows, the checker, its rules). Always D
-# with reason id `gate-self-modify`; gate.py refuses any tier but D (and any auto-merge)
-# for such a PR. Matched case-insensitively; checked before every repo rule but "block".
+# Engine safety floor (round 11). Risk policy (secret file names, sensitive words, agent
+# rules, dependencies, hooks, test-skip markers) is NOT built in: it lives in the rules
+# file as suggested defaults (templates/merge-tiers.toml) that each repo keeps, changes
+# or deletes. The engine keeps only what every repo needs:
+#   - gate-self-modify: anything that is or feeds the judge is always D;
+#   - errors, unreadable input and unscannable files fail closed (block, or D).
+# Changes that can swap the judge itself (workflows, the checker, its rules, the
+# test-guard it runs). Always D with reason id `gate-self-modify`; gate.py refuses any
+# tier but D (and any auto-merge) for such a PR. Matched case-insensitively; checked
+# before every repo rule but "block".
 SELF_MODIFY = [
     ".github/workflows/**",
     ".github/actions/**",
     ".merge-tiers.toml",
     "scripts/tier-check.py",  # legacy checker name, kept on purpose
     "scripts/tier_check.py",
+    "scripts/test-guard.py",  # run by the checker since round 10
+    "scripts/test_guard.py",
+    ".test-guard.toml",
 ]
 SELF_MODIFY_ID = "gate-self-modify"
-# Built-in sensitive path WORDS: whole words of any path segment, split on punctuation
-# and camelCase, like [sensitive] words, but always D and not excludable.
-# api_token.json, accessToken.ts, GITHUB_TOKEN, db_secret.json, clientSecret.ts,
-# credentials.json, secrets/ are D; tokenizer.py, secretary.md, credentialing.md are not.
-BUILTIN_D_WORDS = {"token", "tokens", "secret", "secrets", "credential", "credentials"}
-# Adjacent word pairs in one path segment: service-account.json, service_account.py,
-# gcpServiceAccount.json, service-accounts/ are D.
-BUILTIN_D_WORD_PAIRS = {("service", "account"), ("service", "accounts")}
 # Repo-configured sensitive words ([sensitive] words) match whole words of a path
 # segment (split on punctuation and camelCase), case-insensitively, never substrings.
 DEFAULT_TEST_PATTERNS = [
@@ -128,25 +96,6 @@ DEFAULT_TEST_DEFINITION = (
     r"|#\[(?:\w+::)?test\b|func\s+Test\w*\s*\("
     r"|(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)?(?:theorem|lemma|example)\b)"
 )
-AGENT_RULES = [
-    "AGENTS.md",
-    "**/AGENTS.md",
-    "CLAUDE.md",
-    "GEMINI.md",
-    ".agents/**",
-    "skills/**",
-    ".cursor/**",
-    ".codex/**",
-]
-BUILTIN_C = AGENT_RULES + [
-    "pyproject.toml",
-    "uv.lock",
-    "requirements*.txt",
-    "**/package.json",
-    "**/package-lock.json",
-    "lake-manifest.json",
-    "lean-toolchain",
-]
 DEFAULT_LIMITS = {
     "a_max_lines": 400,
     "b_max_lines": 200,
@@ -220,27 +169,22 @@ def path_words(path: str) -> set:
     return {w for seg in path.split("/") for w in segment_words(seg)}
 
 
-def builtin_secret_word(path: str) -> str | None:
-    """A built-in secret word (or adjacent word pair) in any path segment, or None."""
-    for seg in path.split("/"):
-        words = segment_words(seg)
-        hit = sorted(set(words) & BUILTIN_D_WORDS)
-        if hit:
-            return hit[0]
-        for pair in zip(words, words[1:], strict=False):
-            if pair in BUILTIN_D_WORD_PAIRS:
-                return " ".join(pair)
-    return None
-
-
 def sensitive_hit(path: str, rules: dict):
     """Returns the matched word/segment, or None. Path-segment / whole-word only."""
     sens = rules.get("sensitive", {})
     if any_match(path, sens.get("exclude", [])):
         return None
-    hit = path_words(path) & {w.lower() for w in sens.get("words", [])}
+    words = [w.lower() for w in sens.get("words", [])]
+    hit = path_words(path) & {w for w in words if " " not in w}
     if hit:
         return sorted(hit)[0]
+    # "service account": adjacent words inside one segment (service-account.json,
+    # gcpServiceAccount.json), never across directories
+    for phrase in (w.split() for w in words if " " in w):
+        for seg in path.split("/"):
+            sw = segment_words(seg)
+            if any(sw[k : k + len(phrase)] == phrase for k in range(len(sw) - len(phrase) + 1)):
+                return " ".join(phrase)
     seg_hit = {s.lower() for s in path.split("/")} & {s.lower() for s in sens.get("segments", [])}
     return sorted(seg_hit)[0] if seg_hit else None
 
@@ -257,7 +201,28 @@ def gitb(*args: str) -> bytes:
 
 
 def git(*args: str) -> str:
-    return gitb(*args).decode("utf-8", "replace")
+    """git output as text. Strict UTF-8: output that does not decode is an error, never
+    silently replaced (used for SHAs, sizes and the rules file)."""
+    out = gitb(*args)
+    try:
+        return out.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise RuntimeError(f"git {args[0]}: output is not UTF-8") from e
+
+
+def base_file(rev: str, path: str) -> bytes | None:
+    """Bytes of a regular file at rev, or None only when git proves the path is absent
+    there (`ls-tree` succeeds and lists nothing). A git failure, or a symlink, submodule
+    or directory at that path, raises: the caller fails closed (block), never 'absent'."""
+    out = gitb("ls-tree", "-z", "--full-tree", rev, "--", path)
+    if not out:
+        return None
+    entries = [e for e in out.split(b"\0") if e]
+    meta, _, name = entries[0].partition(b"\t")
+    mode, kind, sha = meta.split()
+    if len(entries) != 1 or name != os.fsencode(path) or kind != b"blob" or mode not in (b"100644", b"100755"):
+        raise RuntimeError(f"{path} at {rev[:12]} is not a regular file")
+    return gitb("cat-file", "blob", sha.decode("ascii"))
 
 
 def fsdecode(b: bytes) -> str:
@@ -324,12 +289,71 @@ class Result:
 
 def load_rules(base: str, rules_path: str) -> tuple[dict, bool]:
     """Rules come from the base commit only; the PR head is never read for rules.
-    Returns (rules, bootstrap). No rules on the base = bootstrap (tier D)."""
-    try:
-        text = git("show", f"{base}:{rules_path}")
-    except RuntimeError:
+    Returns (rules, bootstrap). No rules on the base (proven absent) = bootstrap (tier D).
+    A git error, a non-UTF-8 or invalid TOML file, or a rules file that fails
+    validate_rules raises (the caller makes it block)."""
+    data = base_file(base, rules_path)
+    if data is None:
         return {}, True
-    return tomllib.loads(text), False
+    try:
+        rules = tomllib.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise RuntimeError(f"{rules_path} on the base cannot be read: {e}") from e
+    validate_rules(rules)
+    return rules, False
+
+
+def validate_rules(rules: dict) -> None:
+    """Shape checks for the fields the checker relies on. A wrong type would otherwise be
+    read leniently (a string `files` iterated as characters, an unknown tier crashing
+    mid-way). Missing keys are fine: they take their documented defaults."""
+
+    def strs(where, v):
+        if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            raise RuntimeError(f"rules: {where} must be a list of strings")
+
+    def tier(where, v, allowed=ORDER):
+        if v not in allowed:
+            raise RuntimeError(f"rules: {where} has unknown tier {v!r}")
+
+    if "default_tier" in rules:
+        tier("default_tier", rules["default_tier"])
+    for i, e in enumerate(rules.get("paths", [])):
+        if not isinstance(e, dict):
+            raise RuntimeError(f"rules: paths[{i}] must be a table")
+        for k in ("globs", "exclude", "status"):
+            if k in e:
+                strs(f"paths[{i}].{k}", e[k])
+        tier(f"paths[{i}].tier", e.get("tier"))
+        if not isinstance(e.get("ignore_case", False), bool):
+            raise RuntimeError(f"rules: paths[{i}].ignore_case must be true or false")
+    for sect, keys in (("sensitive", ("words", "segments", "exclude")), ("exempt", ("except_d",))):
+        for k in keys:
+            if k in rules.get(sect, {}):
+                strs(f"{sect}.{k}", rules[sect][k])
+    for sect in ("content", "blocks", "option_bounds"):
+        for i, r in enumerate(rules.get(sect, [])):
+            if not isinstance(r, dict):
+                raise RuntimeError(f"rules: {sect}[{i}] must be a table")
+            for k in ("files", "exclude"):
+                if k in r:
+                    strs(f"{sect}[{i}].{k}", r[k])
+            if sect == "content" or "tier" in r:
+                tier(f"{sect}[{i}].tier", r.get("tier"))
+            for k, v in r.items():
+                if k.endswith("regex"):
+                    if not isinstance(v, str):
+                        raise RuntimeError(f"rules: {sect}[{i}].{k} must be a string")
+                    try:
+                        re.compile(v)
+                    except re.error as e:
+                        raise RuntimeError(f"rules: {sect}[{i}].{k} does not compile: {e}") from e
+    b = rules.get("binary", {})
+    if "min_tier" in b:
+        tier("binary.min_tier", b["min_tier"])
+    for k in ("exclude", "submodules"):
+        if k in b:
+            strs(f"binary.{k}", b[k])
 
 
 OPAQUE_MODES = {"120000", "160000"}  # symlink, submodule
@@ -341,8 +365,10 @@ def parse_raw_numstat(raw: bytes, numstat: bytes) -> list:
     toks = raw.split(b"\0")
     k = 0
     while k < len(toks) and toks[k].startswith(b":"):
-        meta = toks[k][1:].decode().split()
+        meta = toks[k][1:].decode("ascii").split()
         old_mode, new_mode, st = meta[0], meta[1], meta[4][0]
+        if st not in "ADMTRC":
+            raise RuntimeError(f"git diff: unexpected status {meta[4]!r}")
         k += 1
         if st in ("R", "C"):
             old, new = fsdecode(toks[k]), fsdecode(toks[k + 1])
@@ -363,16 +389,27 @@ def parse_raw_numstat(raw: bytes, numstat: bytes) -> list:
         changes.append(fc)
     toks = numstat.split(b"\0")
     k, i = 0, 0
-    while k < len(toks) and toks[k] and i < len(changes):
+    while k < len(toks) and toks[k]:
+        if i >= len(changes):
+            raise RuntimeError("git diff: --numstat lists more files than --raw")
         added, removed, rest = toks[k].split(b"\t", 2)
-        k += 3 if rest == b"" else 1  # rename: path fields follow as two tokens
         fc = changes[i]
+        if rest == b"":  # rename/copy: old and new path follow as two tokens
+            names = (toks[k + 1], toks[k + 2])
+            k += 3
+        else:
+            names = (rest,)
+            k += 1
+        if fsdecode(names[-1]) != (fc.new or fc.old):
+            raise RuntimeError("git diff: --numstat and --raw disagree on file order")
         i += 1
         if added == b"-" or removed == b"-":
             fc.binary = True
             fc.n_added = fc.n_removed = 0
         else:
             fc.n_added, fc.n_removed = int(added), int(removed)
+    if i != len(changes):
+        raise RuntimeError("git diff: --numstat lists fewer files than --raw")
     return changes
 
 
@@ -587,29 +624,25 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
     """Tier facts for one path. status: added | modified | deleted | renamed (None = any).
     Path rules with a `status` list apply only to files with that status."""
     for entry in rules.get("paths", []):
-        if entry.get("tier") == "block" and any_match(path, entry.get("globs", [])):
+        if entry.get("tier") == "block" and any_match(path, entry.get("globs", []), bool(entry.get("ignore_case"))):
             return {"tier": "block", "kind": "check", "why": f"path rule {entry.get('id')}", "builtin_d": True}
     if any_match(path, SELF_MODIFY, ci=True):
         return {"tier": "D", "kind": "check", "why": SELF_MODIFY_ID, "builtin_d": True, "self_modify": True}
-    if any_match(path, BUILTIN_D, ci=True):
-        return {"tier": "D", "kind": "check", "why": "built-in D (checks, secrets, tier rules)", "builtin_d": True}
-    builtin_word = builtin_secret_word(path)
-    if builtin_word:
-        return {"tier": "D", "kind": "check", "why": f"built-in sensitive word '{builtin_word}'", "builtin_d": True}
     word = sensitive_hit(path, rules)
     if word:
         return {"tier": "D", "kind": "check", "why": f"sensitive path word '{word}'", "builtin_d": True}
     exempt = rules.get("exempt", {})
     if exempt_all:
-        if any_match(path, exempt.get("except_d", [])):
+        if any_match(path, exempt.get("except_d", []), ci=True):  # raising only, so case-insensitive
             return {"tier": "D", "kind": "check", "why": "exempt repo: listed as D", "builtin_d": True}
         return {"tier": "A", "kind": "text", "why": "exempt repo: all content A", "builtin_d": False}
     tier, why = None, None
     kinds = []
     for entry in rules.get("paths", []):
-        if not any_match(path, entry.get("globs", [entry.get("glob", "")])):
+        ci = bool(entry.get("ignore_case", False))
+        if not any_match(path, entry.get("globs", [entry.get("glob", "")]), ci):
             continue
-        if any_match(path, entry.get("exclude", [])):
+        if any_match(path, entry.get("exclude", []), ci):
             continue
         if status is not None and "status" in entry and status not in entry["status"]:
             continue
@@ -619,9 +652,6 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
         if entry.get("kind"):
             kinds.append(entry["kind"])
     kind = next((k for k in ("check", "test") if k in kinds), kinds[0] if kinds else None)
-    builtin_c = any_match(path, BUILTIN_C)
-    if builtin_c and (tier is None or ORDER[tier] < ORDER["C"]):
-        tier, why = "C", "built-in C (agent rules, dependencies)"
     if kind is None and path.lower().endswith(TEXT_SUFFIXES):
         kind = "text"  # prose files: never counted as code lines or modules
     if tier is None:
@@ -631,7 +661,6 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
         "kind": kind or rules.get("default_kind", "code"),
         "why": why,
         "builtin_d": False,
-        "builtin_c": builtin_c,
     }
 
 
@@ -813,9 +842,11 @@ def apply_content_rules(fc, rules: dict, res) -> None:
         if hit is not None:
             res.raise_to("block", f"{name}: blob larger than {MAX_SCAN_BYTES} bytes under block rule {hit['id']}")
     if fc.binary and not fc.opaque:
-        # truly binary (NUL bytes) or oversize under a rule that names its files: unscannable,
-        # so D, or block when that rule can give block
-        hits = [r for r in scanned if r.get("files") and rule_applies(r, fc)]
+        # truly binary (NUL bytes) or oversize, so unscannable. Under a block rule of any
+        # scope (with or without `files`) that is block. Under a D (or lower) rule only when
+        # the rule names its files: a files-less text rule would otherwise make every image
+        # D; such a file keeps the [binary] floor (an accepted D->C gap).
+        hits = [r for r in scanned if (r.get("files") or r.get("tier") == "block") and rule_applies(r, fc)]
         if hits:
             worst = max(hits, key=lambda r: ORDER.get(r.get("tier", "C"), ORDER["block"]))
             tier = "block" if worst.get("tier") == "block" else "D"
@@ -915,39 +946,74 @@ class GuardError(RuntimeError):
     pass
 
 
-def run_test_guard(base: str, head: str):
+def read_pr_body() -> str:
+    """The PR description for test-guard acknowledgements. CI writes it to a file named by
+    env PR_BODY_FILE (an environment variable can be too small for a long body); env
+    PR_BODY is the fallback. Neither set (local runs, replay) = no acks, which can only
+    keep findings stricter. PR_BODY_FILE set but unreadable or not UTF-8 raises."""
+    path = os.environ.get("PR_BODY_FILE")
+    if path:
+        try:
+            return Path(path).read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            raise RuntimeError(f"PR_BODY_FILE cannot be read: {e}") from e
+    return os.environ.get("PR_BODY", "")
+
+
+def utf8_path(p: str) -> bool:
+    try:
+        p.encode("utf-8")
+    except UnicodeEncodeError:  # surrogate-escaped bytes from a non-UTF-8 file name
+        return False
+    return True
+
+
+def run_test_guard(base: str, head: str, changes=(), body: str = ""):
     """Run the BASE commit's test-guard against head (never the PR's copy).
-    Returns (report, info); report is None when the base has no guard.
-    Raises GuardError when the guard fails, times out, or its exit code and report disagree."""
+    Returns (report, info); report is None only when git proves the base has no guard.
+    Raises GuardError when the guard cannot be read, fails, times out, writes an
+    unreadable report, or its exit code and report disagree; also when a changed file
+    name is not UTF-8 (the guard decodes names lossily and would read such a file as
+    empty)."""
     script = name = None
-    for cand in GUARD_SCRIPTS:
-        try:
-            script, name = gitb("show", f"{base}:{cand}"), cand
-            break
-        except RuntimeError:
-            continue
-    if script is None:
-        return None, {"ran": False, "why": "no test-guard on the base commit"}
+    try:
+        for cand in GUARD_SCRIPTS:
+            script = base_file(base, cand)
+            if script is not None:
+                name = cand
+                break
+        if script is None:
+            return None, {"ran": False, "why": "no test-guard on the base commit"}
+        config = base_file(base, GUARD_CONFIG)
+    except RuntimeError as e:
+        raise GuardError(f"cannot read the base guard: {e}") from e
+    odd = [shown(p) for fc in changes for p in fc.paths if not utf8_path(p)]
+    if odd:
+        raise GuardError(f"file name is not UTF-8, the guard cannot read it: {odd[0]}")
     with tempfile.TemporaryDirectory() as t:
-        sp, out = Path(t, "test_guard.py"), Path(t, "guard.json")
+        sp, out, bp = Path(t, "test_guard.py"), Path(t, "guard.json"), Path(t, "pr_body.txt")
         sp.write_bytes(script)
-        try:
+        bp.write_bytes(body.encode("utf-8"))
+        cfg = Path(os.devnull)  # proven absent on the base: guard defaults
+        if config is not None:
             cfg = Path(t, "test-guard.toml")
-            cfg.write_bytes(gitb("show", f"{base}:{GUARD_CONFIG}"))
-        except RuntimeError:
-            cfg = Path(os.devnull)
+            cfg.write_bytes(config)
         cmd = [sys.executable, "-I", str(sp), "--base", base, "--head", head, "--config", str(cfg)]
         try:
-            r = subprocess.run([*cmd, "--json", str(out)], capture_output=True, timeout=GUARD_TIMEOUT)
+            r = subprocess.run(
+                [*cmd, "--pr-body-file", str(bp), "--json", str(out)], capture_output=True, timeout=GUARD_TIMEOUT
+            )
         except subprocess.TimeoutExpired as e:
             raise GuardError(f"{name} timed out after {GUARD_TIMEOUT}s") from e
+        except OSError as e:
+            raise GuardError(f"{name} could not start: {e}") from e
         if r.returncode not in (0, 1) or not out.exists():
-            err = r.stderr.decode("utf-8", "replace").strip()[:200]
+            err = r.stderr.decode("utf-8", "replace").strip()[:200]  # message text only
             raise GuardError(f"{name} failed (exit {r.returncode}): {err}")
         try:
-            report = json.loads(out.read_text())
+            report = json.loads(out.read_bytes().decode("utf-8"))
             items = guard_findings(report)
-        except ValueError as e:  # json.JSONDecodeError is a ValueError
+        except (OSError, ValueError) as e:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
             raise GuardError(f"{name} wrote an unreadable report: {e}") from e
     blocked = any(f["severity"] == "block" and not (f.get("acked_by") or f.get("acked")) for f in items)
     if blocked != (r.returncode == 1):
@@ -1096,7 +1162,7 @@ def evaluate(
     return res
 
 
-def main(argv=None) -> int:
+def build_parser():
     ap = argparse.ArgumentParser(description="Compute the merge risk tier of a pull request.")
     ap.add_argument("--base", required=True)
     ap.add_argument("--head", default="HEAD")
@@ -1115,63 +1181,101 @@ def main(argv=None) -> int:
         action="store_true",
         help="the base commit has no checker yet: rate D without reading any PR file",
     )
-    a = ap.parse_args(argv)
+    return ap
 
-    def emit(out: dict) -> int:
-        if a.json:
-            with open(a.json, "w") as fh:
-                json.dump(out, fh, indent=2)
-        sys.stdout.write(f"tier: {out['tier']}\n" + "".join(f"  {r}\n" for r in out["reasons"]))
-        return 1 if out["tier"] == "block" else 0  # exit code and JSON tier always agree
 
+def emit(out: dict, json_path: str | None) -> int:
+    """Write the JSON (if asked) and the summary. Exit 1 exactly when the tier is block."""
+    if json_path:
+        with open(json_path, "w") as fh:
+            json.dump(out, fh, indent=2)
+    sys.stdout.write(f"tier: {out['tier']}\n" + "".join(f"  {r}\n" for r in out["reasons"]))
+    return 1 if out["tier"] == "block" else 0
+
+
+def block_out(why: str, base=None, head=None) -> dict:
+    out = {"tier": "block", "reasons": [f"block: {why}"[:500]], "stats": {}, "test_guard": {"ran": False}}
+    if base:
+        out["base"] = base
+    if head:
+        out["head"] = head
+    return out
+
+
+def compute(a) -> dict:
+    """The tier as a JSON-ready dict. Errors inside raise; main() turns them into block."""
     if a.bootstrap:
-        return emit({"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"], "stats": {}})
+        return {"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"], "stats": {}}
     title = None
     if a.pr_title_file:
-        with open(a.pr_title_file) as fh:
-            title = fh.read().strip()
+        title = Path(a.pr_title_file).read_bytes().decode("utf-8").strip()
     timed = hasattr(signal, "setitimer") and a.time_budget > 0
     if timed:
         old_handler = signal.signal(signal.SIGALRM, _out_of_time)
         signal.setitimer(signal.ITIMER_REAL, a.time_budget)
-    guard_info = {"ran": False, "why": "not run"}
     try:
+        head = git("rev-parse", "--verify", f"{a.head}^{{commit}}").strip()
         rules, bootstrap = load_rules(a.base, a.rules)
-        changes = changes_for(a.base, a.head, rules)
-        head = git("rev-parse", a.head).strip()
+        changes = changes_for(a.base, head, rules)
         if a.test_guard_json:
-            with open(a.test_guard_json) as fh:
-                tg = json.load(fh)
+            tg = json.loads(Path(a.test_guard_json).read_bytes().decode("utf-8"))
+            guard_findings(tg)  # null, a bare string, a dict without findings: ValueError -> block
             guard_info = {"ran": True, "script": "--test-guard-json"}
         else:
-            tg, guard_info = run_test_guard(a.base, head)
+            tg, guard_info = run_test_guard(a.base, head, changes, read_pr_body())
         res = evaluate(
             changes, rules, bootstrap=bootstrap, title=title, test_guard=tg, generated_verified=a.generated_verified
         )
     except TimeBudget:
-        res = Result()
-        res.raise_to("block", f"time budget of {a.time_budget:g}s ran out (slow rule regex?); not rated lower")
-        head = None
+        return block_out(f"time budget of {a.time_budget:g}s ran out (slow rule regex?); not rated lower", a.base)
     except GuardError as e:
-        res = Result()
-        res.raise_to("block", f"test-guard could not be run: {e}")
-        head = None
-    except (RuntimeError, tomllib.TOMLDecodeError) as e:
-        sys.stderr.write(f"tier-check: {e}\n")
-        return 2
+        return block_out(f"test-guard could not be run: {e}", a.base, locals().get("head"))
     finally:
         if timed:
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, old_handler)
-    out = {"tier": res.tier, "reasons": res.reasons, "stats": res.stats, "base": a.base, "test_guard": guard_info}
-    if head is None:
-        try:
-            head = git("rev-parse", a.head).strip()
-        except RuntimeError:
-            head = None
-    if head:
-        out["head"] = head
-    return emit(out)
+    return {
+        "tier": res.tier,
+        "reasons": res.reasons,
+        "stats": res.stats,
+        "base": a.base,
+        "head": head,
+        "test_guard": guard_info,
+    }
+
+
+def _json_arg(argv) -> str | None:
+    """--json OUT from raw argv, for reporting block when argument parsing itself fails."""
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for i, x in enumerate(argv):
+        if x == "--json" and i + 1 < len(argv):
+            return argv[i + 1]
+        if x.startswith("--json="):
+            return x.split("=", 1)[1]
+    return None
+
+
+def main(argv=None) -> int:
+    """Top-level guard: any error (bad arguments, git failure, unreadable rules or report,
+    an unexpected exception) gives tier block, exit 1 and a valid JSON file. No error
+    path exits 0 or leaves no tier."""
+    json_path = _json_arg(argv)
+    try:
+        a = build_parser().parse_args(argv)
+    except SystemExit as e:
+        if e.code in (0, None):  # --help
+            raise
+        return emit(block_out("bad arguments to tier_check.py"), json_path)
+    try:
+        out = compute(a)
+    except Exception as e:  # noqa: BLE001 - every error is block, never a lower tier or a crash
+        sys.stderr.write(f"tier-check: {type(e).__name__}: {e}\n")
+        out = block_out(f"tier-check error ({type(e).__name__}): {e}", a.base)
+    try:
+        return emit(out, a.json)
+    except Exception as e:  # noqa: BLE001 - JSON could not be written: still exit 1
+        sys.stderr.write(f"tier-check: cannot write the result: {e}\n")
+        return 1
 
 
 if __name__ == "__main__":
