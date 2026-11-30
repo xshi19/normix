@@ -647,9 +647,6 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                     for marker in cfg.get("deselected_markers"):
                         if (py_t and status != "A" and not is_comment_line(text, True)
                                 and re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", text)):
-                            if marker_quota.get(marker, 0) > 0:
-                                marker_quota[marker] -= 1
-                                continue
                             target = None
                             if "pytestmark" in text:
                                 target = "(whole module)"
@@ -661,6 +658,9 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                                         break
                             base_names = {k.split(".")[-1] for k in py_stats(base_src)}
                             if target == "(whole module)" or (target and target in base_names):
+                                if marker_quota.get(marker, 0) > 0:
+                                    marker_quota[marker] -= 1
+                                    continue
                                 add("deselected-marker-added", path,
                                     f"existing test {target} now carries `{marker}`, which the default run excludes",
                                     lineno)

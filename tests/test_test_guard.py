@@ -71,7 +71,8 @@ def _rules(findings, rule):
     return [f for f in findings if f.rule == rule]
 
 
-def _cases(body: str) -> int | None:
+def _cases(*lines: str) -> int | None:
+    body = "\n".join(lines)
     src = f"import pytest\n\n{body}\ndef test_one(x):\n    assert x\n"
     return guard.py_stats(src)["test_one"][1]
 
@@ -80,8 +81,8 @@ def test_empty_parametrize_counts_as_zero_cases():
     assert _cases("@pytest.mark.parametrize('x', [])") == 0
     assert _cases('@pytest.mark.parametrize("x", ())') == 0
     assert _cases('@pytest.mark.parametrize("x", argvalues=[])') == 0
-    assert _cases("VALUES = []\n@pytest.mark.parametrize('x', VALUES)") == 0
-    assert _cases("@pytest.mark.parametrize('a', [1, 2])\n@pytest.mark.parametrize('b', [])") == 0
+    assert _cases("VALUES = []", "@pytest.mark.parametrize('x', VALUES)") == 0
+    assert _cases("@pytest.mark.parametrize('a', [1, 2])", "@pytest.mark.parametrize('b', [])") == 0
     assert _cases("@pytest.mark.parametrize('x', [1])") == 1
     assert _cases("@pytest.mark.parametrize('x', [1, 2, 3])") == 3
 
@@ -199,6 +200,34 @@ def test_marker_edit_does_not_hide_a_new_marker_in_another_hunk():
     ]
     messages = [f.message for f in _rules(_findings(base, head, hunks), "deselected-marker-added")]
     assert messages == ["existing test test_other now carries `slow`, which the default run excludes"]
+
+
+def test_new_marked_test_does_not_spend_an_edit_offset():
+    base = _src("""
+        import pytest
+
+        @pytest.mark.slow
+        def test_kept():
+            assert True
+    """)
+    head = _src("""
+        import pytest
+
+        @pytest.mark.slow
+        def test_new():
+            assert True
+
+        @pytest.mark.slow(reason="nightly")
+        def test_kept():
+            assert True
+    """)
+    hunks = [([
+        "@pytest.mark.slow",
+    ], [
+        _line(head, "@pytest.mark.slow"),
+        _line(head, '@pytest.mark.slow(reason="nightly")'),
+    ])]
+    assert _rules(_findings(base, head, hunks), "deselected-marker-added") == []
 
 
 def test_removed_marker_comment_does_not_offset_a_new_decorator():
