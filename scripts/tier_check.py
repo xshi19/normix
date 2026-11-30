@@ -646,12 +646,13 @@ COMMENT_PREFIXES = {
     ): ("//", "/*", "*/", "*"),
     ("lean", "sql", "hs", "lua"): ("--", "/-", "-/"),
 }
-def comment_prefixes(path: str, conf: dict):
+
+
+def comment_prefixes(path: str) -> tuple[str, ...]:
+    """Line-comment prefixes for a file type; used only to skip comment lines when
+    looking for a new test definition (no tier is ever lowered by comments)."""
     name = path.rsplit("/", 1)[-1].lower()
     ext = name.rsplit(".", 1)[-1] if "." in name else name
-    custom = conf.get("prefixes", {})
-    if ext in custom:
-        return tuple(custom[ext])
     for exts, prefixes in COMMENT_PREFIXES.items():
         if ext in exts:
             return prefixes
@@ -660,7 +661,7 @@ def comment_prefixes(path: str, conf: dict):
 
 def adds_test_definition(fc, test_def) -> bool:
     """True if an added, non-blank, non-comment line defines a test."""
-    prefixes = comment_prefixes(fc.new or fc.old or "", {})
+    prefixes = comment_prefixes(fc.new or fc.old or "")
     for line in fc.added:
         text = line.strip()
         if not text or (prefixes and text.startswith(prefixes)):
