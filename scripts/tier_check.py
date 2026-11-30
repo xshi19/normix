@@ -55,6 +55,7 @@ BUILTIN_D = [
     ".test-guard.toml",
     "**/.env",
     "**/.env.*",
+    "**/.env*",  # .envrc, .env-prod, .envProduction too (round 8)
     "**/*.pem",
     "**/*.key",
     "**/*.p12",
@@ -81,6 +82,10 @@ SELF_MODIFY = [
     "scripts/tier_check.py",
 ]
 SELF_MODIFY_ID = "gate-self-modify"
+# Built-in sensitive path WORDS (round 8): whole words of a path segment, split on
+# punctuation and camelCase, like [sensitive] words, but always D and not excludable.
+# api_token.json, accessToken.ts, GITHUB_TOKEN, tokens.json are D; tokenizer.py is not.
+BUILTIN_D_WORDS = {"token", "tokens"}
 # Repo-configured sensitive words ([sensitive] words) match whole words of a path
 # segment (split on punctuation and camelCase), case-insensitively, never substrings.
 DEFAULT_TEST_PATTERNS = [
@@ -380,7 +385,18 @@ def parse_patch(patch: bytes, fc) -> None:
             old_ln += 1
 
 
-DIFF_OPTS = ("-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M")
+# --ignore-submodules=none: a `submodule.<name>.ignore` setting in .gitmodules (or
+# diff.ignoreSubmodules) must never hide a gitlink pointer change.
+DIFF_OPTS = (
+    "-c",
+    "core.quotepath=off",
+    "diff",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "-M",
+    "--ignore-submodules=none",
+)
 
 
 def blob(rev: str, path: str) -> bytes:
@@ -548,6 +564,9 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
         return {"tier": "D", "kind": "check", "why": SELF_MODIFY_ID, "builtin_d": True, "self_modify": True}
     if any_match(path, BUILTIN_D, ci=True):
         return {"tier": "D", "kind": "check", "why": "built-in D (checks, secrets, tier rules)", "builtin_d": True}
+    builtin_word = sorted(path_words(path) & BUILTIN_D_WORDS)
+    if builtin_word:
+        return {"tier": "D", "kind": "check", "why": f"built-in sensitive word '{builtin_word[0]}'", "builtin_d": True}
     word = sensitive_hit(path, rules)
     if word:
         return {"tier": "D", "kind": "check", "why": f"sensitive path word '{word}'", "builtin_d": True}
