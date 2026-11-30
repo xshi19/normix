@@ -13,11 +13,16 @@
 # Editing the PR description re-runs the job (types: edited); that is how an
 # acknowledgement line takes effect.
 #
-# Phase 1 (advisory): ADVISORY is "true", the job uses continue-on-error, and
-# findings go only to the job summary, file annotations, and a pull-request
-# comment. Do not add this job as a required status check. When leaving phase 1,
-# set ADVISORY to "false", remove continue-on-error from the job, and only then
-# consider making the check required (a repository-owner decision).
+# Phase 1 (advisory): ADVISORY is "true" (findings exit 0 with --advisory), the JOB
+# has continue-on-error, and findings go only to the job summary, file annotations,
+# and a pull-request comment. Do not add this job as a required status check.
+# The "Run test-guard" step itself has NO continue-on-error, so the job-level line is
+# the only thing that swallows a failure. When leaving phase 1: set ADVISORY to
+# "false", remove the job-level continue-on-error, and only then consider making the
+# check required (a repository-owner decision). Note that this workflow runs on
+# pull_request_target and reports on the base context; in this template the binding
+# result is the tier-check workflow, which runs the base guard itself.
+# Local deviations: actions/checkout@v4, and the sticky comment selects github-actions[bot] bodies that start with the marker.
 name: test-guard
 
 on:
@@ -71,7 +76,7 @@ jobs:
       - name: Run test-guard
         id: run
         working-directory: pr
-        continue-on-error: true
+        # no continue-on-error here: in phase 2 a block (exit 1) or error (exit 2) must fail the job
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           # Passed through the environment, never interpolated into the shell script.
@@ -86,7 +91,9 @@ jobs:
             echo "skipped=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          [ -f "$config" ] || config=/dev/null
+          # no config only when git proves it absent on the base; a listed config must be readable
+          listing=$(git -C "$GITHUB_WORKSPACE/base" ls-tree HEAD -- .test-guard.toml)  # a git error stops the step
+          if [ -z "$listing" ]; then config=/dev/null; fi
           extra=""
           if [ "$ADVISORY" = "true" ]; then extra="--advisory"; fi
           python3 "$guard" --base "$BASE_SHA" --head HEAD --config "$config" --markdown "$report" $extra
@@ -105,7 +112,7 @@ jobs:
           body="$(mktemp)"
           {
             echo "$marker"
-            echo "## test-guard (advisory)"
+            if [ "$ADVISORY" = "true" ]; then echo "## test-guard (advisory)"; else echo "## test-guard"; fi
             echo
             if [ -f "$REPORT" ]; then
               cat "$REPORT"

@@ -316,6 +316,7 @@ def _run_comment_step(tmp_path, comments):
     env.update({
         "PATH": f"{bin_dir}{os.pathsep}{env.get('PATH', '')}",
         "GH_TOKEN": "x",
+        "ADVISORY": "true",
         "REPO": "xshi19/normix",
         "PR": "178",
         "REPORT": str(tmp_path / "report.md"),
