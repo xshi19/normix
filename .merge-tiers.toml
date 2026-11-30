@@ -8,7 +8,31 @@
 # The checker itself only forces D for gate-self-modify paths (workflows, this
 # file, the checker, and test-guard files if present) and fails closed on errors.
 # Other floors that used to be built in (hooks, secrets, agent rules, lockfiles,
-# sensitive path words) are in the suggested-defaults block below.
+# sensitive path words) are in the suggested-defaults block below and are kept
+# in full.
+#
+# Normix-specific choices (additions to, or tighter forms of, the suggested
+# defaults):
+# - Library code (normix/**) is C. Module patterns are normix/* (each
+#   subpackage is a module, not the whole package).
+# - Docs and dev-notes prose is A, except theory/design (C), skill-overlays
+#   (C), and CODEOWNERS (D).
+# - N1: not all of docs/** is C. Named myst-nb pages (README plus tutorials,
+#   getting-started quickstart/first_model, and distributions) are C. A
+#   bounded content rule also raises any docs/** file to C when a change
+#   adds jupytext/kernelspec / file_format: mystnb or a {code-cell} directive.
+# - N2: B only for newly added test/benchmark/example/notebook files
+#   (status = ["added"]). **/conftest.py and non-test helpers (including
+#   benchmarks/quadrature_reference.py) are C.
+# - N3: test-skip-marker is bounded and also covers stress/integration/gpu
+#   and from unittest import skip / @skip(. A skip after 400 characters on
+#   the same line is an accepted residual.
+# - N4: formal/lean/check_coverage.py and formal/**/check_* /
+#   formal/**/*coverage*.py are D, the same floor as scripts/check_*.
+#   formal/lean/coverage.toml stays C (correspondence map, not the checker).
+# - Other content: a broader bounded tolerance-changed rule; assert-removed
+#   is C. PR titles must be conventional (empty scope is not accepted).
+# - [checks] lists the six live required names; allow_neutral has Cursor Bugbot.
 
 version = 1
 default_tier = "C"

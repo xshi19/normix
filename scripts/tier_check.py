@@ -742,7 +742,7 @@ def adds_test_definition(fc, test_def) -> bool:
 def module_of(path: str, rules: dict) -> str | None:
     """Module of a code path, or None if it does not count toward the module limit.
     With [modules] patterns: only paths covered by a pattern count; a pattern that
-    matches the file itself (e.g. `normix/*` on normix/a.py) collapses to the parent
+    matches the file itself (e.g. `pkg/*` on pkg/a.py) collapses to the parent
     directory, so files side by side are one module. Without patterns: top-level
     directory (legacy fallback, root files are "(root)")."""
     patterns = rules.get("modules", {}).get("patterns", [])
