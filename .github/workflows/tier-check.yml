@@ -3,8 +3,12 @@
 # the PR head is only data for `git diff` / `git show`. Nothing from the PR is executed.
 # The check named `tier-check` is the result: red on block or on any compute failure.
 # Its summary and a notice annotation carry the tier and the head SHA it was computed for.
-# The tier:* label is DISPLAY ONLY (best effort). The merge gate never reads it: it
-# recomputes the tier for the exact head and base right before merging.
+# No labels and no write token (round 9): the PR's own copy of this workflow runs on
+# pull_request, so anything it writes is PR-controlled. The tier is shown in this check's
+# summary; the merge gate never reads labels or this check's tier, it recomputes the tier
+# for the exact head and base (checker and rules from the base) right before merging.
+# A head commit with [skip ci] (or similar) runs nothing, so tier-check stays "Expected":
+# push another commit without the marker.
 # A PR that edits this file, the checker or the rules is always D (gate-self-modify): on
 # pull_request the PR's own copy of this workflow runs, so the D card review must read it.
 name: tier-check
@@ -71,32 +75,3 @@ jobs:
             echo "tier is block: this check fails until the PR is fixed"
             exit 1   # block or a compute failure: the tier-check check is red
           fi
-  label:
-    needs: compute
-    # display only: never required, never read by the merge gate, failures are ignored
-    if: ${{ !cancelled() && needs.compute.outputs.tier != '' }}
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write   # setting labels on a PR; labels are pre-created, so no issues: write
-    steps:
-      - name: Show the tier as a label (best effort)
-        env:
-          TIER: ${{ needs.compute.outputs.tier }}
-          SHA: ${{ needs.compute.outputs.sha }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -uo pipefail
-          [[ "$TIER" =~ ^(A|B|C|D|block)$ ]] || exit 0
-          current=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha) || exit 0
-          [ "$current" = "$SHA" ] || { echo "head moved; the newer run shows its own tier"; exit 0; }
-          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=tier:$TIER" > /dev/null || exit 0
-          gh api --paginate "repos/$REPO/issues/$PR/labels" --jq '.[].name' | while IFS= read -r name; do
-            case "$name" in
-              "tier:$TIER"|"") ;;
-              tier:*) gh api -X DELETE "repos/$REPO/issues/$PR/labels/$(jq -rn --arg n "$name" '$n|@uri')" > /dev/null || true ;;
-            esac
-          done
-          exit 0

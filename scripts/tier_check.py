@@ -53,9 +53,15 @@ BUILTIN_D = [
     "scripts/test-guard.py",
     "scripts/test_guard.py",
     ".test-guard.toml",
+    # Secret files by exact name, name prefix or extension (round 9). Secret WORDS
+    # (token, secret, credentials, service account) are matched as whole path words
+    # (BUILTIN_D_WORDS below), never as substrings: secretary.md, tokenizer.py are not D.
     "**/.env",
     "**/.env.*",
     "**/.env*",  # .envrc, .env-prod, .envProduction too (round 8)
+    "**/.npmrc",
+    "**/.pypirc",
+    "**/.netrc",
     "**/*.pem",
     "**/*.key",
     "**/*.p12",
@@ -63,13 +69,10 @@ BUILTIN_D = [
     "**/*.jks",
     "**/*.keystore",
     "**/*.ppk",
-    "**/id_rsa*",
+    "**/id_rsa*",  # private key names and variants (id_rsa.pub, id_ed25519_sk, id_rsa-work)
+    "**/id_dsa*",
     "**/id_ecdsa*",
     "**/id_ed25519*",
-    "**/*secret*",
-    "**/*credential*",
-    "**/*secret*/**",
-    "**/*credential*/**",
 ]
 # Changes that can swap the judge itself (workflows, the checker, its rules). Always D
 # with reason id `gate-self-modify`; gate.py refuses any tier but D (and any auto-merge)
@@ -82,10 +85,14 @@ SELF_MODIFY = [
     "scripts/tier_check.py",
 ]
 SELF_MODIFY_ID = "gate-self-modify"
-# Built-in sensitive path WORDS (round 8): whole words of a path segment, split on
-# punctuation and camelCase, like [sensitive] words, but always D and not excludable.
-# api_token.json, accessToken.ts, GITHUB_TOKEN, tokens.json are D; tokenizer.py is not.
-BUILTIN_D_WORDS = {"token", "tokens"}
+# Built-in sensitive path WORDS: whole words of any path segment, split on punctuation
+# and camelCase, like [sensitive] words, but always D and not excludable.
+# api_token.json, accessToken.ts, GITHUB_TOKEN, db_secret.json, clientSecret.ts,
+# credentials.json, secrets/ are D; tokenizer.py, secretary.md, credentialing.md are not.
+BUILTIN_D_WORDS = {"token", "tokens", "secret", "secrets", "credential", "credentials"}
+# Adjacent word pairs in one path segment: service-account.json, service_account.py,
+# gcpServiceAccount.json, service-accounts/ are D.
+BUILTIN_D_WORD_PAIRS = {("service", "account"), ("service", "accounts")}
 # Repo-configured sensitive words ([sensitive] words) match whole words of a path
 # segment (split on punctuation and camelCase), case-insensitively, never substrings.
 DEFAULT_TEST_PATTERNS = [
@@ -185,12 +192,29 @@ def glob_match(path: str, pattern: str, ci: bool = False) -> bool:
     return glob_regex(pattern, ci).match(path) is not None
 
 
+def segment_words(seg: str) -> list:
+    """Words of one path segment in order: split on punctuation and camelCase, lowercased."""
+    out = []
+    for part in re.split(r"[^A-Za-z0-9]+", seg):
+        out.extend(w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+", part))
+    return out
+
+
 def path_words(path: str) -> set:
-    words = set()
+    return {w for seg in path.split("/") for w in segment_words(seg)}
+
+
+def builtin_secret_word(path: str) -> str | None:
+    """A built-in secret word (or adjacent word pair) in any path segment, or None."""
     for seg in path.split("/"):
-        for part in re.split(r"[^A-Za-z0-9]+", seg):
-            words.update(w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+", part))
-    return words
+        words = segment_words(seg)
+        hit = sorted(set(words) & BUILTIN_D_WORDS)
+        if hit:
+            return hit[0]
+        for pair in zip(words, words[1:], strict=False):
+            if pair in BUILTIN_D_WORD_PAIRS:
+                return " ".join(pair)
+    return None
 
 
 def sensitive_hit(path: str, rules: dict):
@@ -251,6 +275,7 @@ class FileChange:
     attr_hidden: bool = False  # .gitattributes (binary / -diff) hid a text diff; rediffed with --text
     rescan: bool = False  # rename/copy: scan the whole new-path text, not only the diff
     late_nul: bool = False  # git called it text, but a blob has a NUL byte (past git's 8000-byte check)
+    oversize: bool = False  # a blob is larger than MAX_SCAN_BYTES: not read, counts as D
 
     @property
     def paths(self):
@@ -289,29 +314,6 @@ def load_rules(base: str, rules_path: str) -> tuple[dict, bool]:
     except RuntimeError:
         return {}, True
     return tomllib.loads(text), False
-
-
-def parse_name_status_z(out: str) -> list:
-    """Parse `git diff --name-status -z -M` output (kept for callers and tests)."""
-    toks = out.split("\0")
-    res, k = [], 0
-    while k < len(toks) and toks[k]:
-        st = toks[k][0]
-        k += 1
-        if st in ("R", "C"):
-            old, new = toks[k], toks[k + 1]
-            k += 2
-            res.append(FileChange("R", old, new) if st == "R" else FileChange("A", None, new))
-        elif st == "D":
-            res.append(FileChange("D", toks[k], None))
-            k += 1
-        elif st == "A":
-            res.append(FileChange("A", None, toks[k]))
-            k += 1
-        else:  # M, T, U
-            res.append(FileChange("M", toks[k], toks[k]))
-            k += 1
-    return res
 
 
 OPAQUE_MODES = {"120000", "160000"}  # symlink, submodule
@@ -408,6 +410,15 @@ def is_nul_binary(data: bytes) -> bool:
     return b"\0" in data
 
 
+# Every changed blob is read in full to look for NUL (git only checks the first 8000
+# bytes). Larger blobs are not read: they count as binary and D.
+MAX_SCAN_BYTES = 20 * 1024 * 1024
+
+
+def blob_size(rev: str, path: str) -> int:
+    return int(git("cat-file", "-s", f"{rev}:{path}").strip())
+
+
 def collect_changes(base: str, head: str, load_texts=None, nul_check=None) -> list:
     """Byte-safe, rename-aware diff of merge-base(base, head)..head.
     Counts come from --numstat; line content (for content rules) from a per-file
@@ -415,31 +426,33 @@ def collect_changes(base: str, head: str, load_texts=None, nul_check=None) -> li
     A file git calls binary only because of .gitattributes (`binary`, `-diff`) is
     read as raw blobs: no NUL byte = text, rediffed with --text and scanned as usual.
     Its line counts then come from that patch. Renames and copies always load the full new-path text (and old text) for rescans.
-    nul_check: optional predicate(path) -> bool for paths under content rules. Git only
-    looks for NUL in the first 8000 bytes; for such paths both blobs are read in full,
-    and a NUL anywhere sets `late_nul` and rescans the whole text (the D floor stays)."""
+    Git only looks for NUL in the first 8000 bytes, so every changed blob is read in
+    full (up to MAX_SCAN_BYTES; a larger blob sets `oversize` and `binary`). A NUL that
+    git missed sets `late_nul` (binary floor; D under a content rule naming its files).
+    nul_check: optional predicate(path) -> bool for paths under content rules; a
+    late-NUL file there is also rescanned in full."""
     mb = git("merge-base", base, head).strip()
     raw = gitb(*DIFF_OPTS, "--raw", "-z", mb, head)
     numstat = gitb(*DIFF_OPTS, "--numstat", "-z", mb, head)
     changes = parse_raw_numstat(raw, numstat)
     for c in changes:
         blobs = {}
-        if c.binary and not c.opaque:
-            if c.old:
-                blobs["old"] = blob(mb, c.old)
-            if c.new:
-                blobs["new"] = blob(head, c.new)
-            if not any(is_nul_binary(b) for b in blobs.values()):
-                # --numstat obeys `-diff` even with --text, so count from the --text patch
-                c.n_added = c.n_removed = None
-                c.binary, c.attr_hidden = False, True
-        if not c.binary and not c.opaque and nul_check and any(nul_check(p) for p in c.paths):
-            if c.old and "old" not in blobs:
-                blobs["old"] = blob(mb, c.old)
-            if c.new and "new" not in blobs:
-                blobs["new"] = blob(head, c.new)
-            if any(is_nul_binary(b) for b in blobs.values()):
-                c.late_nul = c.rescan = True
+        if not c.opaque:
+            sides = [(k, rev, p) for k, rev, p in (("old", mb, c.old), ("new", head, c.new)) if p]
+            if any(blob_size(rev, p) > MAX_SCAN_BYTES for _, rev, p in sides):
+                c.binary = c.oversize = True
+                c.n_added = c.n_removed = 0
+            else:
+                blobs = {k: blob(rev, p) for k, rev, p in sides}
+                has_nul = any(is_nul_binary(b) for b in blobs.values())
+                if c.binary and not has_nul:
+                    # binary only by .gitattributes: --numstat obeys `-diff` even with --text,
+                    # so count from the --text patch
+                    c.n_added = c.n_removed = None
+                    c.binary, c.attr_hidden = False, True
+                elif not c.binary and has_nul:
+                    c.late_nul = True
+                    c.rescan = bool(nul_check and any(nul_check(p) for p in c.paths))
         if not c.binary and (c.lines or c.attr_hidden):
             parse_patch(gitb(*DIFF_OPTS, "--text", "--unified=0", mb, head, "--", *c.paths), c)
         want = c.rescan or (load_texts and any(load_texts(p) for p in c.paths))
@@ -564,9 +577,9 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
         return {"tier": "D", "kind": "check", "why": SELF_MODIFY_ID, "builtin_d": True, "self_modify": True}
     if any_match(path, BUILTIN_D, ci=True):
         return {"tier": "D", "kind": "check", "why": "built-in D (checks, secrets, tier rules)", "builtin_d": True}
-    builtin_word = sorted(path_words(path) & BUILTIN_D_WORDS)
+    builtin_word = builtin_secret_word(path)
     if builtin_word:
-        return {"tier": "D", "kind": "check", "why": f"built-in sensitive word '{builtin_word[0]}'", "builtin_d": True}
+        return {"tier": "D", "kind": "check", "why": f"built-in sensitive word '{builtin_word}'", "builtin_d": True}
     word = sensitive_hit(path, rules)
     if word:
         return {"tier": "D", "kind": "check", "why": f"sensitive path word '{word}'", "builtin_d": True}
@@ -576,7 +589,7 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
             return {"tier": "D", "kind": "check", "why": "exempt repo: listed as D", "builtin_d": True}
         return {"tier": "A", "kind": "text", "why": "exempt repo: all content A", "builtin_d": False}
     tier, why = None, None
-    kinds, d_entries = [], []
+    kinds = []
     for entry in rules.get("paths", []):
         if not any_match(path, entry.get("globs", [entry.get("glob", "")])):
             continue
@@ -585,8 +598,6 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
         if status is not None and "status" in entry and status not in entry["status"]:
             continue
         t = entry["tier"]
-        if t == "D":
-            d_entries.append(entry)
         if tier is None or ORDER[t] > ORDER[tier]:
             tier, why = t, f"path rule {entry.get('id', entry.get('glob'))}"
         if entry.get("kind"):
@@ -605,14 +616,7 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
         "why": why,
         "builtin_d": False,
         "builtin_c": builtin_c,
-        "d_comment_ok": bool(d_entries) and all(e.get("comment_only_ok") for e in d_entries),
     }
-
-
-def path_floor(path: str, rules: dict, exempt_all: bool, status: str | None = None) -> tuple[str, str, str]:
-    """Returns (tier, kind, why) for one path."""
-    info = path_info(path, rules, exempt_all, status)
-    return info["tier"], info["kind"], info["why"]
 
 
 COMMENT_PREFIXES = {
@@ -642,15 +646,6 @@ COMMENT_PREFIXES = {
     ): ("//", "/*", "*/", "*"),
     ("lean", "sql", "hs", "lua"): ("--", "/-", "-/"),
 }
-# Comment lines that change tool behaviour never count as comment-only.
-DIRECTIVE_RX = re.compile(
-    r"#!|coding[:=]|type:\s*ignore|noqa|pragma|fmt:\s*(off|on|skip)|pylint:|mypy:|pyright:|ruff:|isort:"
-    r"|eslint|prettier-ignore|@ts-|istanbul|c8 ignore|nolint|@flow|@jsx|webpack|vite-ignore|sourceMappingURL"
-    r"|spdx|license|copyright|set_option|#\[|@\[",
-    re.IGNORECASE,
-)
-
-
 def comment_prefixes(path: str, conf: dict):
     name = path.rsplit("/", 1)[-1].lower()
     ext = name.rsplit(".", 1)[-1] if "." in name else name
@@ -661,22 +656,6 @@ def comment_prefixes(path: str, conf: dict):
         if ext in exts:
             return prefixes
     return ()
-
-
-def is_comment_only(fc, conf: dict) -> bool:
-    """True if a modified file's changed lines are all comments or blank."""
-    if fc.status != "M" or not (fc.added or fc.removed):
-        return False
-    prefixes = comment_prefixes(fc.new, conf)
-    if not prefixes:
-        return False
-    for line in fc.added + fc.removed:
-        text = line.strip()
-        if not text:
-            continue
-        if not text.startswith(prefixes) or DIRECTIVE_RX.search(text):
-            return False
-    return True
 
 
 def adds_test_definition(fc, test_def) -> bool:
@@ -709,27 +688,6 @@ def module_of(path: str, rules: dict) -> str | None:
     return parts[0] if len(parts) > 1 else "(root)"
 
 
-def comment_downgrade(fc, infos, rules: dict, res) -> bool:
-    """[comment_only] (plan §1.1): a modified code file whose changed lines are all
-    comments/blank counts as C at most (never A/B), and its lines are not code lines.
-    A repo D rule drops to C only with comment_only_ok = true; built-in D (checks,
-    secrets, workflows) and kind = "check" never drop."""
-    conf = rules.get("comment_only", {})
-    if not conf.get("enabled") or fc.binary or fc.mode_change or not is_comment_only(fc, conf):
-        return False
-    for _, info in infos:
-        if info["builtin_d"] or info["kind"] == "check" or info["tier"] == "block":
-            return False
-        if info["tier"] == "D" and not info.get("d_comment_ok"):
-            return False
-    target = conf.get("tier", "C")
-    if ORDER.get(target, 0) < ORDER["C"]:
-        target = "C"  # the plan never lets a comment-only change drop below C
-    for p, info in infos:
-        res.raise_to(target, f"{p}: comment-only change (path tier {info['tier']} waived)")
-    return True
-
-
 def rule_covers(rule: dict, path: str | None) -> bool:
     """A content/blocks/option rule applies to path: matches `files` (default all)
     and none of the optional `exclude` globs."""
@@ -757,6 +715,24 @@ def scan_lines(fc, rule: dict) -> tuple[list, list]:
     return added, removed
 
 
+def bound_value(text: str, unlimited=frozenset()) -> float:
+    """Numeric value of an option bound. Accepts 123, 1_000, 0x10, 0o7, 0b1, 1.5, 1e5.
+    Zero in any spelling (00, 0_0, 0x0, 0.0, -0, +0, 0e0), negatives, NaN, infinity,
+    values listed in `unlimited` and anything unparseable count as unbounded (inf), so
+    they can only escalate, never pass as a lowered limit."""
+    t = text.strip()
+    v = None
+    for parse in (lambda x: int(x, 10), lambda x: int(x, 0), float):
+        try:
+            v = parse(t)
+            break
+        except ValueError:
+            continue
+    if v is None or v != v or v <= 0 or v == float("inf") or v in unlimited or t in unlimited:
+        return float("inf")
+    return v
+
+
 def apply_option_bounds(fc, rule: dict, res, name: str) -> None:
     """[[option_bounds]]: numeric options where only loosening is risky, e.g. Lean
     `set_option maxHeartbeats N`. Lowering never escalates. Removing a value falls
@@ -767,7 +743,8 @@ def apply_option_bounds(fc, rule: dict, res, name: str) -> None:
     compared to; `unlimited` values (default ["0"]) count as infinitely high."""
     rx = re.compile(rule["regex"])
     trig = re.compile(rule["trigger_regex"]) if rule.get("trigger_regex") else None
-    unlimited = set(rule.get("unlimited", ["0"]))
+    raw_unlimited = [str(u) for u in rule.get("unlimited", ["0"])]
+    unlimited = frozenset(raw_unlimited) | frozenset(bound_value(u) for u in raw_unlimited)
     defaults = rule.get("defaults", {})
     tier = rule.get("tier", "C")
     added, removed = scan_lines(fc, rule)
@@ -780,7 +757,7 @@ def apply_option_bounds(fc, rule: dict, res, name: str) -> None:
             m = rx.search(text)
             if m:
                 v = m.group("value")
-                vals.setdefault(m.group("key"), []).append((float("inf") if v in unlimited else int(v), ln))
+                vals.setdefault(m.group("key"), []).append((bound_value(v, unlimited), ln))
             elif trig and trig.search(text) and bad is None:
                 bad = ln
         return vals, bad
@@ -911,16 +888,17 @@ def evaluate(
                 for r in rules.get("content", []) + rules.get("blocks", []) + rules.get("option_bounds", [])
             ):
                 res.raise_to("D", f"{name}: symlink under a content rule (target is not scanned)")
-            if fc.binary and not any_match(fc.new or fc.old, bin_conf.get("exclude", [])):
-                res.raise_to(bin_conf.get("min_tier", "C"), f"{name}: binary, symlink or submodule change")
+            if fc.oversize:
+                res.raise_to("D", f"{name}: blob larger than {MAX_SCAN_BYTES} bytes, not scanned")
+            if (fc.binary or fc.late_nul) and not any_match(fc.new or fc.old, bin_conf.get("exclude", [])):
+                why = "NUL bytes past git's binary check" if fc.late_nul else "binary, symlink or submodule change"
+                res.raise_to(bin_conf.get("min_tier", "C"), f"{name}: {why}")
             if fc.mode_change:
                 res.raise_to("C", f"{name}: file mode changed")
             if fc.attr_hidden:
                 res.raise_to("C", f"{name}: diff hidden by .gitattributes (content read from blobs)")
-        if not exempt_all and comment_downgrade(fc, infos, rules, res):
-            text_lines += fc.lines
-            apply_content_rules(fc, rules, res)
-            continue
+        # round 9: no comment-only downgrade. Line-prefix checks were bypassable (a \r
+        # inside a "comment", text inside multiline strings), so [comment_only] is ignored.
         for p, info in infos:
             if ORDER[info["tier"]] > ORDER["A"]:
                 res.raise_to(info["tier"], f"{shown(p)}: {info['why']}")

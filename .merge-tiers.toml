@@ -40,13 +40,44 @@ patterns = [
   "notebooks/**/*.py",
 ]
 
-# Prose with no effect on results.
+# Prose with no effect on results. Highest matching tier wins, so the
+# C/D rules below raise README, executed docs, skill overlays and CODEOWNERS.
 [[paths]]
 id = "text"
 globs = ["README.md", "asv_bench/README.md", "dev-notes/**", "docs/**"]
 exclude = ["docs/conf.py", "docs/Makefile", "docs/.gitignore"]
 tier = "A"
 kind = "text"
+
+# README Python fences are executed by the readme-examples job. myst-nb
+# executes docs pages that declare a kernel / {code-cell} during sphinx-build
+# (tutorials, getting-started quickstart and first_model, and the distribution
+# pages). There is no doctest job. Other docs stay A unless a rule below says
+# otherwise (theory and design are already C).
+[[paths]]
+id = "executed-docs"
+globs = [
+  "README.md",
+  "docs/tutorials/**",
+  "docs/getting_started/quickstart.md",
+  "docs/getting_started/first_model.md",
+  "docs/distributions/**",
+]
+tier = "C"
+kind = "text"
+
+# Agent instructions that AGENTS.md tells agents to read.
+[[paths]]
+id = "skill-overlays"
+globs = ["dev-notes/skill-overlays/**"]
+tier = "C"
+kind = "text"
+
+# Ownership policy. **/ matches at the repo root as well.
+[[paths]]
+id = "codeowners"
+globs = ["**/CODEOWNERS"]
+tier = "D"
 
 # Library code: every change needs owner approval.
 [[paths]]
@@ -105,10 +136,15 @@ files = ["tests/**", "asv_bench/**", "benchmarks/**"]
 added_regex = '\b(rtol|atol|tol|tolerance|decimal|places)\s*='
 tier = "C"
 
+# Tests that stop running by default (round 9): skip/skipif/xfail/slow
+# markers in any form (decorator, module-level pytestmark = ... or list,
+# marks= in pytest.param, from pytest import mark), imperative
+# pytest.skip()/xfail()/importorskip(), and unittest skip decorators.
+# Comment lines are ignored. Also covers stress/integration/gpu.
 [[content]]
-id = "marker-changed"
+id = "test-skip-marker"
 files = ["tests/**"]
-added_regex = '@pytest\.mark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|pytest\.(skip|xfail|importorskip)\('
+added_regex = '^(?!\s*#).*(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s*\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b)'
 tier = "C"
 
 [[content]]
