@@ -168,7 +168,9 @@ def glob_regex(pattern: str, ci: bool = False):
         else:
             out.append(re.escape(c))
             i += 1
-    rx = re.compile("".join(out) + r"\Z", re.IGNORECASE if ci else 0)
+    # DOTALL: a newline inside a path must not stop `**` (it would drop a D floor to B)
+    flags = re.DOTALL | (re.IGNORECASE if ci else 0)
+    rx = re.compile("".join(out) + r"\Z", flags)
     _GLOB_CACHE[(pattern, ci)] = rx
     return rx
 
@@ -243,6 +245,7 @@ class FileChange:
     gitlink: bool = False  # mode 160000 (submodule) on either side: always D
     attr_hidden: bool = False  # .gitattributes (binary / -diff) hid a text diff; rediffed with --text
     rescan: bool = False  # rename/copy: scan the whole new-path text, not only the diff
+    late_nul: bool = False  # git called it text, but a blob has a NUL byte (past git's 8000-byte check)
 
     @property
     def paths(self):
@@ -389,13 +392,16 @@ def is_nul_binary(data: bytes) -> bool:
     return b"\0" in data
 
 
-def collect_changes(base: str, head: str, load_texts=None) -> list:
+def collect_changes(base: str, head: str, load_texts=None, nul_check=None) -> list:
     """Byte-safe, rename-aware diff of merge-base(base, head)..head.
     Counts come from --numstat; line content (for content rules) from a per-file
     patch. load_texts: optional predicate(path) -> bool for full file texts.
     A file git calls binary only because of .gitattributes (`binary`, `-diff`) is
     read as raw blobs: no NUL byte = text, rediffed with --text and scanned as usual.
-    Its line counts then come from that patch. Renames and copies always load the full new-path text (and old text) for rescans."""
+    Its line counts then come from that patch. Renames and copies always load the full new-path text (and old text) for rescans.
+    nul_check: optional predicate(path) -> bool for paths under content rules. Git only
+    looks for NUL in the first 8000 bytes; for such paths both blobs are read in full,
+    and a NUL anywhere sets `late_nul` and rescans the whole text (the D floor stays)."""
     mb = git("merge-base", base, head).strip()
     raw = gitb(*DIFF_OPTS, "--raw", "-z", mb, head)
     numstat = gitb(*DIFF_OPTS, "--numstat", "-z", mb, head)
@@ -411,6 +417,13 @@ def collect_changes(base: str, head: str, load_texts=None) -> list:
                 # --numstat obeys `-diff` even with --text, so count from the --text patch
                 c.n_added = c.n_removed = None
                 c.binary, c.attr_hidden = False, True
+        if not c.binary and not c.opaque and nul_check and any(nul_check(p) for p in c.paths):
+            if c.old and "old" not in blobs:
+                blobs["old"] = blob(mb, c.old)
+            if c.new and "new" not in blobs:
+                blobs["new"] = blob(head, c.new)
+            if any(is_nul_binary(b) for b in blobs.values()):
+                c.late_nul = c.rescan = True
         if not c.binary and (c.lines or c.attr_hidden):
             parse_patch(gitb(*DIFF_OPTS, "--text", "--unified=0", mb, head, "--", *c.paths), c)
         want = c.rescan or (load_texts and any(load_texts(p) for p in c.paths))
@@ -426,7 +439,9 @@ def changes_for(base: str, head: str, rules: dict) -> list:
     """collect_changes, loading full file texts only where [[blocks]] rules need them."""
     blocks = rules.get("blocks", [])
     need = (lambda p: any(any_match(p, b.get("files", ["**"])) for b in blocks)) if blocks else None
-    return collect_changes(base, head, load_texts=need)
+    scanned = rules.get("content", []) + blocks + rules.get("option_bounds", [])
+    watched = (lambda p: any(rule_covers(r, p) for r in scanned)) if scanned else None
+    return collect_changes(base, head, load_texts=need, nul_check=watched)
 
 
 FENCE_RX = re.compile(r"^(`{3,}|:{3,})")
@@ -785,6 +800,11 @@ def apply_content_rules(fc, rules: dict, res) -> None:
         if hit is not None:
             res.raise_to("D", f"{name}: binary content (NUL bytes) under rule {hit['id']} cannot be scanned")
         return
+    if fc.late_nul:
+        # git read it as text, so it is scanned below, but NUL bytes still mean D
+        hit = next((r for r in scanned if r.get("files") and rule_applies(r, fc)), None)
+        if hit is not None:
+            res.raise_to("D", f"{name}: NUL bytes past git's binary check under rule {hit['id']}")
     for rule in rules.get("content", []):
         if not rule_applies(rule, fc):
             continue

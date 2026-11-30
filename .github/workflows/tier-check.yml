@@ -9,12 +9,15 @@ on:
   pull_request:            # not pull_request_target: the compute job never gets a write token
     types: [opened, synchronize, reopened, edited, ready_for_review]
 permissions: {}
-concurrency:               # a newer push cancels the older run, so a stale tier cannot win
+concurrency:               # one live run per PR: a newer event cancels the older run
   group: tier-check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
+# A cancelled or stale run never leaves a green check next to a stale label: the label
+# job hands off only when another run of this workflow is still live for the PR (or the
+# current head already has a successful run), and otherwise labels block.
 jobs:
   compute:
-    name: tier-check       # the check name the merge gate looks for
+    name: compute          # the required check name is the report job below
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -62,30 +65,103 @@ jobs:
           fi
   label:
     needs: compute
-    if: ${{ always() }}      # also when compute failed or was cancelled: never leave an old tier label
+    if: ${{ always() }}      # also when compute failed or was cancelled
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write   # setting labels on a PR; labels are pre-created, so no issues: write
+      actions: read          # to see whether a newer run of this workflow is still live
+    outputs:
+      state: ${{ steps.set.outputs.state }}   # written | handed-off
     steps:
       - name: Set exactly one tier label
+        id: set
         env:
           RESULT: ${{ needs.compute.result }}
           OUT_TIER: ${{ needs.compute.outputs.tier }}
           OUT_SHA: ${{ needs.compute.outputs.sha }}
           PR: ${{ github.event.pull_request.number }}
           EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          RUN_ID: ${{ github.run_id }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          shopt -s inherit_errexit
           TIER="$OUT_TIER"
-          # compute failed, crashed or was cancelled, or gave no tier: label block (fail closed)
+          # compute failed, crashed or gave no tier: label block (fail closed)
           if [ "$RESULT" != success ] || ! [[ "$TIER" =~ ^(A|B|C|D|block)$ ]]; then TIER=block; fi
           SHA="${OUT_SHA:-$EVENT_SHA}"
-          head_is_current() {
-            local current
-            current=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
-            [ "$current" = "$SHA" ]
+          STALE_BLOCK=0
+          handoff() {
+            echo "state=handed-off" >> "$GITHUB_OUTPUT"
+            echo "no label written: $1" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          # Every API read that fails fails this job (and so the tier-check report).
+          read_refs() {
+            local line
+            line=$(gh api "repos/$REPO/pulls/$PR" --jq '[.head.sha, .base.ref] | @tsv') \
+              || { echo "failed to read the PR head" >&2; exit 1; }
+            CUR_SHA=${line%%$'\t'*}
+            CUR_BASE_REF=${line#*$'\t'}
+            [ -n "$CUR_SHA" ] || { echo "empty PR head" >&2; exit 1; }
+          }
+          WF_ID=""
+          workflow_id() {
+            [ -z "$WF_ID" ] || return 0
+            WF_ID=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .workflow_id) \
+              || { echo "failed to read this run" >&2; exit 1; }
+            [[ "$WF_ID" =~ ^[0-9]+$ ]] || { echo "bad workflow id" >&2; exit 1; }
+          }
+          # LIVE = number of other runs of this workflow for this PR that are not finished.
+          count_live() {
+            local enc json
+            workflow_id
+            enc=$(jq -rn --arg b "$HEAD_REF" '$b|@uri')
+            json=$(gh api "repos/$REPO/actions/workflows/$WF_ID/runs?event=pull_request&branch=$enc&per_page=100") \
+              || { echo "failed to list runs" >&2; exit 1; }
+            LIVE=$(jq -r --argjson id "$RUN_ID" --argjson pr "$PR" '[.workflow_runs[]
+              | select(.id != $id and .status != "completed")
+              | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $pr))] | length' <<< "$json")
+            [[ "$LIVE" =~ ^[0-9]+$ ]] || { echo "bad run count" >&2; exit 1; }
+          }
+          # LATEST = status/conclusion of the newest other run for a head SHA ("none" if none).
+          latest_for() {
+            local json
+            workflow_id
+            json=$(gh api "repos/$REPO/actions/workflows/$WF_ID/runs?event=pull_request&head_sha=$1&per_page=100") \
+              || { echo "failed to list runs" >&2; exit 1; }
+            LATEST=$(jq -r --argjson id "$RUN_ID" '[.workflow_runs[] | select(.id != $id)] | sort_by(.id) | last
+              | if . == null then "none" else "\(.status)/\(.conclusion // "")" end' <<< "$json")
+          }
+          read_refs
+          if [ "$CUR_SHA" != "$SHA" ] || [ "$CUR_BASE_REF" != "$EVENT_BASE_REF" ]; then
+            # Stale run (new push or retarget). Hand off only to a run that will label.
+            count_live
+            [ "$LIVE" -eq 0 ] || handoff "a newer run for this PR is still live"
+            latest_for "$CUR_SHA"
+            [ "$LATEST" != completed/success ] || handoff "the current head already has a successful run"
+            echo "no live or successful tier-check run for the current head: labelling block" | tee -a "$GITHUB_STEP_SUMMARY"
+            TIER=block
+            SHA="$CUR_SHA"
+            STALE_BLOCK=1
+          elif [ "$RESULT" = cancelled ]; then
+            # Superseded by a newer run: that run labels. Cancelled by hand or timed out: block.
+            count_live
+            [ "$LIVE" -eq 0 ] || handoff "cancelled; a newer run for this PR is still live"
+          fi
+          # Only the base SHA moved (base branch got new commits, same head and branch):
+          # no new event will run, so the tier computed here is written, never skipped.
+          ensure_head() {
+            read_refs
+            if [ "$CUR_SHA" != "$SHA" ]; then
+              count_live
+              [ "$LIVE" -eq 0 ] || handoff "head moved while labelling; a newer run is live"
+              echo "head moved while labelling and no run is live" >&2
+              exit 1
+            fi
           }
           # A 404 means the label is already gone; any other failure fails this job.
           delete_label() {
@@ -97,18 +173,43 @@ jobs:
             printf 'DELETE %s failed (status %s)\n' "$1" "${status:-unknown}" >&2
             return 1
           }
-          # Re-check the head right before every write; abort if it moved (a newer run labels).
-          head_is_current || { echo "head moved; a newer run will label"; exit 0; }
           # Add the new label first, then delete only stale tier:* labels one by one.
           # Never PUT the whole set: that would undo other label edits made meanwhile.
+          # (read_refs above was the check right before this first write.)
           gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=tier:$TIER" > /dev/null
           names=$(gh api --paginate "repos/$REPO/issues/$PR/labels" --jq '.[].name')   # a failed GET fails the job
           while IFS= read -r name; do
             case "$name" in
               "tier:$TIER"|"") ;;
               tier:*)
-                head_is_current || { echo "head moved; a newer run will label"; exit 0; }
+                ensure_head
                 delete_label "$name"
                 ;;
             esac
           done <<< "$names"
+          echo "state=written" >> "$GITHUB_OUTPUT"
+          echo "label tier:$TIER written for $SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$STALE_BLOCK" = 1 ]; then
+            echo "this run was for an old head; re-run tier-check on the current head" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+  report:
+    name: tier-check         # the check name the merge gate and rulesets look for
+    needs: [compute, label]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Green only if this run computed a tier and wrote it
+        env:
+          COMPUTE: ${{ needs.compute.result }}
+          LABEL: ${{ needs.label.result }}
+          STATE: ${{ needs.label.outputs.state }}
+        run: |
+          set -euo pipefail
+          # Red unless compute succeeded AND this run wrote the label for the current head:
+          # a failed, cancelled or handed-off label job never sits next to a green check.
+          if [ "$LABEL" != success ]; then echo "label job: $LABEL"; exit 1; fi
+          if [ "$STATE" != written ]; then echo "this run did not write the label (${STATE:-none})"; exit 1; fi
+          if [ "$COMPUTE" != success ]; then echo "compute: $COMPUTE (labelled block)"; exit 1; fi
+          echo "tier-check passed"
