@@ -92,6 +92,14 @@ DEFAULT_TEST_PATTERNS = [
     "**/tests/**/test*.*",
     "**/conftest.py",
 ]
+# An added line must define a test for a test file to count as a new test.
+# Override with [tests] definition_regex. Comment and blank lines never count.
+DEFAULT_TEST_DEFINITION = (
+    r"^\s*(?:(?:async\s+)?def\s+test\w*\s*\(|class\s+Test\w*"
+    r"|(?:it|test|describe)(?:\.(?:each|concurrent|only)[^(]*)?\s*\("
+    r"|#\[(?:\w+::)?test\b|func\s+Test\w*\s*\("
+    r"|(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+)?(?:theorem|lemma|example)\b)"
+)
 AGENT_RULES = [
     "AGENTS.md",
     "**/AGENTS.md",
@@ -231,6 +239,8 @@ class FileChange:
     binary: bool = False  # binary, symlink or submodule: content not countable
     mode_change: bool = False
     opaque: bool = False  # symlink, submodule or type change (never read as text)
+    symlink: bool = False  # mode 120000 on either side
+    gitlink: bool = False  # mode 160000 (submodule) on either side: always D
     attr_hidden: bool = False  # .gitattributes (binary / -diff) hid a text diff; rediffed with --text
     rescan: bool = False  # rename/copy: scan the whole new-path text, not only the diff
 
@@ -322,6 +332,7 @@ def parse_raw_numstat(raw: bytes, numstat: bytes) -> list:
         modes = {old_mode, new_mode} - {"000000"}
         fc.mode_change = st in ("M", "R", "T") and old_mode != new_mode and "000000" not in (old_mode, new_mode)
         fc.opaque = bool(modes & OPAQUE_MODES) or st == "T"
+        fc.symlink, fc.gitlink = "120000" in modes, "160000" in modes
         fc.binary = fc.opaque
         changes.append(fc)
     toks = numstat.split(b"\0")
@@ -634,6 +645,18 @@ def is_comment_only(fc, conf: dict) -> bool:
     return True
 
 
+def adds_test_definition(fc, test_def) -> bool:
+    """True if an added, non-blank, non-comment line defines a test."""
+    prefixes = comment_prefixes(fc.new or fc.old or "", {})
+    for line in fc.added:
+        text = line.strip()
+        if not text or (prefixes and text.startswith(prefixes)):
+            continue
+        if test_def.search(line):
+            return True
+    return False
+
+
 def module_of(path: str, rules: dict) -> str | None:
     """Module of a code path, or None if it does not count toward the module limit.
     With [modules] patterns: only paths covered by a pattern count; a pattern that
@@ -673,6 +696,16 @@ def comment_downgrade(fc, infos, rules: dict, res) -> bool:
     return True
 
 
+def rule_covers(rule: dict, path: str | None) -> bool:
+    """A content/blocks/option rule applies to path: matches `files` (default all)
+    and none of the optional `exclude` globs."""
+    return bool(path) and any_match(path, rule.get("files", ["**"])) and not any_match(path, rule.get("exclude", []))
+
+
+def rule_applies(rule: dict, fc) -> bool:
+    return any(rule_covers(rule, p) for p in fc.paths)
+
+
 def scan_lines(fc, rule: dict) -> tuple[list, list]:
     """(added, removed) as lists of (line number, text) for one content rule.
     A rename or copy is rescanned in full: every line of the new-path text counts as
@@ -681,9 +714,8 @@ def scan_lines(fc, rule: dict) -> tuple[list, list]:
     added = [(fc.added_at(i), t) for i, t in enumerate(fc.added)]
     removed = [(fc.removed_at(i), t) for i, t in enumerate(fc.removed)]
     if fc.rescan:
-        files = rule.get("files", ["**"])
-        new_in = bool(fc.new) and any_match(fc.new, files)
-        old_in = bool(fc.old) and any_match(fc.old, files)
+        new_in = rule_covers(rule, fc.new)
+        old_in = rule_covers(rule, fc.old)
         if new_in and fc.new_text is not None:
             added = list(enumerate(fc.new_text.splitlines(), 1))
         if old_in and not new_in and fc.old_text is not None:
@@ -705,7 +737,7 @@ def apply_option_bounds(fc, rule: dict, res, name: str) -> None:
     defaults = rule.get("defaults", {})
     tier = rule.get("tier", "C")
     added, removed = scan_lines(fc, rule)
-    if fc.rescan and fc.old_text is not None and fc.old and any_match(fc.old, rule.get("files", ["**"])):
+    if fc.rescan and fc.old_text is not None and rule_covers(rule, fc.old):
         removed = list(enumerate(fc.old_text.splitlines(), 1))  # compare whole old file with whole new file
 
     def collect(lines):
@@ -749,12 +781,12 @@ def apply_content_rules(fc, rules: dict, res) -> None:
     scanned = rules.get("content", []) + rules.get("blocks", []) + rules.get("option_bounds", [])
     if fc.binary and not fc.opaque:
         # truly binary (NUL bytes) under a rule that names its files: unscannable, so D
-        hit = next((r for r in scanned if r.get("files") and any(any_match(p, r["files"]) for p in fc.paths)), None)
+        hit = next((r for r in scanned if r.get("files") and rule_applies(r, fc)), None)
         if hit is not None:
             res.raise_to("D", f"{name}: binary content (NUL bytes) under rule {hit['id']} cannot be scanned")
         return
     for rule in rules.get("content", []):
-        if not any(any_match(p, rule.get("files", ["**"])) for p in fc.paths):
+        if not rule_applies(rule, fc):
             continue
         where = None  # never the line text: it may hold a secret
         added, removed = scan_lines(fc, rule)
@@ -767,10 +799,10 @@ def apply_content_rules(fc, rules: dict, res) -> None:
         if where is not None:
             res.raise_to(rule["tier"], f"{name}: content rule {rule['id']} at {where}")
     for rule in rules.get("option_bounds", []):
-        if any(any_match(p, rule.get("files", ["**"])) for p in fc.paths):
+        if rule_applies(rule, fc):
             apply_option_bounds(fc, rule, res, name)
     for rule in rules.get("blocks", []):
-        if not any(any_match(p, rule.get("files", ["**"])) for p in fc.paths):
+        if not rule_applies(rule, fc):
             continue
         tier = rule.get("tier", "C")
         if fc.old_text is None and fc.new_text is None:
@@ -781,6 +813,22 @@ def apply_content_rules(fc, rules: dict, res) -> None:
             res.raise_to(tier, f"{name}: block rule {rule['id']}: {d}")
 
 
+def apply_block_content_rules(fc, rules: dict, res) -> None:
+    """Content rules on a generated file: only D and block outcomes are kept."""
+    scratch = Result()
+    high = ("D", "block")
+    strict = {
+        "content": [r for r in rules.get("content", []) if r.get("tier") in high],
+        "blocks": [r for r in rules.get("blocks", []) if r.get("tier") in high],
+        "option_bounds": [r for r in rules.get("option_bounds", []) if r.get("tier") in high],
+    }
+    apply_content_rules(fc, strict, scratch)
+    for r in scratch.reasons:
+        tier, _, why = r.partition(": ")
+        if tier in high:
+            res.raise_to(tier, why + " (generated file)")
+
+
 def evaluate(
     changes: list, rules: dict, *, bootstrap=False, title=None, test_guard=None, generated_verified=False
 ) -> Result:
@@ -789,6 +837,11 @@ def evaluate(
     exempt_all = bool(rules.get("exempt", {}).get("all", False))
     gen = rules.get("generated", {})
     gen_dirs = gen.get("globs", [])
+    gen_excl = gen.get("exclude", [])
+
+    def generated(fc) -> bool:
+        return bool(gen_dirs) and all(any_match(p, gen_dirs) and not any_match(p, gen_excl) for p in fc.paths)
+
     if bootstrap:
         res.raise_to("D", f"no {RULES_FILE} on base: bootstrap PR")
 
@@ -797,16 +850,28 @@ def evaluate(
     gen_deleted = 0
     bin_conf = rules.get("binary", {})
     test_patterns = rules.get("tests", {}).get("patterns", DEFAULT_TEST_PATTERNS)
+    test_def = re.compile(rules.get("tests", {}).get("definition_regex", DEFAULT_TEST_DEFINITION))
     for fc in changes:
-        is_gen = gen_dirs and all(any_match(p, gen_dirs) for p in fc.paths)
-        if is_gen and not exempt_all and not any(any_match(p, BUILTIN_D, ci=True) for p in fc.paths):
-            if fc.status == "D":
-                gen_deleted += 1
-            continue
+        is_gen = generated(fc)
+        if is_gen and not exempt_all:
+            gen_infos = [(p, path_info(p, rules, exempt_all, STATUS_NAMES.get(fc.status))) for p in fc.paths]
+            if not fc.opaque and not any(i["builtin_d"] or i["tier"] in ("D", "block") for _, i in gen_infos):
+                # generated: free when rebuilt and verified, but never past a D or block floor
+                if fc.status == "D":
+                    gen_deleted += 1
+                apply_block_content_rules(fc, rules, res)
+                continue
         status = STATUS_NAMES.get(fc.status)
         infos = [(p, path_info(p, rules, exempt_all, status)) for p in fc.paths]
         name = shown(fc.new or fc.old)
         if not exempt_all:
+            if fc.gitlink and not any(any_match(x, bin_conf.get("submodules", [])) for x in fc.paths):
+                res.raise_to("D", f"{name}: submodule (gitlink) change")  # [binary] submodules lists known ones
+            elif fc.symlink and any(
+                r.get("files") and rule_applies(r, fc)
+                for r in rules.get("content", []) + rules.get("blocks", []) + rules.get("option_bounds", [])
+            ):
+                res.raise_to("D", f"{name}: symlink under a content rule (target is not scanned)")
             if fc.binary and not any_match(fc.new or fc.old, bin_conf.get("exclude", [])):
                 res.raise_to(bin_conf.get("min_tier", "C"), f"{name}: binary, symlink or submodule change")
             if fc.mode_change:
@@ -815,6 +880,7 @@ def evaluate(
                 res.raise_to("C", f"{name}: diff hidden by .gitattributes (content read from blobs)")
         if not exempt_all and comment_downgrade(fc, infos, rules, res):
             text_lines += fc.lines
+            apply_content_rules(fc, rules, res)
             continue
         for p, info in infos:
             if ORDER[info["tier"]] > ORDER["A"]:
@@ -829,7 +895,7 @@ def evaluate(
         if kind == "text":
             text_lines += fc.lines
         elif kind == "test":
-            real = any(line.strip() for line in fc.added)
+            real = adds_test_definition(fc, test_def)
             if real and (fc.status == "A" or (fc.added and not fc.removed)):
                 test_added += 1
             elif fc.status != "A":
@@ -838,15 +904,17 @@ def evaluate(
         else:
             code_lines += fc.lines
             code_files.add(fc.new or fc.old)
-            if kind != "test-data" and not any(info.get("builtin_c") for _, info in infos):
-                mod = module_of(fc.new or fc.old, rules)
-                if mod is not None:
-                    modules.add(mod)
+            if kind != "test-data":
+                # both sides of a rename count; built-in C floor files count too
+                for p in fc.paths:
+                    mod = module_of(p, rules)
+                    if mod is not None:
+                        modules.add(mod)
         if not exempt_all:
             apply_content_rules(fc, rules, res)
 
     if gen_dirs and not exempt_all:
-        n_gen = sum(1 for fc in changes if fc.paths and all(any_match(p, gen_dirs) for p in fc.paths))
+        n_gen = sum(1 for fc in changes if fc.paths and generated(fc))
         if n_gen and not generated_verified:
             res.raise_to("C", f"{n_gen} generated files changed without rebuild proof")
         if gen_deleted > gen.get("max_deletions", 50):

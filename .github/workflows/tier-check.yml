@@ -1,6 +1,7 @@
 # .github/workflows/tier-check.yml: computes the merge risk tier and labels the PR.
 # Security model: the checker script and the rules file come from the BASE commit;
 # the PR head is only data for `git diff` / `git show`. Nothing from the PR is executed.
+# Labels tier:A, tier:B, tier:C, tier:D, tier:block must exist (create them once).
 # A PR that edits this file, the checker or the rules is always D (gate-self-modify): on
 # pull_request the PR's own copy of this workflow runs, so the D card review must read it.
 name: tier-check
@@ -19,15 +20,16 @@ jobs:
       contents: read
     outputs:
       tier: ${{ steps.tier.outputs.tier }}
+      sha: ${{ steps.tier.outputs.sha }}     # the head SHA this tier was computed for
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4      # match the version used by the repo's other workflows
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"   # literal pin: compute checks out the PR head, so never read the version from a file
+          python-version: "3.12"   # literal pin, 3.11+; never python-version-file (compute checks out the PR head)
       - name: Compute tier from the base commit's checker and rules
         id: tier
         env:
@@ -46,42 +48,67 @@ jobs:
             echo '{"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"]}' > "$T/tier.json"
           fi
           tier=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tier"])' "$T/tier.json" 2>/dev/null || echo error)
+          echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
           if ! [[ "$tier" =~ ^(A|B|C|D|block)$ ]] || [ "$rc" -ge 2 ]; then
-            echo "tier=D" >> "$GITHUB_OUTPUT"
-            echo "tier-check failed (exit $rc); labelled D" >> "$GITHUB_STEP_SUMMARY"
+            echo "tier=block" >> "$GITHUB_OUTPUT"
+            echo "tier-check failed (exit $rc); labelled block" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           echo "tier=$tier" >> "$GITHUB_OUTPUT"
           python3 -I -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["reasons"]))' "$T/tier.json" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$tier" = block ]; then
+            echo "tier is block: this check fails until the PR is fixed" >> "$GITHUB_STEP_SUMMARY"
+            exit 1   # the tier-check check run must be red, not only the label
+          fi
   label:
     needs: compute
-    if: ${{ always() && needs.compute.outputs.tier != '' }}
+    if: ${{ always() }}      # also when compute failed or was cancelled: never leave an old tier label
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write   # setting labels on a PR; labels are pre-created, so no issues: write
     steps:
       - name: Set exactly one tier label
         env:
-          TIER: ${{ needs.compute.outputs.tier }}
+          RESULT: ${{ needs.compute.result }}
+          OUT_TIER: ${{ needs.compute.outputs.tier }}
+          OUT_SHA: ${{ needs.compute.outputs.sha }}
           PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$TIER" =~ ^(A|B|C|D|block)$ ]] || { echo "invalid tier value"; exit 1; }
-          current=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
-          if [ "$current" != "$HEAD_SHA" ]; then echo "head moved; a newer run will label"; exit 0; fi
+          TIER="$OUT_TIER"
+          # compute failed, crashed or was cancelled, or gave no tier: label block (fail closed)
+          if [ "$RESULT" != success ] || ! [[ "$TIER" =~ ^(A|B|C|D|block)$ ]]; then TIER=block; fi
+          SHA="${OUT_SHA:-$EVENT_SHA}"
+          head_is_current() {
+            local current
+            current=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+            [ "$current" = "$SHA" ]
+          }
+          # A 404 means the label is already gone; any other failure fails this job.
+          delete_label() {
+            local enc out status
+            enc=$(jq -rn --arg n "$1" '$n|@uri')
+            if out=$(gh api -i -X DELETE "repos/$REPO/issues/$PR/labels/$enc" 2>&1); then return 0; fi
+            status=$(printf '%s\n' "$out" | sed -n '1s/^HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p')
+            if [ "$status" = 404 ]; then echo "label $1 already gone"; return 0; fi
+            printf 'DELETE %s failed (status %s)\n' "$1" "${status:-unknown}" >&2
+            return 1
+          }
+          # Re-check the head right before every write; abort if it moved (a newer run labels).
+          head_is_current || { echo "head moved; a newer run will label"; exit 0; }
           # Add the new label first, then delete only stale tier:* labels one by one.
           # Never PUT the whole set: that would undo other label edits made meanwhile.
           gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=tier:$TIER" > /dev/null
-          gh api --paginate "repos/$REPO/issues/$PR/labels" --jq '.[].name' | while IFS= read -r name; do
+          names=$(gh api --paginate "repos/$REPO/issues/$PR/labels" --jq '.[].name')   # a failed GET fails the job
+          while IFS= read -r name; do
             case "$name" in
-              "tier:$TIER") ;;
+              "tier:$TIER"|"") ;;
               tier:*)
-                enc=$(jq -rn --arg n "$name" '$n|@uri')
-                gh api -X DELETE "repos/$REPO/issues/$PR/labels/$enc" > /dev/null 2>&1 \
-                  || echo "label $name already gone"
+                head_is_current || { echo "head moved; a newer run will label"; exit 0; }
+                delete_label "$name"
                 ;;
             esac
-          done
+          done <<< "$names"

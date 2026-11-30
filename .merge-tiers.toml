@@ -118,9 +118,11 @@ removed_regex = '^\s*(assert\b|np\.testing\.assert|npt\.assert|pytest\.approx|as
 tier = "C"
 
 # Binary files (figures, PDFs) cannot be line-counted.
+# Submodule (gitlink) changes are D unless listed in submodules (then min_tier).
 [binary]
 min_tier = "C"
 exclude = []
+submodules = []
 
 [release_title]
 conventional = true
