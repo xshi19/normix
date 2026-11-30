@@ -42,6 +42,7 @@ zero directories, a trailing `/**` matches everything below).
 """
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -49,6 +50,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import tomllib
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -366,9 +368,53 @@ def validate_rules(rules: dict) -> None:
     b = rules.get("binary", {})
     if "min_tier" in b:
         tier("binary.min_tier", b["min_tier"])
-    for k in ("exclude", "submodules"):
-        if k in b:
-            strs(f"binary.{k}", b[k])
+    # round 14: every list-valued setting is a list of strings (a bare string would be
+    # iterated as characters: generated.globs = "dist/**" made `*` match every root file)
+    for sect in ("paths", "content", "blocks", "option_bounds"):
+        if not isinstance(rules.get(sect, []), list):
+            raise RuntimeError(f"rules: {sect} must be an array of tables ([[{sect}]])")
+    tables = ("binary", "generated", "tests", "modules", "limits", "sensitive", "exempt", "release_title", "checks")
+    for sect in tables:
+        if not isinstance(rules.get(sect, {}), dict):
+            raise RuntimeError(f"rules: [{sect}] must be a table")
+    lists = {
+        "binary": ("exclude", "submodules"),
+        "generated": ("globs", "exclude"),
+        "tests": ("patterns",),
+        "modules": ("patterns",),
+        "checks": ("required", "allow_neutral", "allow_skipped"),
+    }
+    for sect, keys in lists.items():
+        for k in keys:
+            if k in rules.get(sect, {}):
+                strs(f"{sect}.{k}", rules[sect][k])
+    for sect, k in (("tests", "definition_regex"),):
+        v = rules.get(sect, {}).get(k)
+        if v is not None:
+            if not isinstance(v, str):
+                raise RuntimeError(f"rules: {sect}.{k} must be a string")
+            try:
+                re.compile(v)
+            except re.error as e:
+                raise RuntimeError(f"rules: {sect}.{k} does not compile: {e}") from e
+    for where, v in [(f"limits.{k}", x) for k, x in rules.get("limits", {}).items()] + (
+        [("generated.max_deletions", rules["generated"]["max_deletions"])]
+        if "max_deletions" in rules.get("generated", {})
+        else []
+    ):
+        if isinstance(v, bool) or not isinstance(v, int):
+            raise RuntimeError(f"rules: {where} must be an integer")
+    for i, e in enumerate(rules.get("paths", [])):
+        if "glob" in e and not isinstance(e["glob"], str):
+            raise RuntimeError(f"rules: paths[{i}].glob must be a string")
+    for i, r in enumerate(rules.get("option_bounds", [])):
+        if "unlimited" in r and not isinstance(r["unlimited"], list):
+            raise RuntimeError(f"rules: option_bounds[{i}].unlimited must be a list")
+        if "defaults" in r and not isinstance(r["defaults"], dict):
+            raise RuntimeError(f"rules: option_bounds[{i}].defaults must be a table")
+    for i, r in enumerate(rules.get("blocks", [])):
+        if r.get("on", "any") not in ("any", "new"):
+            raise RuntimeError(f'rules: blocks[{i}].on must be "any" or "new"')
 
 
 OPAQUE_MODES = {"120000", "160000"}  # symlink, submodule
@@ -727,8 +773,30 @@ def comment_prefixes(path: str) -> tuple[str, ...]:
     return ()
 
 
-def adds_test_definition(fc, test_def) -> bool:
-    """True if an added, non-blank, non-comment line defines a test."""
+def py_defines_test(fc) -> bool:
+    """Python: the added code really defines a test function or class (by the AST, so a
+    `def test_x` inside a string or docstring does not count). For a new file the added
+    lines are the whole file; for an append they are parsed on their own (dedented). Code
+    that does not parse counts as no test (it is then counted as code)."""
+    src = textwrap.dedent("\n".join(fc.added))
+    try:
+        tree = ast.parse(src)
+    except (SyntaxError, ValueError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test"):
+            return True
+        if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            return True
+    return False
+
+
+def adds_test_definition(fc, test_def, py_ast: bool = True) -> bool:
+    """True if an added, non-blank, non-comment line defines a test. With the default
+    definition regex, Python files are confirmed with the AST instead (round 14); other
+    languages, and a repo's own `definition_regex`, use the regex only."""
+    if py_ast and (fc.new or "").endswith(".py"):
+        return py_defines_test(fc)
     prefixes = comment_prefixes(fc.new or fc.old or "")
     for line in fc.added:
         text = line.strip()
@@ -781,6 +849,12 @@ def scan_lines(fc, rule: dict) -> tuple[list, list]:
             added = list(enumerate(fc.new_text.splitlines(), 1))
         if old_in and not new_in and fc.old_text is not None:
             removed = list(enumerate(fc.old_text.splitlines(), 1))
+        # round 14: a side outside the rule's scope supplies nothing. Moving a file into the
+        # scope compares against the rule's defaults, not the unregulated old values.
+        if not old_in:
+            removed = []
+        if not new_in:
+            added = []
     return added, removed
 
 
@@ -1106,6 +1180,14 @@ def evaluate(
                 if fc.status == "D":
                     gen_deleted += 1
                 apply_block_content_rules(fc, rules, res)
+                bin_floor = bin_conf.get("min_tier", "C")
+                if (
+                    (fc.binary or fc.late_nul)
+                    and bin_floor in ("D", "block")
+                    and not any_match(fc.new or fc.old, bin_conf.get("exclude", []))
+                ):
+                    # an explicit high [binary] floor holds for generated files too (round 14)
+                    res.raise_to(bin_floor, f"{shown(fc.new or fc.old)}: binary generated file")
                 continue
         status = STATUS_NAMES.get(fc.status)
         infos = [(p, path_info(p, rules, exempt_all, status)) for p in fc.paths]
@@ -1142,7 +1224,7 @@ def evaluate(
         if kind == "text":
             text_lines += fc.lines
         elif kind == "test":
-            real = adds_test_definition(fc, test_def)
+            real = adds_test_definition(fc, test_def, "definition_regex" not in rules.get("tests", {}))
             if real and (fc.status == "A" or (fc.added and not fc.removed)):
                 test_added += 1
             elif fc.status != "A":
@@ -1153,16 +1235,25 @@ def evaluate(
                 # as code, so the repo's line and file limits still apply
                 code_lines += fc.lines
                 code_files.add(fc.new or fc.old)
+                for p in fc.paths:  # round 13.2: modules count too, so d_min_modules applies
+                    mod = module_of(p, rules)
+                    if mod is not None:
+                        modules.add(mod)
                 res.raise_to("C", f"{name}: test-named file without a test definition")
         else:
             code_lines += fc.lines
             code_files.add(fc.new or fc.old)
-            if kind != "test-data":
-                # both sides of a rename count; built-in C floor files count too
-                for p in fc.paths:
-                    mod = module_of(p, rules)
-                    if mod is not None:
-                        modules.add(mod)
+        # round 14: modules are counted per path, so each side of a rename counts by its own
+        # kind (code renamed to a text path still counts its source module)
+        for p, info in infos:
+            p_kind = info["kind"]
+            if p_kind == "test" and not any_match(p, test_patterns):
+                p_kind = "test-data"
+            if p_kind in ("text", "test", "test-data"):
+                continue
+            mod = module_of(p, rules)
+            if mod is not None:
+                modules.add(mod)
         if not exempt_all:
             apply_content_rules(fc, rules, res)
 
@@ -1257,7 +1348,16 @@ def block_out(why: str, base=None, head=None) -> dict:
 def compute(a) -> dict:
     """The tier as a JSON-ready dict. Errors inside raise; main() turns them into block."""
     if a.bootstrap:
-        return {"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"], "stats": {}}
+        # same fields as a computed report (round 14); the head is resolved, nothing else is read
+        head = git("rev-parse", "--verify", f"{a.head}^{{commit}}").strip()
+        return {
+            "tier": "D",
+            "reasons": ["D: bootstrap: no checker on the base commit"],
+            "base": a.base,
+            "head": head,
+            "stats": {},
+            "test_guard": {"ran": False, "why": "no checker on the base commit"},
+        }
     title = None
     if a.pr_title_file:
         title = Path(a.pr_title_file).read_bytes().decode("utf-8").strip()
