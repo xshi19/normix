@@ -140,7 +140,7 @@ def glob_regex(pattern: str, ci: bool = False):
                 body = pattern[i + 1 : j]
                 if body.startswith("!"):
                     body = "^" + body[1:]
-                out.append(f"[{body}]")
+                out.append(f"(?!/)[{body}]")  # like `*` and `?`, a class never matches `/`
                 i = j + 1
         else:
             out.append(re.escape(c))
@@ -231,8 +231,10 @@ def fsdecode(b: bytes) -> str:
 
 
 def shown(path: str) -> str:
-    """Printable form of a path (non-UTF-8 bytes shown as escapes)."""
-    return path.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    """Printable form of a path: non-UTF-8 bytes and control or line-break characters are
+    shown as escapes, so a file name cannot add lines to the log or the summary."""
+    text = path.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text)
 
 
 @dataclass
@@ -308,6 +310,10 @@ def validate_rules(rules: dict) -> None:
     read leniently (a string `files` iterated as characters, an unknown tier crashing
     mid-way). Missing keys are fine: they take their documented defaults."""
 
+    def flag(where, table, key):
+        if key in table and not isinstance(table[key], bool):
+            raise RuntimeError(f"rules: {where} must be true or false (a TOML boolean, not {table[key]!r})")
+
     def strs(where, v):
         if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
             raise RuntimeError(f"rules: {where} must be a list of strings")
@@ -325,8 +331,17 @@ def validate_rules(rules: dict) -> None:
             if k in e:
                 strs(f"paths[{i}].{k}", e[k])
         tier(f"paths[{i}].tier", e.get("tier"))
-        if not isinstance(e.get("ignore_case", False), bool):
-            raise RuntimeError(f"rules: paths[{i}].ignore_case must be true or false")
+        flag(f"paths[{i}].ignore_case", e, "ignore_case")
+    # Every on/off setting must be a real TOML boolean: the string "false" is truthy in Python
+    # and would switch the setting ON (exempt.all = "false" would turn D into A).
+    for sect, key in (("exempt", "all"), ("tests", "check_replaces_tests"), ("release_title", "conventional")):
+        sub = rules.get(sect, {})
+        if not isinstance(sub, dict):
+            raise RuntimeError(f"rules: [{sect}] must be a table")
+        flag(f"{sect}.{key}", sub, key)
+    for i, r in enumerate(rules.get("blocks", [])):
+        if isinstance(r, dict):
+            flag(f"blocks[{i}].fence", r, "fence")
     for sect, keys in (("sensitive", ("words", "segments", "exclude")), ("exempt", ("except_d",))):
         for k in keys:
             if k in rules.get(sect, {}):
@@ -594,8 +609,10 @@ def extract_blocks(text: str, rule: dict) -> list:
 
 def block_change(fc, rule: dict):
     """Short description (line numbers only, never file content) if the rule fires."""
-    old = extract_blocks(fc.old_text or "", rule)
-    new = extract_blocks(fc.new_text or "", rule)
+    # each side counts only where the rule covers that side's path: a rename into the
+    # rule's scope makes every block new, a rename out of it removes them
+    old = extract_blocks(fc.old_text or "", rule) if rule_covers(rule, fc.old) else []
+    new = extract_blocks(fc.new_text or "", rule) if rule_covers(rule, fc.new) else []
     if rule.get("on", "any") == "new":
         old_heads = [h for h, _, _ in old]
         for h, _, ln in new:
@@ -624,7 +641,13 @@ def path_info(path: str, rules: dict, exempt_all: bool, status: str | None = Non
     """Tier facts for one path. status: added | modified | deleted | renamed (None = any).
     Path rules with a `status` list apply only to files with that status."""
     for entry in rules.get("paths", []):
-        if entry.get("tier") == "block" and any_match(path, entry.get("globs", []), bool(entry.get("ignore_case"))):
+        ci = bool(entry.get("ignore_case", False))
+        if (
+            entry.get("tier") == "block"
+            and any_match(path, entry.get("globs", []), ci)
+            and not any_match(path, entry.get("exclude", []), ci)
+            and (status is None or "status" not in entry or status in entry["status"])
+        ):
             return {"tier": "block", "kind": "check", "why": f"path rule {entry.get('id')}", "builtin_d": True}
     if any_match(path, SELF_MODIFY, ci=True):
         return {"tier": "D", "kind": "check", "why": SELF_MODIFY_ID, "builtin_d": True, "self_modify": True}
@@ -841,7 +864,8 @@ def apply_content_rules(fc, rules: dict, res) -> None:
         hit = next((r for r in scanned if r.get("tier") == "block" and rule_applies(r, fc)), None)
         if hit is not None:
             res.raise_to("block", f"{name}: blob larger than {MAX_SCAN_BYTES} bytes under block rule {hit['id']}")
-    if fc.binary and not fc.opaque:
+    if fc.binary or fc.opaque:
+        # symlinks and submodules (opaque) have no lines to scan either.
         # truly binary (NUL bytes) or oversize, so unscannable. Under a block rule of any
         # scope (with or without `files`) that is block. Under a D (or lower) rule only when
         # the rule names its files: a files-less text rule would otherwise make every image
@@ -853,10 +877,14 @@ def apply_content_rules(fc, rules: dict, res) -> None:
             res.raise_to(tier, f"{name}: binary content under rule {worst['id']} cannot be scanned")
         return
     if fc.late_nul:
-        # git read it as text, so it is scanned below, but NUL bytes still mean D
-        hit = next((r for r in scanned if r.get("files") and rule_applies(r, fc)), None)
-        if hit is not None:
-            res.raise_to("D", f"{name}: NUL bytes past git's binary check under rule {hit['id']}")
+        # git read it as text, so it is scanned below, but NUL bytes are still treated like
+        # binary: block under a block rule of any scope (wherever the NUL is), D under a
+        # files-scoped rule
+        hits = [r for r in scanned if (r.get("files") or r.get("tier") == "block") and rule_applies(r, fc)]
+        if hits:
+            worst = max(hits, key=lambda r: ORDER.get(r.get("tier", "C"), ORDER["block"]))
+            tier = "block" if worst.get("tier") == "block" else "D"
+            res.raise_to(tier, f"{name}: NUL bytes past git's binary check under rule {worst['id']}")
     for rule in rules.get("content", []):
         if not rule_applies(rule, fc):
             continue
@@ -914,6 +942,19 @@ def guard_findings(report) -> list:
     for f in items:
         if not isinstance(f, dict) or not isinstance(f.get("severity"), str):
             raise ValueError("finding without a severity")
+        # strict schema: a finding is acknowledged only by a non-empty string `acked_by`;
+        # anything else (null with a side flag, a number, an empty string) is malformed
+        if "acked" in f:
+            raise ValueError("finding has an `acked` field: only `acked_by` (string or null) is allowed")
+        ab = f.get("acked_by")
+        if ab is not None and not (isinstance(ab, str) and ab.strip()):
+            raise ValueError("finding `acked_by` must be a non-empty string or null")
+        for k in ("rule", "path", "message"):
+            if f.get(k) is not None and not isinstance(f[k], str):
+                raise ValueError(f"finding `{k}` must be a string or null")
+        ln = f.get("line")
+        if ln is not None and (isinstance(ln, bool) or not isinstance(ln, int)):
+            raise ValueError("finding `line` must be an integer or null")
     return items
 
 
@@ -925,7 +966,7 @@ def apply_test_guard(report, res) -> None:
         return
     for f in items:
         sev, rule = f["severity"], f.get("rule")
-        acked = f.get("acked_by") or f.get("acked")
+        acked = f.get("acked_by") is not None
         where = f" at {shown(str(f['path']))}" if f.get("path") else ""
         if sev == "block" and not acked:
             res.raise_to("block", f"test-guard block {rule}{where} (not acknowledged)")
@@ -1015,7 +1056,7 @@ def run_test_guard(base: str, head: str, changes=(), body: str = ""):
             items = guard_findings(report)
         except (OSError, ValueError) as e:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
             raise GuardError(f"{name} wrote an unreadable report: {e}") from e
-    blocked = any(f["severity"] == "block" and not (f.get("acked_by") or f.get("acked")) for f in items)
+    blocked = any(f["severity"] == "block" and f.get("acked_by") is None for f in items)
     if blocked != (r.returncode == 1):
         raise GuardError(f"{name} exit {r.returncode} disagrees with its report")
     return report, {"ran": True, "script": name, "exit": r.returncode, "findings": len(items)}
@@ -1055,7 +1096,12 @@ def evaluate(
         is_gen = generated(fc)
         if is_gen and not exempt_all:
             gen_infos = [(p, path_info(p, rules, exempt_all, STATUS_NAMES.get(fc.status))) for p in fc.paths]
-            if not fc.opaque and not any(i["builtin_d"] or i["tier"] in ("D", "block") for _, i in gen_infos):
+            # never for an oversize blob: it was not read, so its D floor stands
+            if (
+                not fc.opaque
+                and not fc.oversize
+                and not any(i["builtin_d"] or i["tier"] in ("D", "block") for _, i in gen_infos)
+            ):
                 # generated: free when rebuilt and verified, but never past a D or block floor
                 if fc.status == "D":
                     gen_deleted += 1
@@ -1102,6 +1148,12 @@ def evaluate(
             elif fc.status != "A":
                 test_changed += 1
                 res.raise_to("C", f"{name}: existing test changed (only new tests count for B)")
+            else:
+                # a new test-named file that defines no test is not a test: its lines count
+                # as code, so the repo's line and file limits still apply
+                code_lines += fc.lines
+                code_files.add(fc.new or fc.old)
+                res.raise_to("C", f"{name}: test-named file without a test definition")
         else:
             code_lines += fc.lines
             code_files.add(fc.new or fc.old)
@@ -1139,7 +1191,7 @@ def evaluate(
                 res.raise_to("C", "code changed without a new test")
 
     if title is not None and rules.get("release_title", {}).get("conventional"):
-        m = re.match(r"^(\w+)(\([^)]*\))?(!)?: \S", title)
+        m = re.match(r"^(\w+)(\([^()\s][^()]*\))?(!)?: \S", title)  # a scope, if given, is not empty
         if not m:
             res.raise_to("C", "PR title is not a conventional commit title")
         elif m.group(3) or "BREAKING" in title:

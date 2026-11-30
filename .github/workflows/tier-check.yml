@@ -60,20 +60,53 @@ jobs:
           printf '%s' "$PR_TITLE" > "$T/title.txt"
           export PR_BODY_FILE="$T/pr_body.txt"
           rc=0; note=""
-          if ! python3 -I -c 'import json,os,sys; e=json.load(open(os.environ["GITHUB_EVENT_PATH"],encoding="utf-8")); open(sys.argv[1],"w",encoding="utf-8").write(e["pull_request"].get("body") or "")' "$PR_BODY_FILE"; then
+          # explicit close and read-back: a failed write must not pass as an empty description
+          if ! python3 -I -c '
+          import json, os, sys
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+              body = json.load(f)["pull_request"]["body"]  # GitHub always sends it, null when empty
+          if body is not None and not isinstance(body, str):
+              sys.exit("PR description in the event payload is not a string")
+          body = (body or "").encode("utf-8")
+          with open(sys.argv[1], "wb") as f:
+              f.write(body)
+              f.flush()
+              os.fsync(f.fileno())
+          with open(sys.argv[1], "rb") as f:
+              if f.read() != body:
+                  sys.exit("PR description file does not match after writing")
+          ' "$PR_BODY_FILE"; then
             note="could not read the PR description from the event payload: treated as block"
+          elif ! { [ "$(wc -c < "$PR_BODY_FILE")" -gt 32768 ] || { PR_BODY=$(cat "$PR_BODY_FILE") && export PR_BODY; }; }; then
+            # PR_BODY (short bodies only) is a fallback for a base checker or guard from before
+            # PR_BODY_FILE existed, so acknowledgements survive the upgrade
+            note="could not read the PR description file back: treated as block"
           elif ! listing=$(git ls-tree --full-tree "$BASE_SHA" -- scripts/tier_check.py); then
             note="git error while looking for the base checker: treated as block"
           elif [ -z "$listing" ]; then
             # proven absent on the base (git listed nothing): bootstrap
-            echo '{"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"]}' > "$T/tier.json"
+            # same fields as the checker's own report
+            printf '{"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"], "head": "%s", "stats": {}, "test_guard": {"ran": false, "why": "no checker on the base commit"}}\n' \
+              "$HEAD_SHA" > "$T/tier.json"
           elif git show "$BASE_SHA:scripts/tier_check.py" > "$T/tier_check.py"; then
             timeout 720 python3 -I "$T/tier_check.py" --base "$BASE_SHA" --head "$HEAD_SHA" \
               --pr-title-file "$T/title.txt" --json "$T/tier.json" || rc=$?
           else
             note="git error while reading the base checker: treated as block"
           fi
-          tier=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tier"])' "$T/tier.json" 2>/dev/null || echo error)
+          # the report must be a JSON object with an exact tier (no stray whitespace), a reasons
+          # list, and (unless block) the head this run was asked about
+          tier=$(python3 -I -c '
+          import json, os, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              r = json.load(f)
+          t = r.get("tier") if isinstance(r, dict) else None
+          if t not in ("A", "B", "C", "D", "block") or not isinstance(r.get("reasons"), list):
+              sys.exit(1)
+          if t != "block" and r.get("head") != os.environ["HEAD_SHA"]:
+              sys.exit(1)
+          print(t)
+          ' "$T/tier.json" 2>/dev/null || echo error)
           # exit 0 with A-D, or exit 1 with block; anything else (crash, timeout, exit 1 with
           # a lower tier, exit 0 with block) is block
           ok=false

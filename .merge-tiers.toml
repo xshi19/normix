@@ -87,12 +87,55 @@ globs = ["normix/**"]
 tier = "C"
 kind = "code"
 
-# Only newly added test or benchmark files can be B; edits to existing ones are C.
+# Only newly added files under these globs can be B. Edits to existing
+# tests, conftest, and helpers are C (or higher if another rule says so).
 [[paths]]
 id = "tests-benchmarks-examples"
 globs = ["tests/**", "benchmarks/**", "asv_bench/benchmarks/**", "examples/**", "notebooks/**"]
+exclude = [
+  "**/conftest.py",
+  "tests/mutmut_jax_memory.py",
+  "tests/**/__init__.py",
+  "benchmarks/quadrature_reference.py",
+  "benchmarks/utils.py",
+  "benchmarks/compare.py",
+  "benchmarks/compare_finance_demos.py",
+  "benchmarks/run_all.py",
+  "benchmarks/__init__.py",
+  "benchmarks/README.md",
+  "asv_bench/benchmarks/__init__.py",
+  "notebooks/subordinator_tracking/lib.py",
+  "notebooks/README.md",
+]
+status = ["added"]
 tier = "B"
 kind = "test"
+
+# Pytest configuration and collection hooks: C even when newly added.
+[[paths]]
+id = "conftest"
+globs = ["**/conftest.py"]
+tier = "C"
+kind = "test"
+
+# Non-test helpers that would otherwise ride the B glob.
+[[paths]]
+id = "test-and-benchmark-helpers"
+globs = [
+  "tests/mutmut_jax_memory.py",
+  "tests/**/__init__.py",
+  "benchmarks/quadrature_reference.py",
+  "benchmarks/utils.py",
+  "benchmarks/compare.py",
+  "benchmarks/compare_finance_demos.py",
+  "benchmarks/run_all.py",
+  "benchmarks/__init__.py",
+  "benchmarks/README.md",
+  "asv_bench/benchmarks/__init__.py",
+  "notebooks/subordinator_tracking/lib.py",
+  "notebooks/README.md",
+]
+tier = "C"
 
 # Reference data, theory and design contracts.
 [[paths]]
@@ -117,6 +160,9 @@ globs = [
   "tests/test_lint_contracts.py",
   "asv_bench/asv.conf.json",
   "asv_bench/_asv_install.py",
+  "formal/lean/check_coverage.py",
+  "formal/**/check_*",
+  "formal/**/*coverage*.py",
 ]
 tier = "D"
 kind = "check"
@@ -130,6 +176,15 @@ tier = "D"
 [generated]
 globs = []
 max_deletions = 50
+
+# A docs page that becomes an executable MyST/jupytext notebook is C
+# wherever it lives under docs/. Complements the static executed-docs
+# path list. Fires on added lines (new pages or conversions). Bounded.
+[[content]]
+id = "executed-myst-docs"
+files = ["docs/**"]
+added_regex = '^\s{0,20}(jupytext\s{0,20}:|kernelspec\s{0,20}:|file_format\s{0,20}:\s{0,20}mystnb\b)|\{code-cell\}'
+tier = "C"
 
 [[content]]
 id = "tolerance-changed"
@@ -145,7 +200,7 @@ tier = "C"
 [[content]]
 id = "test-skip-marker"
 files = ["tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
-added_regex = '^(?!\s{0,20}#).{0,400}(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s{0,20}\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b)'
+added_regex = '^(?!\s{0,20}#).{0,400}(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s{0,20}\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b|\bfrom\s{1,40}unittest\s{1,20}import\s{1,80}(skip|skipIf|skipUnless|expectedFailure)\b|@(skip|skipIf|skipUnless|expectedFailure)\s{0,20}\()'
 tier = "C"
 
 [[content]]
