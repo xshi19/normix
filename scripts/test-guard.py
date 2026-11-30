@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Local deviations
+# - An empty parametrize list counts as zero cases.
+# - A removed deselected marker offsets only the same marker on the same test or module.
 """test-guard: flag pull requests that make the tests or checks weaker.
 
 It reads `git diff <base>...<head>` and looks for mechanical signs of weakening:
@@ -22,12 +25,13 @@ from __future__ import annotations
 
 import argparse
 import ast
-import fnmatch
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tokenize
 from dataclasses import dataclass, field
 
 try:
@@ -112,40 +116,68 @@ class Config:
         return self.values[key]
 
 
-def load_config(path: str | None) -> Config:
+CONFIG_KEYS = {
+    "paths": set(DEFAULTS) - {"deselected_markers", "lean_frozen"},
+    "python": {"deselected_markers"},
+    "lean": {"frozen"},
+    "severity": None,  # rule names, checked below
+}
+
+
+def load_config(path: str | None, explicit: bool = False) -> Config:
+    """Read the optional TOML config. Without --config, a missing .test-guard.toml means
+    defaults. A path given explicitly must exist (os.devnull = "no config"). Unreadable or
+    malformed TOML, unknown sections or keys, and wrong value types are errors (exit 2),
+    never silently replaced by defaults."""
     values = {k: list(v) for k, v in DEFAULTS.items()}
     severity = dict(DEFAULT_SEVERITY)
     overridden: set = set()
-    if path and os.path.exists(path):
-        if tomllib is None:
-            die("a Python with tomllib (3.11+) is needed to read the config file")
+    if not path or not (explicit or os.path.exists(path)):
+        return Config(values, severity, overridden)
+    if tomllib is None:
+        die("a Python with tomllib (3.11+) is needed to read the config file")
+    try:
         with open(path, "rb") as fh:
             data = tomllib.load(fh)
-        for key, val in (data.get("paths") or {}).items():
-            if key in values and isinstance(val, list):
-                if key in ("exclude", "gate_tokens", "ci_test_tokens"):
-                    values[key] = values[key] + [str(x) for x in val]  # extend
-                else:
-                    values[key] = [str(x) for x in val]  # replace
-        for key, val in (data.get("python") or {}).items():
-            if key == "deselected_markers":
-                values[key] = [str(x) for x in val]
-        for key, val in (data.get("lean") or {}).items():
-            if key == "frozen":
-                values["lean_frozen"] = [str(x) for x in val]
-        for rule, sev in (data.get("severity") or {}).items():
-            if rule not in severity:
-                die(f"unknown rule in [severity]: {rule}")
-            if sev not in ("block", "warn", "off"):
-                die(f"severity for {rule} must be block, warn or off")
-            severity[rule] = sev
-            overridden.add(rule)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        die(f"config {path} cannot be read: {e}")
+
+    def strs(where, val):
+        if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
+            die(f"config: {where} must be a list of strings")
+        return list(val)
+
+    for sect, val in data.items():
+        if sect not in CONFIG_KEYS:
+            die(f"config: unknown section [{sect}]")
+        if not isinstance(val, dict):
+            die(f"config: [{sect}] must be a table")
+        if CONFIG_KEYS[sect] is not None:
+            for key in val:
+                if key not in CONFIG_KEYS[sect]:
+                    die(f"config: unknown key {key} in [{sect}]")
+    for key, val in (data.get("paths") or {}).items():
+        val = strs(f"paths.{key}", val)
+        if key in ("exclude", "gate_tokens", "ci_test_tokens"):
+            values[key] = values[key] + val  # extend
+        else:
+            values[key] = val  # replace
+    if "deselected_markers" in (data.get("python") or {}):
+        values["deselected_markers"] = strs("python.deselected_markers", data["python"]["deselected_markers"])
+    if "frozen" in (data.get("lean") or {}):
+        values["lean_frozen"] = strs("lean.frozen", data["lean"]["frozen"])
+    for rule, sev in (data.get("severity") or {}).items():
+        if rule not in severity:
+            die(f"unknown rule in [severity]: {rule}")
+        if sev not in ("block", "warn", "off"):
+            die(f"severity for {rule} must be block, warn or off")
+        severity[rule] = sev
+        overridden.add(rule)
     return Config(values, severity, overridden)
 
 
 def die(msg: str, code: int = 2):
-    safe = msg.encode("utf-8", "backslashreplace").decode("utf-8")
-    print(f"test-guard: error: {safe}", file=sys.stderr)
+    print(f"test-guard: error: {msg}", file=sys.stderr)
     sys.exit(code)
 
 
@@ -176,7 +208,7 @@ def glob_re(pattern: str) -> re.Pattern:
             out.append(re.escape(c))
             i += 1
     # DOTALL and \Z: a newline inside a path (any component) must still match `**`/`*`,
-    # or the file is silently left out of every check. `$` would also match before a trailing newline.
+    # or the file is silently left out of every check
     rx = re.compile("^" + "".join(out) + r"\Z", re.DOTALL)
     _glob_cache[pattern] = rx
     return rx
@@ -202,10 +234,12 @@ class Repo:
 
     @staticmethod
     def run(args: list[str], check: bool = True) -> str:
+        """git output as str. surrogateescape keeps non-UTF-8 file names byte-exact, so a
+        name read from one git call can be passed back to the next (os.fsencode)."""
         proc = subprocess.run(["git", "-c", "core.quotepath=off", *args], capture_output=True)
         if proc.returncode != 0 and check:
-            die(f"git {' '.join(args)} failed: {os.fsdecode(proc.stderr).strip()}")
-        return os.fsdecode(proc.stdout)
+            die(f"git {' '.join(args)} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
+        return proc.stdout.decode("utf-8", "surrogateescape")
 
     def rev_parse(self, ref: str) -> str:
         out = self.run(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], check=False).strip()
@@ -233,26 +267,23 @@ class Repo:
             return None
         key = (rev, path)
         if key not in self._cache:
-            self._cache[key] = self._read_blob(rev, path)
+            # callers only ask for paths git listed at that revision: a failed read is an
+            # error (exit 2), never an empty file
+            proc = subprocess.run(["git", "cat-file", "blob", f"{rev}:{path}"], capture_output=True)
+            if proc.returncode != 0:
+                die(f"cannot read {path!a} at {rev[:12]}: {proc.stderr.decode('utf-8', 'replace').strip()}")
+            data = proc.stdout
+            if path.endswith(".py"):
+                # Python honours a coding cookie (PEP 263): decode the way Python would, and
+                # treat bytes that do not decode as an error rather than lossy text
+                try:
+                    enc, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+                    self._cache[key] = data.decode(enc)
+                except (SyntaxError, LookupError, UnicodeDecodeError) as e:
+                    die(f"cannot decode {path!a} at {rev[:12]} as Python source: {e}")
+            else:
+                self._cache[key] = data.decode("utf-8", "replace")
         return self._cache[key]
-
-    def _read_blob(self, rev: str, path: str) -> str:
-        found = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", f"{rev}:{path}"],
-            capture_output=True,
-        )
-        sha = found.stdout.decode("ascii", "replace").strip() if found.returncode == 0 else ""
-        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", sha):
-            self._read_failed(rev, path, found.stderr)
-        blob = subprocess.run(["git", "cat-file", "blob", sha], capture_output=True)
-        if blob.returncode != 0:
-            self._read_failed(rev, path, blob.stderr)
-        return blob.stdout.decode("utf-8", "replace")
-
-    @staticmethod
-    def _read_failed(rev: str, path: str, err: bytes) -> None:
-        detail = os.fsdecode(err).strip()
-        die(f"cannot read {path!r} at {rev}" + (f": {detail}" if detail else ""))
 
     def hunks(self, old: str | None, new: str | None):
         """Added and removed lines (zero context). Returns list of (removed[], added[(lineno, text)])."""
@@ -539,6 +570,21 @@ TOL = re.compile(r"\b(?:atol|rtol|abs_tol|rel_tol|tolerance|tol|abs|rel)\s*=\s*(
 TOL_CMP = re.compile(r"<=?\s*([0-9]*\.?[0-9]+[eE]-\d+|0\.0+[1-9]\d*)")
 
 
+_SKIP_COND = re.compile(r"\b(skipif|skipIf|skipUnless|xfail)\s*\(\s*([^,)]*)")
+
+
+def skip_key(idx: int, text: str) -> tuple:
+    """What makes an edited skip line "the same skip": the pattern, whether it applies to
+    the whole module (`pytestmark`), and the condition of a conditional skip. A new reason
+    is the same skip; `skipif(False)` -> `skipif(True)` or a test skip turned into a
+    module-wide `pytestmark` is not."""
+    m = _SKIP_COND.search(text)
+    cond = ""
+    if m and not re.match(r"\w+\s*=", m.group(2)):  # a keyword argument (reason=...) is not a condition
+        cond = re.sub(r"\s+", "", m.group(2))
+    return idx, "pytestmark" in text, cond
+
+
 def is_comment_line(line: str, py: bool) -> bool:
     s = line.lstrip()
     return s.startswith("#") if py else s.startswith(("//", "*", "/*"))
@@ -609,7 +655,6 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
     loosened: set[str] = set()
     py_assertion_findings: list[tuple[str, str, str]] = []  # rule, path, message (decided after the loop)
     lean_work: list[tuple[str, str | None, str | None]] = []
-    base_lean_names_removed: list[tuple[str, str]] = []
 
     for status, old, new in changes:
         path = new or old
@@ -676,7 +721,8 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                 for t in removed:
                     for idx, (rx, rule, what, in_comment) in enumerate(table):
                         if (in_comment or not is_comment_line(t, py_t)) and rx.search(t):
-                            quota[idx] = quota.get(idx, 0) + 1
+                            k = skip_key(idx, t)
+                            quota[k] = quota.get(k, 0) + 1
                             break
                 # A removed marker pays only for the same marker on the same test or module.
                 marker_quota: dict[tuple[str, str], int] = {}
@@ -689,8 +735,9 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                         if not in_comment and is_comment_line(text, py_t):
                             continue
                         if rx.search(text):
-                            if quota.get(idx, 0) > 0:
-                                quota[idx] -= 1
+                            k = skip_key(idx, text)
+                            if quota.get(k, 0) > 0:
+                                quota[k] -= 1
                                 break
                             ack = inline_ack(head_lines, lineno, added_linenos)
                             before = len(findings)
@@ -987,14 +1034,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Flag diffs that weaken tests or checks.")
     ap.add_argument("--base", required=True, help="base commit or ref (merge-base with head is used)")
     ap.add_argument("--head", default="HEAD")
-    ap.add_argument("--config", default=".test-guard.toml")
+    ap.add_argument("--config", help="config file; given explicitly it must exist (default: .test-guard.toml if present)")
     ap.add_argument("--pr-body-file", help="file with the PR description (default: env PR_BODY)")
     ap.add_argument("--json", dest="json_out", help="write findings as JSON to this path")
     ap.add_argument("--markdown", dest="markdown_out", help="append a markdown table (same as the job summary)")
     ap.add_argument("--advisory", action="store_true", help="always exit 0 (report only)")
     args = ap.parse_args(argv)
 
-    cfg = load_config(args.config)
+    cfg = load_config(args.config or ".test-guard.toml", explicit=args.config is not None)
     repo = Repo(args.base, args.head)
     body = ""
     if args.pr_body_file:

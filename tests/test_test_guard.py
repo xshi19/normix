@@ -570,3 +570,80 @@ def test_clean_keeps_distinct_non_utf8_names():
     assert guard.clean(os.fsdecode(b"x\xff")) == "x\\xff"
     assert guard.clean(os.fsdecode(b"x\xfe")) == "x\\xfe"
     assert guard.clean("x?") == "x?"
+
+
+def test_explicit_bad_config_exits_2(tmp_path):
+    script = [sys.executable, str(ROOT / "scripts" / "test-guard.py"), "--base", "HEAD"]
+
+    missing = subprocess.run([*script, "--config", str(tmp_path / "absent.toml")], capture_output=True, text=True)
+    assert missing.returncode == 2
+    assert "cannot be read" in missing.stderr
+
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[python\n")
+    malformed = subprocess.run([*script, "--config", str(bad)], capture_output=True, text=True)
+    assert malformed.returncode == 2
+    assert "cannot be read" in malformed.stderr
+
+    wrong = tmp_path / "wrong.toml"
+    wrong.write_text('[python]\ndeselected_markers = "slow"\n')
+    typed = subprocess.run([*script, "--config", str(wrong)], capture_output=True, text=True)
+    assert typed.returncode == 2
+    assert "list of strings" in typed.stderr
+
+
+def test_skipif_condition_change_and_module_skip_are_reported():
+    base = _src("""
+        import pytest
+
+        @pytest.mark.skipif(False, reason="off")
+        def test_kept():
+            assert True
+    """)
+    head = _src("""
+        import pytest
+
+        @pytest.mark.skipif(True, reason="off")
+        def test_kept():
+            assert True
+    """)
+    hunks = [(
+        ['@pytest.mark.skipif(False, reason="off")'],
+        [_line(head, '@pytest.mark.skipif(True, reason="off")')],
+    )]
+    assert _rules(_findings(base, head, hunks), "skip-conditional-added")
+
+    head_reason = _src("""
+        import pytest
+
+        @pytest.mark.skipif(False, reason="still off")
+        def test_kept():
+            assert True
+    """)
+    reason_hunks = [(
+        ['@pytest.mark.skipif(False, reason="off")'],
+        [_line(head_reason, '@pytest.mark.skipif(False, reason="still off")')],
+    )]
+    assert _rules(_findings(base, head_reason, reason_hunks), "skip-conditional-added") == []
+
+    base_mark = _src("""
+        import pytest
+
+        @pytest.mark.skip(reason="later")
+        def test_kept():
+            assert True
+    """)
+    head_mark = _src("""
+        import pytest
+        pytestmark = pytest.mark.skip(reason="later")
+
+        def test_kept():
+            assert True
+    """)
+    mark_hunks = [(
+        ['@pytest.mark.skip(reason="later")'],
+        [_line(head_mark, 'pytestmark = pytest.mark.skip(reason="later")')],
+    )]
+    found = _rules(_findings(base_mark, head_mark, mark_hunks), "skip-added")
+    assert len(found) == 1
+    assert "pytestmark" in found[0].message
