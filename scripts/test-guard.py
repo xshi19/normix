@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 # Local deviations
-# - An empty parametrize list counts as zero cases.
-# - A removed deselected marker offsets only the same marker on the same test or module.
+# - An empty parametrize axis counts as zero cases, even when another axis is not a literal.
+# - A removed deselected marker offsets only that marker on the same qualified test, class, or module.
+# - An empty --config, a bad --pr-body-file, or a directory --json/--markdown path exits 2.
+# - A skip's identity is the parsed skipif/xfail call with its reason removed.
+# - A non-Python blob that is not valid UTF-8 exits 2.
+# - Known limit: a string quoting a skip or sorry can still be reported.
+# - Known limit: an inline acknowledgement on a gate line is ignored.
+# - Known limit: marker credit rescans the base file for every removed line.
+# - Known limit: a pipe in a path can split the markdown table.
 """test-guard: flag pull requests that make the tests or checks weaker.
 
 It reads `git diff <base>...<head>` and looks for mechanical signs of weakening:
@@ -132,6 +139,8 @@ def load_config(path: str | None, explicit: bool = False) -> Config:
     values = {k: list(v) for k, v in DEFAULTS.items()}
     severity = dict(DEFAULT_SEVERITY)
     overridden: set = set()
+    if explicit and not path:
+        die("config path is empty")
     if not path or not (explicit or os.path.exists(path)):
         return Config(values, severity, overridden)
     if tomllib is None:
@@ -139,7 +148,7 @@ def load_config(path: str | None, explicit: bool = False) -> Config:
     try:
         with open(path, "rb") as fh:
             data = tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError) as e:
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         die(f"config {path} cannot be read: {e}")
 
     def strs(where, val):
@@ -282,20 +291,23 @@ class Repo:
                 except (SyntaxError, LookupError, UnicodeDecodeError) as e:
                     die(f"cannot decode {path!a} at {rev[:12]} as Python source: {e}")
             else:
-                self._cache[key] = data.decode("utf-8", "replace")
+                try:
+                    self._cache[key] = data.decode("utf-8")
+                except UnicodeDecodeError as e:
+                    die(f"cannot decode {path!a} at {rev[:12]}: {e}")
         return self._cache[key]
 
     def hunks(self, old: str | None, new: str | None):
-        """Added and removed lines (zero context). Returns list of (removed[], added[(lineno, text)])."""
+        """Added and removed lines (zero context). Returns (removed[(lineno, text)], added[(lineno, text)])."""
         paths = [p for p in dict.fromkeys([old, new]) if p]
         raw = self.run(["diff", "-U0", "-M", "--text", "--no-textconv", "--no-color", "--no-ext-diff", self.base, self.head, "--", *paths])
         hunks, cur = [], None
         for line in raw.split("\n"):
-            m = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
+            m = re.match(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", line)
             if m:
                 cur = ([], [])
                 hunks.append(cur)
-                new_no = int(m.group(1))
+                old_no, new_no = int(m.group(1)), int(m.group(2))
                 continue
             if cur is None:
                 continue
@@ -303,7 +315,8 @@ class Repo:
                 cur[1].append((new_no, line[1:]))
                 new_no += 1
             elif line.startswith("-") and not line.startswith("---"):
-                cur[0].append(line[1:])
+                cur[0].append((old_no, line[1:]))
+                old_no += 1
         return hunks
 
     def head_lean_files(self, cfg: Config) -> list[str]:
@@ -357,8 +370,12 @@ def _is_parametrize(dec) -> ast.Call | None:
 
 
 def _cases(fn, consts: dict) -> int | None:
-    """Number of parametrized cases, or None when an argvalues list is not a literal we can read."""
+    """Number of parametrized cases, or None when an axis is not a literal we can read.
+
+    An empty axis is zero cases even when another axis is not a literal.
+    """
     n = 1
+    unknown = False
     for dec in fn.decorator_list:
         call = _is_parametrize(dec)
         if call is None:
@@ -370,8 +387,10 @@ def _cases(fn, consts: dict) -> int | None:
         if isinstance(values, (ast.List, ast.Tuple)):
             n *= len(values.elts)
         else:
-            return None
-    return n
+            unknown = True
+    if n == 0:
+        return 0
+    return None if unknown else n
 
 
 def _assertions(fn) -> int:
@@ -570,19 +589,50 @@ TOL = re.compile(r"\b(?:atol|rtol|abs_tol|rel_tol|tolerance|tol|abs|rel)\s*=\s*(
 TOL_CMP = re.compile(r"<=?\s*([0-9]*\.?[0-9]+[eE]-\d+|0\.0+[1-9]\d*)")
 
 
-_SKIP_COND = re.compile(r"\b(skipif|skipIf|skipUnless|xfail)\s*\(\s*([^,)]*)")
+_SKIP_NAMES = {"skipif", "skipIf", "skipUnless", "xfail", "skip", "skipTest", "importorskip"}
+
+
+def _skip_name(call: ast.Call) -> tuple[str, bool]:
+    func = call.func
+    if isinstance(func, ast.Attribute):
+        marked = isinstance(func.value, ast.Attribute) and func.value.attr == "mark"
+        return func.attr, marked
+    if isinstance(func, ast.Name):
+        return func.id, False
+    return "", False
+
+
+def _skip_condition(text: str) -> str:
+    """The skip call with its reason removed, so only a real condition change is a new skip."""
+    src = text.strip()
+    src = src[1:] if src.startswith("@") else src
+    tree = None
+    for mode in ("exec", "eval"):
+        try:
+            tree = ast.parse(src, mode=mode)
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return re.sub(r"\s+", "", text)
+    dumps = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name, marked = _skip_name(node)
+        if name not in _SKIP_NAMES:
+            continue
+        args = [] if name in {"xfail", "skip", "skipTest"} and not marked else list(node.args)
+        if name in {"skipIf", "skipUnless"}:
+            args = args[:1]
+        keywords = [kw for kw in node.keywords if kw.arg != "reason"]
+        dumps.append(ast.dump(ast.Call(func=node.func, args=args, keywords=keywords), include_attributes=False))
+    return "|".join(dumps) if dumps else re.sub(r"\s+", "", text)
 
 
 def skip_key(idx: int, text: str) -> tuple:
-    """What makes an edited skip line "the same skip": the pattern, whether it applies to
-    the whole module (`pytestmark`), and the condition of a conditional skip. A new reason
-    is the same skip; `skipif(False)` -> `skipif(True)` or a test skip turned into a
-    module-wide `pytestmark` is not."""
-    m = _SKIP_COND.search(text)
-    cond = ""
-    if m and not re.match(r"\w+\s*=", m.group(2)):  # a keyword argument (reason=...) is not a condition
-        cond = re.sub(r"\s+", "", m.group(2))
-    return idx, "pytestmark" in text, cond
+    """Same skip: same pattern, same module-versus-test scope, and the same call once its reason is removed."""
+    return idx, "pytestmark" in text, _skip_condition(text)
 
 
 def is_comment_line(line: str, py: bool) -> bool:
@@ -590,33 +640,81 @@ def is_comment_line(line: str, py: bool) -> bool:
     return s.startswith("#") if py else s.startswith(("//", "*", "/*"))
 
 
-def _marker_target(lines: list[str], index: int, text: str) -> str | None:
-    """The test or module a marker line applies to, judged the same way for removed and added lines."""
-    if "pytestmark" in text:
-        return "(whole module)"
-    for nxt in lines[index + 1:index + 13]:
-        found = re.match(r"\s*(?:async\s+)?def\s+(test\w*)", nxt)
-        if found:
-            return found.group(1)
-    return None
+def _hunk_text(item) -> str:
+    return item[1] if isinstance(item, tuple) else item
 
 
-def _removed_marker_keys(text: str, base_lines: list[str], used: set[int], markers: list[str]) -> list[tuple[str, str]]:
+def _hunk_lineno(item) -> int | None:
+    return item[0] if isinstance(item, tuple) else None
+
+
+def _marker_carriers(src: str | None) -> dict[int, str]:
+    """Map a marker line to Class.method, the class name, or (whole module)."""
+    if not src:
+        return {}
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return {}
+    out: dict[int, str] = {}
+
+    def cover(node, carrier: str) -> None:
+        start = node.lineno
+        end = getattr(node, "end_lineno", None) or start
+        for lineno in range(start, end + 1):
+            out[lineno] = carrier
+
+    def is_pytestmark(stmt) -> bool:
+        if isinstance(stmt, ast.Assign):
+            return any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in stmt.targets)
+        return (isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+                and stmt.target.id == "pytestmark")
+
+    def visit(body, prefix: str) -> None:
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                visit(node.body, prefix + node.name + ".")
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name.startswith("test"):
+                    for dec in node.decorator_list:
+                        cover(dec, prefix + node.name)
+            elif is_pytestmark(node):
+                cover(node, prefix[:-1] if prefix else "(whole module)")
+
+    visit(tree.body, "")
+    return out
+
+
+def _carrier_known(target: str, stats: dict) -> bool:
+    if target == "(whole module)":
+        return True
+    if target in stats:
+        return True
+    prefix = target + "."
+    return any(name.startswith(prefix) for name in stats)
+
+
+def _removed_marker_keys(item, base_lines: list[str], carriers: dict[int, str], used: set[int],
+                         markers: list[str]) -> list[tuple[str, str]]:
     """(marker, carrier) credits for one removed line. A string that merely mentions a marker pays for nothing."""
-    if is_comment_line(text, True):
+    text = _hunk_text(item)
+    if is_comment_line(text, True) or not (text.lstrip().startswith("@") or "pytestmark" in text):
         return []
-    for i, line in enumerate(base_lines):
-        if i in used or line != text:
-            continue
-        used.add(i)
-        if is_comment_line(line, True) or not (line.lstrip().startswith("@") or "pytestmark" in line):
-            return []
-        target = _marker_target(base_lines, i, line)
-        if not target:
-            return []
-        return [(marker, target) for marker in markers
-                if re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", line)]
-    return []
+    lineno = _hunk_lineno(item)
+    if lineno is None:
+        for i, line in enumerate(base_lines):
+            if i in used or line != text:
+                continue
+            used.add(i)
+            lineno = i + 1
+            break
+    if not lineno:
+        return []
+    target = carriers.get(lineno)
+    if not target:
+        return []
+    return [(marker, target) for marker in markers
+            if re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", text)]
 
 
 def inline_ack(head_lines: list[str], lineno: int, added_linenos: set[int]) -> str | None:
@@ -713,22 +811,27 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
             head_lines = (head_src or "").split("\n")
             base_lines = (base_src or "").split("\n")
             used_base: set[int] = set()
+            base_carriers = _marker_carriers(base_src)
+            head_carriers = _marker_carriers(head_src)
+            base_stats = py_stats(base_src)
             table = PY_SKIP if py_t else TS_SKIP
             for removed, added in repo.hunks(old, new):
                 added_linenos = {n for n, _ in added}
                 # An edited line that already carried the same skip (new reason, new text) is not new.
                 quota = {}
-                for t in removed:
-                    for idx, (rx, rule, what, in_comment) in enumerate(table):
+                for item in removed:
+                    t = _hunk_text(item)
+                    for idx, (rx, _rule, _what, in_comment) in enumerate(table):
                         if (in_comment or not is_comment_line(t, py_t)) and rx.search(t):
                             k = skip_key(idx, t)
                             quota[k] = quota.get(k, 0) + 1
                             break
-                # A removed marker pays only for the same marker on the same test or module.
+                # A removed marker pays only for the same marker on the same qualified test, class, or module.
                 marker_quota: dict[tuple[str, str], int] = {}
                 if py_t:
-                    for t in removed:
-                        for key in _removed_marker_keys(t, base_lines, used_base, cfg.get("deselected_markers")):
+                    for item in removed:
+                        for key in _removed_marker_keys(
+                                item, base_lines, base_carriers, used_base, cfg.get("deselected_markers")):
                             marker_quota[key] = marker_quota.get(key, 0) + 1
                 for lineno, text in added:
                     for idx, (rx, rule, what, in_comment) in enumerate(table):
@@ -748,9 +851,8 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                     for marker in cfg.get("deselected_markers"):
                         if (py_t and status != "A" and not is_comment_line(text, True)
                                 and re.search(rf"\bpytest\.mark\.{re.escape(marker)}\b", text)):
-                            target = _marker_target(head_lines, lineno - 1, text)
-                            base_names = {k.split(".")[-1] for k in py_stats(base_src)}
-                            if target == "(whole module)" or (target and target in base_names):
+                            target = head_carriers.get(lineno)
+                            if target and _carrier_known(target, base_stats):
                                 key = (marker, target)
                                 if marker_quota.get(key, 0) > 0:
                                     marker_quota[key] -= 1
@@ -759,8 +861,9 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                                     f"existing test {target} now carries `{marker}`, which the default run excludes",
                                     lineno)
                 # tolerance: compare within one hunk
-                rem = [float(v) for t in removed for v in TOL.findall(t)] + \
-                      [float(v) for t in removed for v in TOL_CMP.findall(t)]
+                removed_text = [_hunk_text(t) for t in removed]
+                rem = [float(v) for t in removed_text for v in TOL.findall(t)] + \
+                      [float(v) for t in removed_text for v in TOL_CMP.findall(t)]
                 add_ = [float(v) for _, t in added for v in TOL.findall(t)] + \
                        [float(v) for _, t in added for v in TOL_CMP.findall(t)]
                 if rem and add_ and max(add_) > max(rem) * 1.0000001:
@@ -777,9 +880,10 @@ def analyse(repo: Repo, cfg: Config) -> list[Finding]:
                 removed_expect, added_expect = set(), set()
                 has_guard = bool(re.search(r"#print axioms|depends on axioms", (base_src or "") + (head_src or "")))
                 for removed, added in repo.hunks(old, new):
-                    for t in removed:
-                        if _AXIOM_EXPECT.search(t) or (has_guard and _AXIOM_LIST.match(t)):
-                            removed_expect.add(t.strip())
+                    for item in removed:
+                        text = _hunk_text(item)
+                        if _AXIOM_EXPECT.search(text) or (has_guard and _AXIOM_LIST.match(text)):
+                            removed_expect.add(text.strip())
                     for _, t in added:
                         added_expect.add(t.strip())
                 gone = sorted(removed_expect - added_expect)
@@ -901,7 +1005,7 @@ def check_gate(repo, cfg, add, status, old, new, base, head):
                 add("gate-weakened", path, f"coverageThreshold.{k} {v:g}→{hj[k]:g}")
     # added weakening lines
     new_file = status == "A"
-    for removed, added in repo.hunks(old, new):
+    for _removed, added in repo.hunks(old, new):
         for lineno, text in added:
             t = text.strip()
             if re.search(r"\b(?:xfail_strict|strict_xfail)\s*=\s*false\b", t):
@@ -1025,8 +1129,11 @@ def report(findings, repo, acks, advisory, markdown_out=None) -> int:
     body = markdown_report(head, findings, advisory)
     for path in (os.environ.get("GITHUB_STEP_SUMMARY"), markdown_out):
         if path:
-            with open(path, "a", encoding="utf-8") as fh:
-                fh.write(body)
+            try:
+                with open(path, "a", encoding="utf-8") as fh:
+                    fh.write(body)
+            except OSError as e:
+                die(f"cannot write report {path}: {e}")
     return 0 if (advisory or not blocked) else 1
 
 
@@ -1041,21 +1148,36 @@ def main(argv=None) -> int:
     ap.add_argument("--advisory", action="store_true", help="always exit 0 (report only)")
     args = ap.parse_args(argv)
 
-    cfg = load_config(args.config or ".test-guard.toml", explicit=args.config is not None)
-    repo = Repo(args.base, args.head)
-    body = ""
-    if args.pr_body_file:
-        with open(args.pr_body_file, encoding="utf-8") as fh:
-            body = fh.read()
+    if args.config is None:
+        cfg = load_config(".test-guard.toml", explicit=False)
+    else:
+        cfg = load_config(args.config, explicit=True)
+    if args.pr_body_file is not None:
+        body = _read_text_file(args.pr_body_file, "pr body")
     else:
         body = os.environ.get("PR_BODY", "")
+    repo = Repo(args.base, args.head)
     findings = analyse(repo, cfg)
     acks = parse_acks(body)
     apply_acks(findings, acks)
     if args.json_out:
-        with open(args.json_out, "w", encoding="utf-8") as fh:
-            json.dump([f.__dict__ for f in findings], fh, indent=2)
+        try:
+            with open(args.json_out, "w", encoding="utf-8") as fh:
+                json.dump([f.__dict__ for f in findings], fh, indent=2)
+        except OSError as e:
+            die(f"cannot write json {args.json_out}: {e}")
     return report(findings, repo, acks, args.advisory, args.markdown_out)
+
+
+def _read_text_file(path: str, what: str) -> str:
+    if not path:
+        die(f"{what} path is empty")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError) as e:
+        die(f"cannot read {what} {path}: {e}")
+    raise AssertionError("unreachable")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,8 @@
 # pull_request_target and reports on the base context; in this template the binding
 # result is the tier-check workflow, which runs the base guard itself.
 # Local deviations: actions/checkout@v4, and the sticky comment selects github-actions[bot] bodies that start with the marker.
+# Local deviations: the fork recovery fetch requests the base SHA.
+# Local deviations: a failed comment lookup warns and does not post another report.
 name: test-guard
 
 on:
@@ -68,10 +70,12 @@ jobs:
       # history). Fetch it from the local base clone; no token is needed.
       - name: Make the base commit visible
         working-directory: pr
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           git remote add trusted-base "$GITHUB_WORKSPACE/base"
-          git fetch --quiet trusted-base
+          git fetch --quiet trusted-base "$BASE_SHA"
 
       - name: Run test-guard
         id: run
@@ -122,9 +126,12 @@ jobs:
           } > "$body"
           payload="$(mktemp)"
           jq -n --rawfile body "$body" '{body: $body}' > "$payload"
-          id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+          if ! id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- test-guard-report -->"))) | .id' \
-            | tail -n 1 || true)"
+            | tail -n 1)"; then
+            echo "test-guard: warning: could not list pull-request comments; not posting a new one" >&2
+            exit 0
+          fi
           if [ -n "$id" ]; then
             gh api --method PATCH "repos/$REPO/issues/comments/$id" --input "$payload"
           else

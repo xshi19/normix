@@ -29,6 +29,8 @@ args = sys.argv[1:]
 with open(os.environ["GH_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(args) + "\\n")
 if args[:2] == ["api", "--paginate"]:
+    if os.environ.get("GH_FAIL") == "1":
+        raise SystemExit(1)
     filt = args[args.index("--jq") + 1]
     raise SystemExit(subprocess.run(["jq", "-r", filt, os.environ["COMMENTS_JSON"]]).returncode)
 if args[:2] == ["api", "--method"]:
@@ -591,6 +593,274 @@ def test_explicit_bad_config_exits_2(tmp_path):
     typed = subprocess.run([*script, "--config", str(wrong)], capture_output=True, text=True)
     assert typed.returncode == 2
     assert "list of strings" in typed.stderr
+
+
+def test_class_pytestmark_moved_to_module_is_a_new_exclusion(tmp_path):
+    repo = _init_repo(tmp_path)
+    base_src = _src("""
+        import pytest
+
+        def test_outside():
+            assert True
+
+        class TestGroup:
+            def test_inside(self):
+                assert True
+            pytestmark = pytest.mark.slow
+    """)
+    _write(repo, "tests/test_sample.py", base_src)
+    base = _commit_all(repo, "base")
+    _write(repo, "tests/test_sample.py", base_src.replace("    pytestmark = pytest.mark.slow\n", "pytestmark = pytest.mark.slow\n", 1))
+    head = _commit_all(repo, "head")
+    out = tmp_path / "findings.json"
+    proc = _guard(repo, base, head, out)
+    findings = _assert_exit_matches_json(proc, out)
+    messages = [f["message"] for f in findings if f["rule"] == "deselected-marker-added"]
+    assert messages == ["existing test (whole module) now carries `slow`, which the default run excludes"]
+
+
+def test_same_method_name_does_not_transfer_marker_credit(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        class TestA:
+            @pytest.mark.slow
+            def test_case(self):
+                assert True
+
+        class TestB:
+            def test_case(self):
+                assert True
+    """))
+    base = _commit_all(repo, "base")
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        class TestA:
+            def test_case(self):
+                assert True
+
+        class TestB:
+            @pytest.mark.slow
+            def test_case(self):
+                assert True
+    """))
+    head = _commit_all(repo, "head")
+    out = tmp_path / "findings.json"
+    proc = _guard(repo, base, head, out)
+    findings = _assert_exit_matches_json(proc, out)
+    messages = [f["message"] for f in findings if f["rule"] == "deselected-marker-added"]
+    assert messages == ["existing test TestB.test_case now carries `slow`, which the default run excludes"]
+
+
+def test_editing_the_second_identical_decorator_is_not_a_new_exclusion(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        @pytest.mark.slow
+        def test_first():
+            assert True
+
+        @pytest.mark.slow
+        def test_second():
+            assert True
+    """))
+    base = _commit_all(repo, "base")
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        @pytest.mark.slow
+        def test_first():
+            assert True
+
+        @pytest.mark.slow()
+        def test_second():
+            assert True
+    """))
+    head = _commit_all(repo, "head")
+    out = tmp_path / "findings.json"
+    proc = _guard(repo, base, head, out)
+    findings = _assert_exit_matches_json(proc, out)
+    assert [f for f in findings if f["rule"] == "deselected-marker-added"] == []
+
+
+def test_empty_axis_zeroes_a_non_literal_parametrize(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        @pytest.mark.parametrize("a", [1])
+        @pytest.mark.parametrize("b", [0, 1])
+        def test_grid(a, b):
+            assert a
+    """))
+    base = _commit_all(repo, "base")
+    _write(repo, "tests/test_sample.py", _src("""
+        import pytest
+
+        @pytest.mark.parametrize("a", [])
+        @pytest.mark.parametrize("b", range(2))
+        def test_grid(a, b):
+            assert a
+    """))
+    head = _commit_all(repo, "head")
+    out = tmp_path / "findings.json"
+    proc = _guard(repo, base, head, out)
+    findings = _assert_exit_matches_json(proc, out)
+    lost = [f for f in findings if f["rule"] == "param-cases-decrease"]
+    assert len(lost) == 1
+    assert "2 parametrized case(s) removed" in lost[0]["message"]
+
+
+def test_bad_explicit_paths_exit_2(tmp_path):
+    repo = _init_repo(tmp_path / "repo")
+    _write(repo, "tests/test_sample.py", "def test_one():\n    assert True\n")
+    (repo / ".test-guard.toml").write_text("[python]\ndeselected_markers = []\n")
+    sha = _commit_all(repo, "base")
+    script = [sys.executable, str(ROOT / "scripts" / "test-guard.py"), "--base", sha, "--head", sha]
+
+    empty = subprocess.run([*script, "--config", ""], cwd=repo, capture_output=True, text=True)
+    assert empty.returncode == 2, empty.stderr
+    assert "config" in empty.stderr
+
+    missing = subprocess.run([*script, "--config", str(ROOT / ".test-guard.toml"),
+                              "--pr-body-file", str(tmp_path / "absent-body")],
+                             cwd=repo, capture_output=True, text=True)
+    assert missing.returncode == 2, missing.stderr
+    assert "pr body" in missing.stderr
+
+    raw = tmp_path / "body.bin"
+    raw.write_bytes(b"\xff")
+    undecodable = subprocess.run([*script, "--config", str(ROOT / ".test-guard.toml"),
+                                  "--pr-body-file", str(raw)],
+                                 cwd=repo, capture_output=True, text=True)
+    assert undecodable.returncode == 2, undecodable.stderr
+    assert "pr body" in undecodable.stderr
+
+    as_dir = tmp_path / "out"
+    as_dir.mkdir()
+    js = subprocess.run([*script, "--config", str(ROOT / ".test-guard.toml"), "--json", str(as_dir)],
+                        cwd=repo, capture_output=True, text=True)
+    assert js.returncode == 2, js.stderr
+    md = subprocess.run([*script, "--config", str(ROOT / ".test-guard.toml"), "--markdown", str(as_dir)],
+                        cwd=repo, capture_output=True, text=True)
+    assert md.returncode == 2, md.stderr
+
+
+def test_skip_call_compares_the_whole_condition(tmp_path):
+    def run(name: str, base_src: str, head_src: str) -> list[dict]:
+        repo = _init_repo(tmp_path / name)
+        _write(repo, "tests/test_sample.py", base_src)
+        base = _commit_all(repo, "base")
+        _write(repo, "tests/test_sample.py", head_src)
+        head = _commit_all(repo, "head")
+        out = repo / "findings.json"
+        proc = _guard(repo, base, head, out)
+        return _assert_exit_matches_json(proc, out)
+
+    keyword = run("keyword",
+        _src("""
+            import pytest
+
+            @pytest.mark.skipif(condition=False, reason="optional")
+            def test_kept():
+                assert True
+        """),
+        _src("""
+            import pytest
+
+            @pytest.mark.skipif(condition=True, reason="optional")
+            def test_kept():
+                assert True
+        """),
+    )
+    assert any(f["rule"] == "skip-conditional-added" for f in keyword)
+
+    versions = run("versions",
+        _src("""
+            import pytest
+            import sys
+
+            @pytest.mark.skipif(sys.version_info < (3, 10), reason="old")
+            def test_kept():
+                assert True
+        """),
+        _src("""
+            import pytest
+            import sys
+
+            @pytest.mark.skipif(sys.version_info < (3, 12), reason="old")
+            def test_kept():
+                assert True
+        """),
+    )
+    assert any(f["rule"] == "skip-conditional-added" for f in versions)
+
+    reason = run("reason",
+        _src("""
+            import pytest
+
+            def test_kept():
+                pytest.xfail("first reason")
+                assert True
+        """),
+        _src("""
+            import pytest
+
+            def test_kept():
+                pytest.xfail("second reason")
+                assert True
+        """),
+    )
+    assert not any(f["rule"] in {"skip-added", "skip-conditional-added"} for f in reason)
+
+
+def test_non_python_invalid_bytes_exit_2(tmp_path):
+    repo = _init_repo(tmp_path)
+    path = repo / "Proof.lean"
+    path.write_bytes(b"theorem foo : True := by\n  trivial\n")
+    base = _commit_all(repo, "base")
+    path.write_bytes(b"\xff\n")
+    head = _commit_all(repo, "head")
+    proc = _guard(repo, base, head)
+    assert proc.returncode == 2, proc.stderr
+    assert "decode" in proc.stderr
+
+
+def test_failed_comment_lookup_does_not_post(tmp_path):
+    script = tmp_path / "comment.sh"
+    script.write_text(_comment_step_script())
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(_GH)
+    gh.chmod(0o755)
+    (tmp_path / "comments.json").write_text("[]")
+    (tmp_path / "report.md").write_text("ok\n")
+    env = os.environ.copy()
+    env.update({
+        "PATH": f"{bin_dir}{os.pathsep}{env.get('PATH', '')}",
+        "GH_TOKEN": "x",
+        "ADVISORY": "true",
+        "REPO": "xshi19/normix",
+        "PR": "178",
+        "REPORT": str(tmp_path / "report.md"),
+        "GH_LOG": str(tmp_path / "gh.log"),
+        "COMMENTS_JSON": str(tmp_path / "comments.json"),
+        "GH_FAIL": "1",
+    })
+    proc = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert "warning" in proc.stderr
+    calls = [json.loads(line) for line in (tmp_path / "gh.log").read_text().splitlines()]
+    assert not any(c[:2] == ["api", "--method"] for c in calls)
+
+
+def test_fork_fetch_requests_the_base_sha():
+    text = (ROOT / ".github/workflows/test-guard.yml").read_text()
+    assert 'git fetch --quiet trusted-base "$BASE_SHA"' in text
 
 
 def test_skipif_condition_change_and_module_skip_are_reported():
