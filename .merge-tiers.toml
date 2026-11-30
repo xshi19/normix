@@ -1,47 +1,55 @@
-# .merge-tiers.toml - merge risk tier rules for normix.
-# Read by scripts/tier_check.py from the base branch, so a pull request
+# .merge-tiers.toml — merge risk tier rules for normix.
+# Each repository decides its own tiers: every rule here is a starting point
+# (see RISK-GUIDE.md). Only gate-self-modify and fail-closed errors are fixed.
+# Read by scripts/tier_check.py from the BASE branch, so a pull request
 # cannot change its own tier. Changing this file is always tier D.
+# Repo facts only: paths and numbers. No names of people, agents or machines.
+#
+# Based on the round-15 (final, frozen) merge-gate template merge-tiers.toml.
+# scripts/tier_check.py and .github/workflows/tier-check.yml are exact copies
+# of the round-15 templates; normix maintains its own copies from here on.
 # Every matching path rule applies and the highest tier wins; use `exclude`
 # on a broad rule to keep a narrower path out of it.
 # Globs: `*` and `?` never cross `/`; `**` crosses directories; a pattern
 # without `/` matches only at the repo root.
-# The checker itself only forces D for gate-self-modify paths (workflows, this
-# file, the checker, and test-guard files if present) and fails closed on errors.
-# Other floors that used to be built in (hooks, secrets, agent rules, lockfiles,
-# sensitive path words) are in the suggested-defaults block below and are kept
-# in full.
 #
-# Normix-specific choices (additions to, or tighter forms of, the suggested
-# defaults):
-# - Library code (normix/**) is C. Module patterns are normix/* (each
-#   subpackage is a module, not the whole package).
-# - Docs and dev-notes prose is A, except theory/design (C), skill-overlays
-#   (C), CODEOWNERS (D), native notebooks (**/*.ipynb, C), and *.py under
-#   docs/** or dev-notes/** (C).
-# - N1: not all of docs/** is C. Named myst-nb pages (README plus tutorials,
-#   getting-started quickstart/first_model, and distributions) are C. A
-#   bounded content rule also raises any docs/** file to C when a change
-#   adds jupytext/kernelspec / file_format: mystnb or a {code-cell} directive.
-# - N01 (known limit): a later edit to an already-executable MyST page
-#   outside the static path list can stay A if the change does not add markers.
+# Local deviations from the round-15 template:
+# - N1: not all of docs/** is C. Docs and dev-notes prose is A, except
+#   named myst-nb pages (README plus tutorials, getting-started
+#   quickstart/first_model, and distributions), theory/design, and
+#   skill-overlays, which are C, and CODEOWNERS, which is D. A bounded content
+#   rule also raises any docs/** file to C when a change adds jupytext /
+#   kernelspec / file_format: mystnb or a {code-cell} directive.
+#   Known limit (N01): a later edit to an already-executable MyST page outside
+#   the static path list can stay A if the change does not add markers.
 # - N2: B only for a newly added real test or bench file (tests/**/test_*.py,
 #   tests/**/*_test.py, benchmarks/bench_*.py, asv_bench/benchmarks/*.py,
-#   status = ["added"]). Any other new file under tests/, benchmarks/,
-#   examples/, or notebooks/ is C. **/conftest.py is C.
-# - N3: test-skip-marker is bounded and also covers stress/integration/gpu,
-#   from unittest import skip / expectedFailure (including later names in
-#   the import list), and bare @skip / @expectedFailure.
-# - N04 (known limit): a large edit to existing conftest.py stays C
+#   status = ["added"]); the template makes all of tests/** B. Any other new
+#   file under tests/, benchmarks/, examples/, or notebooks/ is C.
+#   **/conftest.py is C and is not a test pattern.
+#   Known limit (N04): a large edit to existing conftest.py stays C
 #   (kind = test, so the D line floor does not apply).
-# - N06 (known limit): a genuine new ASV benchmark cannot earn B because
-#   the engine's test-definition detector does not recognize time_* methods.
-# - N5: a native .ipynb anywhere is C; *.py under dev-notes/** and docs/** is C.
-# - N4: formal/lean/check_coverage.py and formal/**/check_* /
+#   Known limit (N06): a genuine new ASV benchmark cannot earn B because the
+#   checker's test-definition detector does not recognize time_* methods.
+# - N3: test-skip-marker is bounded ({0,N} instead of * ) and also covers
+#   stress/integration/gpu markers, from unittest import skip /
+#   expectedFailure (including later names in the import list), and bare
+#   @skip / @expectedFailure.
+# - N4: formal/lean/check_coverage.py, formal/**/check_* and
 #   formal/**/*coverage*.py are D, the same floor as scripts/check_*.
 #   formal/lean/coverage.toml stays C (correspondence map, not the checker).
-# - Other content: a broader bounded tolerance-changed rule; assert-removed
-#   is C. PR titles must be conventional (empty scope is not accepted).
+# - N5: a native .ipynb anywhere is C; *.py under dev-notes/** and docs/** is C.
+# - Repo layout instead of the template's src/ examples: library code
+#   (normix/**) is C; [modules] patterns are normix/*, asv_bench/*, scripts/*;
+#   reference data, theory/design contracts and formal/** are C; checks, lint
+#   contracts and ASV config are D; release metadata is D. The template's
+#   "docs", "tests", "small-code", "new-assets" and "deploy" example rules are
+#   replaced by these.
+# - Content rules: tolerance-changed covers tests/asv_bench/benchmarks and more
+#   keywords (bounded); assert-removed is C.
+# - [release_title] conventional = true (empty scope is not accepted).
 # - [checks] lists the six live required names; allow_neutral has Cursor Bugbot.
+# - The suggested-defaults block is kept in full, unchanged.
 
 version = 1
 default_tier = "C"
@@ -248,10 +256,11 @@ allow_skipped = []
 # Kept in full so classification stays at least as strict as when these floors
 # were built into the checker. ignore_case matches the former built-in D globs.
 
-# Other checks and hooks: changing them weakens the safety net.
+# Other checks and hooks, including agent hook and MCP configs that run commands:
+# changing them weakens the safety net.
 [[paths]]
 id = "checks-and-hooks"
-globs = [".githooks/**", ".gitleaks*"]
+globs = [".githooks/**", ".gitleaks*", ".cursor/hooks.json", ".cursor/hooks/**", ".cursor/mcp.json", ".claude/settings*.json", ".gemini/settings.json", ".mcp.json"]
 tier = "D"
 kind = "check"
 ignore_case = true
