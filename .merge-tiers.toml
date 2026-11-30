@@ -133,7 +133,7 @@ max_deletions = 50
 [[content]]
 id = "tolerance-changed"
 files = ["tests/**", "asv_bench/**", "benchmarks/**"]
-added_regex = '\b(rtol|atol|tol|tolerance|decimal|places)\s*='
+added_regex = '\b(rtol|atol|tol|tolerance|decimal|places)\s{0,20}='
 tier = "C"
 
 # Tests that stop running by default (round 9): skip/skipif/xfail/slow
@@ -144,13 +144,13 @@ tier = "C"
 [[content]]
 id = "test-skip-marker"
 files = ["tests/**"]
-added_regex = '^(?!\s*#).*(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s*\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b)'
+added_regex = '^(?!\s{0,20}#).{0,400}(\bmark\.(skip|skipif|xfail|slow|stress|integration|gpu)\b|\bpytest\.(skip|xfail|importorskip)\s{0,20}\(|\bunittest\.(skip|skipIf|skipUnless|expectedFailure)\b)'
 tier = "C"
 
 [[content]]
 id = "assert-removed"
 files = ["tests/**"]
-removed_regex = '^\s*(assert\b|np\.testing\.assert|npt\.assert|pytest\.approx|assert_allclose)'
+removed_regex = '^\s{0,80}(assert\b|np\.testing\.assert|npt\.assert|pytest\.approx|assert_allclose)'
 tier = "C"
 
 # Binary files (figures, PDFs) cannot be line-counted.

@@ -12,9 +12,21 @@ Standard library only, Python 3.11+.
 Usage:
     python3 scripts/tier_check.py --base <ref> [--head HEAD] [--rules .merge-tiers.toml]
         [--pr-title-file FILE] [--test-guard-json FILE] [--generated-verified]
-        [--json OUT]
+        [--time-budget SECONDS] [--json OUT]
 
 Exit codes: 0 tier computed (any of A-D), 1 block, 2 usage or git error.
+The JSON `tier` and the exit code always agree: exit 1 if and only if tier is block.
+
+test-guard: when the BASE commit has scripts/test-guard.py (or test_guard.py), that
+base copy is run against the head with the base's .test-guard.toml (acknowledgements
+come from env PR_BODY); an unacknowledged block finding is block, a warning or an
+acknowledged block is C, and a guard that fails or writes an unknown report is block.
+--test-guard-json reads a ready report instead (tests and replay).
+
+Time budget: the whole computation runs under --time-budget seconds (default 480);
+running out (for example a slow regex in a repo rule) is block, never a lower tier.
+Keep repo regexes bounded: anchor them, avoid nested or overlapping repeats such as
+`(a+)+` or `.*x.*y` on long lines.
 
 Replay / import (the file is an importable module):
     import sys
@@ -30,10 +42,14 @@ zero directories, a trailing `/**` matches everything below).
 
 import argparse
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 import tomllib
+from pathlib import Path
 from dataclasses import dataclass, field
 
 ORDER = {"A": 0, "B": 1, "C": 2, "D": 3, "block": 4}
@@ -275,7 +291,7 @@ class FileChange:
     attr_hidden: bool = False  # .gitattributes (binary / -diff) hid a text diff; rediffed with --text
     rescan: bool = False  # rename/copy: scan the whole new-path text, not only the diff
     late_nul: bool = False  # git called it text, but a blob has a NUL byte (past git's 8000-byte check)
-    oversize: bool = False  # a blob is larger than MAX_SCAN_BYTES: not read, counts as D
+    oversize: bool = False  # a blob is larger than MAX_SCAN_BYTES: not read: D, block under a block rule
 
     @property
     def paths(self):
@@ -411,7 +427,7 @@ def is_nul_binary(data: bytes) -> bool:
 
 
 # Every changed blob is read in full to look for NUL (git only checks the first 8000
-# bytes). Larger blobs are not read: they count as binary and D.
+# bytes). Larger blobs are not read: they count as binary and D, or block under a block rule.
 MAX_SCAN_BYTES = 20 * 1024 * 1024
 
 
@@ -791,11 +807,19 @@ def apply_option_bounds(fc, rule: dict, res, name: str) -> None:
 def apply_content_rules(fc, rules: dict, res) -> None:
     name = shown(fc.new or fc.old)
     scanned = rules.get("content", []) + rules.get("blocks", []) + rules.get("option_bounds", [])
-    if fc.binary and not fc.opaque:
-        # truly binary (NUL bytes) under a rule that names its files: unscannable, so D
-        hit = next((r for r in scanned if r.get("files") and rule_applies(r, fc)), None)
+    if fc.oversize:
+        # not read at all: any rule that could say block makes it block (fail closed)
+        hit = next((r for r in scanned if r.get("tier") == "block" and rule_applies(r, fc)), None)
         if hit is not None:
-            res.raise_to("D", f"{name}: binary content (NUL bytes) under rule {hit['id']} cannot be scanned")
+            res.raise_to("block", f"{name}: blob larger than {MAX_SCAN_BYTES} bytes under block rule {hit['id']}")
+    if fc.binary and not fc.opaque:
+        # truly binary (NUL bytes) or oversize under a rule that names its files: unscannable,
+        # so D, or block when that rule can give block
+        hits = [r for r in scanned if r.get("files") and rule_applies(r, fc)]
+        if hits:
+            worst = max(hits, key=lambda r: ORDER.get(r.get("tier", "C"), ORDER["block"]))
+            tier = "block" if worst.get("tier") == "block" else "D"
+            res.raise_to(tier, f"{name}: binary content under rule {worst['id']} cannot be scanned")
         return
     if fc.late_nul:
         # git read it as text, so it is scanned below, but NUL bytes still mean D
@@ -844,6 +868,99 @@ def apply_block_content_rules(fc, rules: dict, res) -> None:
         tier, _, why = r.partition(": ")
         if tier in high:
             res.raise_to(tier, why + " (generated file)")
+
+
+def guard_findings(report) -> list:
+    """Findings from a test-guard report. The guard writes a JSON array of findings
+    ({rule, severity, path, message, line, acked_by}); a dict with a `findings` list is
+    accepted too. Anything else raises ValueError (the caller makes it block)."""
+    if isinstance(report, list):
+        items = report
+    elif isinstance(report, dict) and isinstance(report.get("findings"), list):
+        items = report["findings"]
+    else:
+        raise ValueError(f"unknown report type {type(report).__name__}")
+    for f in items:
+        if not isinstance(f, dict) or not isinstance(f.get("severity"), str):
+            raise ValueError("finding without a severity")
+    return items
+
+
+def apply_test_guard(report, res) -> None:
+    try:
+        items = guard_findings(report)
+    except ValueError as e:
+        res.raise_to("block", f"test-guard report unreadable: {e}")
+        return
+    for f in items:
+        sev, rule = f["severity"], f.get("rule")
+        acked = f.get("acked_by") or f.get("acked")
+        where = f" at {shown(str(f['path']))}" if f.get("path") else ""
+        if sev == "block" and not acked:
+            res.raise_to("block", f"test-guard block {rule}{where} (not acknowledged)")
+        elif sev == "block":
+            res.raise_to("C", f"test-guard block {rule}{where} (acknowledged)")
+        elif sev in ("warn", "warning"):
+            res.raise_to("C", f"test-guard warn {rule}{where}")
+        else:
+            res.raise_to("block", f"test-guard finding {rule}{where} with unknown severity")
+
+
+GUARD_SCRIPTS = ("scripts/test-guard.py", "scripts/test_guard.py")
+GUARD_CONFIG = ".test-guard.toml"
+GUARD_TIMEOUT = 300
+
+
+class GuardError(RuntimeError):
+    pass
+
+
+def run_test_guard(base: str, head: str):
+    """Run the BASE commit's test-guard against head (never the PR's copy).
+    Returns (report, info); report is None when the base has no guard.
+    Raises GuardError when the guard fails, times out, or its exit code and report disagree."""
+    script = name = None
+    for cand in GUARD_SCRIPTS:
+        try:
+            script, name = gitb("show", f"{base}:{cand}"), cand
+            break
+        except RuntimeError:
+            continue
+    if script is None:
+        return None, {"ran": False, "why": "no test-guard on the base commit"}
+    with tempfile.TemporaryDirectory() as t:
+        sp, out = Path(t, "test_guard.py"), Path(t, "guard.json")
+        sp.write_bytes(script)
+        try:
+            cfg = Path(t, "test-guard.toml")
+            cfg.write_bytes(gitb("show", f"{base}:{GUARD_CONFIG}"))
+        except RuntimeError:
+            cfg = Path(os.devnull)
+        cmd = [sys.executable, "-I", str(sp), "--base", base, "--head", head, "--config", str(cfg)]
+        try:
+            r = subprocess.run([*cmd, "--json", str(out)], capture_output=True, timeout=GUARD_TIMEOUT)
+        except subprocess.TimeoutExpired as e:
+            raise GuardError(f"{name} timed out after {GUARD_TIMEOUT}s") from e
+        if r.returncode not in (0, 1) or not out.exists():
+            err = r.stderr.decode("utf-8", "replace").strip()[:200]
+            raise GuardError(f"{name} failed (exit {r.returncode}): {err}")
+        try:
+            report = json.loads(out.read_text())
+            items = guard_findings(report)
+        except ValueError as e:  # json.JSONDecodeError is a ValueError
+            raise GuardError(f"{name} wrote an unreadable report: {e}") from e
+    blocked = any(f["severity"] == "block" and not (f.get("acked_by") or f.get("acked")) for f in items)
+    if blocked != (r.returncode == 1):
+        raise GuardError(f"{name} exit {r.returncode} disagrees with its report")
+    return report, {"ran": True, "script": name, "exit": r.returncode, "findings": len(items)}
+
+
+class TimeBudget(Exception):
+    pass
+
+
+def _out_of_time(signum, frame):
+    raise TimeBudget()
 
 
 def evaluate(
@@ -962,13 +1079,8 @@ def evaluate(
         elif m.group(3) or "BREAKING" in title:
             res.raise_to("C", "breaking-change title")
 
-    if test_guard:
-        for f in test_guard.get("findings", []):
-            sev = f.get("severity")
-            if sev == "block" and not f.get("acked"):
-                res.raise_to("block", f"test-guard block {f.get('rule')}")
-            elif sev in ("warn", "block"):
-                res.raise_to("C", f"test-guard {sev} {f.get('rule')}")
+    if test_guard is not None:
+        apply_test_guard(test_guard, res)
 
     res.stats = {
         "text_lines": text_lines,
@@ -985,59 +1097,81 @@ def evaluate(
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description="Compute the merge risk tier of a pull request.")
     ap.add_argument("--base", required=True)
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--rules", default=RULES_FILE)
     ap.add_argument("--pr-title-file")
-    ap.add_argument("--test-guard-json")
+    ap.add_argument("--test-guard-json", help="a ready test-guard report instead of running the base guard")
     ap.add_argument(
         "--generated-verified",
         action="store_true",
         help="set only by a CI step that rebuilt generated dirs and found them identical",
     )
     ap.add_argument("--json")
+    ap.add_argument("--time-budget", type=float, default=480.0, help="seconds; running out is block")
     ap.add_argument(
         "--bootstrap",
         action="store_true",
         help="the base commit has no checker yet: rate D without reading any PR file",
     )
     a = ap.parse_args(argv)
-    if a.bootstrap:
-        out = {"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"], "stats": {}}
+
+    def emit(out: dict) -> int:
         if a.json:
             with open(a.json, "w") as fh:
                 json.dump(out, fh, indent=2)
-        sys.stdout.write("tier: D\n")
-        return 0
-    try:
-        rules, bootstrap = load_rules(a.base, a.rules)
-        changes = changes_for(a.base, a.head, rules)
-    except (RuntimeError, tomllib.TOMLDecodeError) as e:
-        sys.stderr.write(f"tier-check: {e}\n")
-        return 2
-    title = tg = None
+        sys.stdout.write(f"tier: {out['tier']}\n" + "".join(f"  {r}\n" for r in out["reasons"]))
+        return 1 if out["tier"] == "block" else 0  # exit code and JSON tier always agree
+
+    if a.bootstrap:
+        return emit({"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"], "stats": {}})
+    title = None
     if a.pr_title_file:
         with open(a.pr_title_file) as fh:
             title = fh.read().strip()
-    if a.test_guard_json:
-        with open(a.test_guard_json) as fh:
-            tg = json.load(fh)
-    res = evaluate(
-        changes, rules, bootstrap=bootstrap, title=title, test_guard=tg, generated_verified=a.generated_verified
-    )
-    out = {
-        "tier": res.tier,
-        "reasons": res.reasons,
-        "stats": res.stats,
-        "base": a.base,
-        "head": git("rev-parse", a.head).strip(),
-    }
-    if a.json:
-        with open(a.json, "w") as fh:
-            json.dump(out, fh, indent=2)
-    sys.stdout.write(f"tier: {res.tier}\n" + "".join(f"  {r}\n" for r in res.reasons))
-    return 1 if res.tier == "block" else 0
+    timed = hasattr(signal, "setitimer") and a.time_budget > 0
+    if timed:
+        old_handler = signal.signal(signal.SIGALRM, _out_of_time)
+        signal.setitimer(signal.ITIMER_REAL, a.time_budget)
+    guard_info = {"ran": False, "why": "not run"}
+    try:
+        rules, bootstrap = load_rules(a.base, a.rules)
+        changes = changes_for(a.base, a.head, rules)
+        head = git("rev-parse", a.head).strip()
+        if a.test_guard_json:
+            with open(a.test_guard_json) as fh:
+                tg = json.load(fh)
+            guard_info = {"ran": True, "script": "--test-guard-json"}
+        else:
+            tg, guard_info = run_test_guard(a.base, head)
+        res = evaluate(
+            changes, rules, bootstrap=bootstrap, title=title, test_guard=tg, generated_verified=a.generated_verified
+        )
+    except TimeBudget:
+        res = Result()
+        res.raise_to("block", f"time budget of {a.time_budget:g}s ran out (slow rule regex?); not rated lower")
+        head = None
+    except GuardError as e:
+        res = Result()
+        res.raise_to("block", f"test-guard could not be run: {e}")
+        head = None
+    except (RuntimeError, tomllib.TOMLDecodeError) as e:
+        sys.stderr.write(f"tier-check: {e}\n")
+        return 2
+    finally:
+        if timed:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, old_handler)
+    out = {"tier": res.tier, "reasons": res.reasons, "stats": res.stats, "base": a.base, "test_guard": guard_info}
+    if head is None:
+        try:
+            head = git("rev-parse", a.head).strip()
+        except RuntimeError:
+            head = None
+    if head:
+        out["head"] = head
+    return emit(out)
 
 
 if __name__ == "__main__":

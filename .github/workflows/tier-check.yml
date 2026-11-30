@@ -9,6 +9,14 @@
 # for the exact head and base (checker and rules from the base) right before merging.
 # A head commit with [skip ci] (or similar) runs nothing, so tier-check stays "Expected":
 # push another commit without the marker.
+# test-guard (round 10): when the base commit has scripts/test-guard.py, the checker runs
+# that BASE copy against the head (acks from the PR description, passed via env PR_BODY);
+# an unacknowledged guard block makes the tier block. The gate's recompute does the same.
+# Exit codes: the checker exits 1 exactly when the tier is block. Any other exit, or an
+# exit that disagrees with the JSON tier, is treated as block and the check goes red.
+# A run past the checker's time budget (slow regex) is block; `timeout` and timeout-minutes
+# catch a hang. Keep repo regexes bounded. No new flags are passed, so an older base
+# checker still runs on the PR that upgrades it.
 # A PR that edits this file, the checker or the rules is always D (gate-self-modify): on
 # pull_request the PR's own copy of this workflow runs, so the D card review must read it.
 name: tier-check
@@ -23,6 +31,7 @@ jobs:
   compute:
     name: tier-check       # the required check name; the merge gate also looks for it
     runs-on: ubuntu-latest
+    timeout-minutes: 15    # a hung run is red, never green
     permissions:
       contents: read
     outputs:
@@ -43,20 +52,26 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}   # test-guard acks; env only, never interpolated
         run: |
           set -euo pipefail
           T="$RUNNER_TEMP/tier"; mkdir -p "$T"
           printf '%s' "$PR_TITLE" > "$T/title.txt"
           rc=0
           if git show "$BASE_SHA:scripts/tier_check.py" > "$T/tier_check.py" 2>/dev/null; then
-            python3 -I "$T/tier_check.py" --base "$BASE_SHA" --head "$HEAD_SHA" \
+            timeout 720 python3 -I "$T/tier_check.py" --base "$BASE_SHA" --head "$HEAD_SHA" \
               --pr-title-file "$T/title.txt" --json "$T/tier.json" || rc=$?
           else
             echo '{"tier": "D", "reasons": ["D: bootstrap: no checker on the base commit"]}' > "$T/tier.json"
           fi
           tier=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tier"])' "$T/tier.json" 2>/dev/null || echo error)
-          if ! [[ "$tier" =~ ^(A|B|C|D|block)$ ]] || [ "$rc" -ge 2 ]; then
-            note="tier-check failed (exit $rc): treated as block"
+          # exit 0 with A-D, or exit 1 with block; anything else (crash, timeout, exit 1 with
+          # a lower tier, exit 0 with block) is block
+          ok=false
+          if [ "$rc" -eq 0 ] && [[ "$tier" =~ ^(A|B|C|D)$ ]]; then ok=true; fi
+          if [ "$rc" -eq 1 ] && [ "$tier" = block ]; then ok=true; fi
+          if [ "$ok" != true ]; then
+            note="tier-check exit $rc with tier '$tier': treated as block"
             tier=block
           fi
           echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
