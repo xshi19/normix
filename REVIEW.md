@@ -16,6 +16,8 @@ High risk: `normix/utils/bessel.py`, distributions, the log-partition triad, sol
 
 Lower risk: a test that keeps its oracle, marker, and tolerance; notebooks and prose. A looser tolerance is not routine. A move to `slow`, `stress`, `integration`, or `gpu` changes coverage. `benchmarks/quadrature_reference.py` is an oracle. `asv_bench/results/` feeds the dashboard.
 
+Test changes: if a pull request changes or removes an existing assertion, loosens a tolerance, adds `skip`, `xfail`, or `importorskip`, or moves a test out of the default run, the reviewer lists each change separately with its reason. The merge card states these changes.
+
 Ask Xiang before `.github/workflows/`, release-please, secrets, the public API, a design row, backend dispatch, or automatic GIG CPU offload. Design rows live in `docs/design/` and `dev-notes/design/design.md`.
 
 ## What a pull request must show
