@@ -2,4 +2,4 @@
 
 Use this file when a bad merge on `master` is missed.
 
-One entry has the date, the commit, the first post-merge signal, and why the watch missed it.
+One entry names the pull request, the break, and the step that should catch it.
