@@ -4,17 +4,11 @@ Merging is not releasing. The release pull request creates the tag and runs `pub
 
 ## What must stay true
 
-The worst failure is a finite wrong density or log-likelihood for GH, VG, NIG, or normal-inverse-gamma. A moment outside its domain must not be finite, as with the normal-inverse-gamma mean.
+The worst failure is a finite but wrong density or log-likelihood. Watch the moment boundaries too. Symmetric normal-inverse-gamma with shape `alpha = 1/2` is Cauchy, and its mean is infinite, not `mu`.
 
-`log_kv` and `log_kv_moments` are the production Bessel calls. Marginal GH `log_prob` calls `log_kv`. The E-step uses prior and posterior normalizers. `scipy.special.kv` and `kve` are test oracles.
+Keep the closed forms for GH special cases. Converting parameters or rescaling a mixture must preserve its marginal density.
 
-Keep closed forms for NIG, VG, and normal-inverse-gamma. For conversions a class exposes, `from_classical`, `from_natural`, and `from_expectation` name one law. Gamma and GIG `__init__` take classical parameters. Marginal GH has no `from_natural`. Distribution objects stay immutable. Solver gradients and Hessians stay in natural coordinates.
-
-Batch EM stops on an Aitken gap of the mean log-likelihood, or the penalized objective for scalar MAP shrinkage. Incremental EM runs `max_steps` and returns `converged=None`.
-
-`log_prob` is one observation. Batch it with `jax.vmap` in float64. The JAX GIG solve has no host callback. `jit` can hide a concrete `fit` check.
-
-`none`, `det_sigma_one`, `det_sigma_x`, and `a_eq_b` must not change `log_prob`. `GeneralizedHyperbolic.fit` defaults to `det_sigma_one`, not `none`. `BatchEMFitter` defaults to `none`. `B_POST_FLOOR` applies only at prior scale zero.
+The E-step mean log-likelihood should agree with the mean marginal log-likelihood on the same data. Batch EM reports convergence against the objective it fits. Incremental EM reports completion of a fixed step budget.
 
 ## High risk and low risk
 
@@ -37,6 +31,8 @@ For numerics, paste `asv continuous` from `asv_bench/README.md` (`Bessel|GIGFrom
 At a boundary, use SciPy or `tests/data/bessel_reference.json`. `test_regularization_preserves_log_prob` only checks that a rescale leaves `log_prob` unchanged. The same file also checks the determinant target.
 
 Finite output can hide a shared bug or a skipped marker. In Docs, external links are advisory. `Docs (full re-execution)` fails a broken link before the release site deploys.
+
+Under `jit`, tracing skips the empty and nonfinite sample check in `fit`, so validate samples first. Traced weights keep runtime validation.
 
 ## What to ignore
 
