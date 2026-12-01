@@ -1003,6 +1003,207 @@ def test_class_decorator_and_conditional_pytestmark_are_exclusions(tmp_path):
     ]
 
 
+def test_parametrize_marks_are_deselected_markers():
+    base = _src("""
+        import pytest
+
+        @pytest.mark.parametrize(
+            "x",
+            [1, 2],
+        )
+        def test_kept(x):
+            assert x
+    """)
+    head = _src("""
+        import pytest
+
+        @pytest.mark.parametrize(
+            "x",
+            [1, 2],
+            marks=[pytest.mark.slow, pytest.mark.integration],
+        )
+        def test_kept(x):
+            assert x
+    """)
+    hunks = [([], [
+        _line(head, "    marks=[pytest.mark.slow, pytest.mark.integration],"),
+    ])]
+    messages = [f.message for f in _rules(_findings(base, head, hunks), "deselected-marker-added")]
+    assert messages == [
+        "existing test test_kept now carries `slow`, which the default run excludes",
+        "existing test test_kept now carries `integration`, which the default run excludes",
+    ]
+
+    module_base = _src("""
+        import pytest
+
+        def test_kept():
+            assert True
+    """)
+    module_head = _src("""
+        import pytest
+        pytestmark = pytest.mark.parametrize("x", [1], marks=pytest.mark.gpu)
+
+        def test_kept():
+            assert True
+    """)
+    module_hunks = [([], [
+        _line(module_head, 'pytestmark = pytest.mark.parametrize("x", [1], marks=pytest.mark.gpu)'),
+    ])]
+    module_messages = [f.message for f in _rules(
+        _findings(module_base, module_head, module_hunks), "deselected-marker-added")]
+    assert module_messages == [
+        "existing test (whole module) now carries `gpu`, which the default run excludes",
+    ]
+
+    param_base = _src("""
+        import pytest
+
+        @pytest.mark.parametrize("x", [1, 2])
+        def test_kept(x):
+            assert x
+    """)
+    param_head = _src("""
+        import pytest
+
+        @pytest.mark.parametrize("x", [1, pytest.param(2, marks=pytest.mark.slow)])
+        def test_kept(x):
+            assert x
+    """)
+    param_hunks = [(
+        ['@pytest.mark.parametrize("x", [1, 2])'],
+        [_line(param_head, '@pytest.mark.parametrize("x", [1, pytest.param(2, marks=pytest.mark.slow)])')],
+    )]
+    assert _rules(_findings(param_base, param_head, param_hunks), "deselected-marker-added") == []
+
+    moved_base = _src("""
+        import pytest
+
+        @pytest.mark.parametrize("x", [1, 2], marks=pytest.mark.slow)
+        def test_kept(x):
+            assert x
+    """)
+    moved_head = _src("""
+        import pytest
+
+        @pytest.mark.slow
+        @pytest.mark.parametrize("x", [1, 2])
+        def test_kept(x):
+            assert x
+    """)
+    moved_hunks = [(
+        ['@pytest.mark.parametrize("x", [1, 2], marks=pytest.mark.slow)'],
+        [
+            _line(moved_head, "@pytest.mark.slow"),
+            _line(moved_head, '@pytest.mark.parametrize("x", [1, 2])'),
+        ],
+    )]
+    assert _rules(_findings(moved_base, moved_head, moved_hunks), "deselected-marker-added") == []
+
+
+def test_unqualified_skip_call_is_not_an_unconditional_skip():
+    helper_base = _src("""
+        def test_kept():
+            assert True
+    """)
+    helper_head = _src("""
+        def skip(reason):
+            return reason
+
+        def test_kept():
+            skip("not a pytest skip")
+            assert True
+    """)
+    helper = _findings(helper_base, helper_head, [([], [
+        _line(helper_head, '    skip("not a pytest skip")'),
+    ])])
+    assert not any(f.rule in {"skip-added", "skip-conditional-added"} for f in helper)
+
+    imported_base = _src("""
+        def test_kept():
+            assert True
+    """)
+    imported_head = _src("""
+        from pytest import skip
+
+        def test_kept():
+            skip("later")
+            assert True
+    """)
+    imported = _findings(imported_base, imported_head, [([], [
+        _line(imported_head, '    skip("later")'),
+    ])])
+    imported_rules = [f.rule for f in imported if f.rule in {"skip-added", "skip-conditional-added"}]
+    assert imported_rules == ["skip-conditional-added"]
+
+    starred_head = _src("""
+        from pytest import *
+
+        def test_kept():
+            skip("later")
+            assert True
+    """)
+    starred = _findings(imported_base, starred_head, [([], [
+        _line(starred_head, '    skip("later")'),
+    ])])
+    starred_rules = [f.rule for f in starred if f.rule in {"skip-added", "skip-conditional-added"}]
+    assert starred_rules == ["skip-conditional-added"]
+
+    qualified_head = _src("""
+        import pytest
+
+        def test_kept():
+            pytest.skip("later")
+            assert True
+    """)
+    qualified = _findings(imported_base, qualified_head, [([], [
+        _line(qualified_head, '    pytest.skip("later")'),
+    ])])
+    qualified_rules = [f.rule for f in qualified if f.rule in {"skip-added", "skip-conditional-added"}]
+    assert qualified_rules == ["skip-conditional-added"]
+
+    mark_head = _src("""
+        def skip(reason):
+            return reason
+
+        pytestmark = skip("not a pytest skip")
+
+        def test_kept():
+            assert True
+    """)
+    mark = _findings(imported_base, mark_head, [([], [
+        _line(mark_head, 'pytestmark = skip("not a pytest skip")'),
+    ])])
+    assert not any(f.rule in {"skip-added", "skip-conditional-added"} for f in mark)
+
+    imported_mark_head = _src("""
+        from pytest import skip
+
+        pytestmark = skip("later")
+
+        def test_kept():
+            assert True
+    """)
+    imported_mark = _findings(imported_base, imported_mark_head, [([], [
+        _line(imported_mark_head, 'pytestmark = skip("later")'),
+    ])])
+    imported_mark_rules = [f.rule for f in imported_mark if f.rule in {"skip-added", "skip-conditional-added"}]
+    assert imported_mark_rules == ["skip-conditional-added"]
+
+    decorator_head = _src("""
+        from unittest import skip
+
+        @skip("reason")
+        def test_kept():
+            assert True
+    """)
+    decorator = _findings(imported_base, decorator_head, [([], [
+        _line(decorator_head, '@skip("reason")'),
+    ])])
+    decorator_rules = [f.rule for f in decorator if f.rule in {"skip-added", "skip-conditional-added"}]
+    assert decorator_rules == ["skip-added"]
+
+
 def test_param_mark_and_comment_do_not_offset_a_real_marker(tmp_path):
     def run(name: str, base_src: str, head_src: str) -> list[dict]:
         repo = _init_repo(tmp_path / name)

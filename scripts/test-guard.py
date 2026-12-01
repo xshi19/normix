@@ -3,6 +3,9 @@
 # - An empty parametrize axis counts as zero cases, even when another axis is not a literal.
 # - A removed deselected marker offsets only that marker on the same qualified test, class, or module.
 # - Only a real marker node counts, including a class decorator and a conditional pytestmark.
+# - A mark passed as parametrize(..., marks=...) counts. A mark inside pytest.param does not.
+# - An unqualified skip() call is conditional only when that name is imported from pytest.
+# - A bare @skip decorator stays an unconditional skip.
 # - An empty --config, --json, or --markdown path, a bad --pr-body-file, or a directory output path exits 2.
 # - A skip's identity is its enclosing call with reason and title arguments removed.
 # - Decoded Python source is not re-encoded as UTF-8 for parsing or report output.
@@ -625,13 +628,31 @@ def _call_parts(node: ast.AST) -> tuple[str, bool, str] | None:
     return func.attr, marked, root
 
 
-def _skip_class(name: str, marked: bool, root: str) -> tuple[int, str, str] | None:
+def _pytest_skip_names(tree: ast.AST) -> frozenset[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom) or node.module != "pytest":
+            continue
+        for alias in node.names:
+            if alias.name == "*":
+                names.add("skip")
+            elif alias.name == "skip":
+                names.add(alias.asname or alias.name)
+    return frozenset(names)
+
+
+def _skip_class(name: str, marked: bool, root: str, *, decorator: bool = False,
+                pytest_skip: frozenset[str] = frozenset()) -> tuple[int, str, str] | None:
     unconditional = (0, "skip-added", "unconditional skip/xfail added")
     conditional = (2, "skip-conditional-added", "conditional skip added")
     if marked and name in {"skip", "xfail"}:
         return unconditional
     if marked and name == "skipif":
         return conditional
+    if not decorator and not marked and root == "" and name in pytest_skip:
+        return conditional
+    if not decorator and not marked and name == "skip" and root == "":
+        return None
     if not marked and name in {"skip", "expectedFailure"} and root in {"", "unittest"}:
         return unconditional
     if not marked and name in {"skip", "xfail", "importorskip"} and root == "pytest":
@@ -669,8 +690,9 @@ def _strip_ts_title(text: str) -> str:
 
 def _skip_condition(text: str) -> str:
     """The skip call with its reason removed, so only a real condition change is a new skip."""
-    src = text.strip()
-    src = src[1:] if src.startswith("@") else src
+    raw = text.strip()
+    decorator = raw.startswith("@")
+    src = raw[1:] if decorator else raw
     tree = None
     try:
         for mode in ("exec", "eval"):
@@ -690,7 +712,7 @@ def _skip_condition(text: str) -> str:
             if parts is None:
                 continue
             name, marked, root = parts
-            if _skip_class(name, marked, root) is None:
+            if _skip_class(name, marked, root, decorator=decorator) is None:
                 continue
             dumps.append(_condition_key(node, name, marked))
         if dumps:
@@ -719,13 +741,14 @@ def _skip_sites(src: str | None) -> list[_SkipSite]:
     except (SyntaxError, UnicodeEncodeError, ValueError):
         return []
     sites: list[_SkipSite] = []
+    pytest_skip = _pytest_skip_names(tree)
 
-    def add(node: ast.AST, pytestmark: bool) -> bool:
+    def add(node: ast.AST, pytestmark: bool, *, decorator: bool = False) -> bool:
         parts = _call_parts(node)
         if parts is None:
             return False
         name, marked, root = parts
-        kind = _skip_class(name, marked, root)
+        kind = _skip_class(name, marked, root, decorator=decorator, pytest_skip=pytest_skip)
         if kind is None:
             return False
         idx, rule, what = kind
@@ -734,14 +757,14 @@ def _skip_sites(src: str | None) -> list[_SkipSite]:
         sites.append(_SkipSite(start, end, (idx, pytestmark, _condition_key(node, name, marked)), rule, what))
         return True
 
-    def note_expr(expr: ast.AST, pytestmark: bool, bare_name: bool) -> None:
-        if isinstance(expr, ast.Call) and add(expr, pytestmark):
+    def note_expr(expr: ast.AST, pytestmark: bool, bare_name: bool, *, decorator: bool = False) -> None:
+        if isinstance(expr, ast.Call) and add(expr, pytestmark, decorator=decorator):
             for child in list(expr.args) + [kw.value for kw in expr.keywords]:
                 note_expr(child, pytestmark, False)
             return
-        if isinstance(expr, ast.Attribute) and add(expr, pytestmark):
+        if isinstance(expr, ast.Attribute) and add(expr, pytestmark, decorator=decorator):
             return
-        if bare_name and isinstance(expr, ast.Name) and add(expr, pytestmark):
+        if bare_name and isinstance(expr, ast.Name) and add(expr, pytestmark, decorator=decorator):
             return
         for child in ast.iter_child_nodes(expr):
             note_expr(child, pytestmark, False)
@@ -749,7 +772,7 @@ def _skip_sites(src: str | None) -> list[_SkipSite]:
     def visit(node: ast.AST) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             for dec in node.decorator_list:
-                note_expr(dec, False, True)
+                note_expr(dec, False, True, decorator=True)
             for stmt in node.body:
                 visit(stmt)
             return
@@ -835,12 +858,21 @@ def _is_pytest_param(node: ast.AST) -> bool:
 
 
 def _mark_exprs(expr: ast.AST) -> list[tuple[ast.AST, str]]:
-    """pytest.mark nodes in an expression. A mark inside pytest.param does not count."""
+    """pytest.mark nodes in an expression.
+
+    A mark passed as parametrize(..., marks=...) counts.
+    A mark inside pytest.param does not.
+    """
     if _is_pytest_param(expr):
         return []
     name = _pytest_mark_name(expr)
     if name:
-        return [(expr, name)]
+        found = [(expr, name)]
+        if name == "parametrize" and isinstance(expr, ast.Call):
+            for kw in expr.keywords:
+                if kw.arg == "marks":
+                    found.extend(_mark_exprs(kw.value))
+        return found
     found = []
     for child in ast.iter_child_nodes(expr):
         found.extend(_mark_exprs(child))
@@ -859,7 +891,7 @@ def _marker_carriers(src: str | None) -> dict[int, list[tuple[str, str]]]:
 
     The carrier is Class.method, the class name, or (whole module).
     Class decorators and a pytestmark nested under a conditional count.
-    A pytest.param mark and a comment do not.
+    A mark in parametrize(..., marks=...) counts. A pytest.param mark and a comment do not.
     """
     if not src:
         return {}
@@ -870,9 +902,8 @@ def _marker_carriers(src: str | None) -> dict[int, list[tuple[str, str]]]:
     out: dict[int, list[tuple[str, str]]] = {}
 
     def record_decorator(dec: ast.AST, carrier: str) -> None:
-        name = _pytest_mark_name(dec)
-        if name:
-            _add_span(out, dec, name, carrier)
+        for expr, name in _mark_exprs(dec):
+            _add_span(out, expr, name, carrier)
 
     def visit(body, prefix: str) -> None:
         carrier = prefix[:-1] if prefix else "(whole module)"
