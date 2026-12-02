@@ -41,6 +41,7 @@ from normix.fitting.shrinkage_targets import (
     eta0_diagonal,
     eta0_with_sigma,
 )
+from normix.utils.constants import SAFE_DENOMINATOR
 
 KEY = jax.random.PRNGKey(42)
 D = 3
@@ -874,7 +875,9 @@ def test_infeasible_mstep(vg_model):
         eqx.tree_at(lambda e: e.E_XXT_inv_Y, eta, jnp.array([[jnp.inf]])),
     ]
     if isinstance(vg_model, FactorVarianceGamma):
-        invalid_stats.append(eqx.tree_at(lambda e: e.E_inv_Y, eta, 1.0 / eta.E_Y))
+        singular = eqx.tree_at(lambda e: e.E_inv_Y, eta, 1.0 / eta.E_Y)
+        assert 1.0 - singular.E_inv_Y * singular.E_Y == 0
+        invalid_stats.append(singular)
         for cross_moment in (1.0, 2.0):
             invalid_stats.append(eqx.tree_at(lambda e: e.E_Z_sqrtY, eta, jnp.array([cross_moment])))
 
@@ -890,6 +893,30 @@ def test_infeasible_mstep(vg_model):
         pair = jax.tree.map(lambda x, y: jnp.stack((x, y)), eta, invalid)
         with pytest.raises((RuntimeError, ValueError), match="Infeasible normal M-step"):
             batched_fit(pair).block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("vg_model", [True], indirect=True, ids=["factor"])
+@pytest.mark.parametrize("mean,inv_mean,lo,hi", [(49.0, 1.0 / 49.0, 0, np.finfo(float).eps),
+                                                 (1.0, 1.0 + 1e-12, -SAFE_DENOMINATOR, 0)],
+                         ids=["tiny-positive", "tiny-negative"])
+@pytest.mark.parametrize("batched", [False, True], ids=["concrete", "jit-vmap"])
+def test_factor_mstep_schur_threshold(vg_model, mean, inv_mean, lo, hi, batched):
+    eta = vg_model.compute_eta_from_model()
+    np.testing.assert_array_equal(eta.E_Z_inv_sqrtY, 0.0)
+    np.testing.assert_array_equal(eta.E_Z_sqrtY, 0.0)
+    invalid = eqx.tree_at(lambda e: (e.E_Y, e.E_inv_Y), eta, (jnp.array(mean), jnp.array(inv_mean)))
+    denom = 1.0 - invalid.E_inv_Y * invalid.E_Y
+    assert lo < denom < hi
+
+    fit = vg_model.m_step_normal
+    recovered = fit(eta)
+    np.testing.assert_array_equal((recovered.mu, recovered.gamma), (vg_model.mu, vg_model.gamma))
+    if batched:
+        fit = jax.jit(jax.vmap(fit))
+        invalid = jax.tree.map(lambda x, y: jnp.stack((x, y)), eta, invalid)
+    with pytest.raises((RuntimeError, ValueError) if batched else ValueError, match="Infeasible normal M-step"):
+        jax.block_until_ready(fit(invalid))
 
 
 @pytest.mark.contract

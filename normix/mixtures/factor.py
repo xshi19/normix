@@ -504,7 +504,7 @@ class FactorNormalMixture(MarginalMixture):
         q5 = s10_inv_s7T.T @ s9 - s4     # (d,)
 
         denom = q2 ** 2 - q1 * q3
-        safe_denom = jnp.where(denom < 0.0, denom, -jnp.maximum(denom, SAFE_DENOMINATOR))
+        safe_denom = jnp.minimum(denom, -SAFE_DENOMINATOR)
         mu = (q2 * q5 - q3 * q4) / safe_denom
         gamma = (q2 * q4 - q1 * q5) / safe_denom
 
@@ -533,7 +533,7 @@ class FactorNormalMixture(MarginalMixture):
 
         D = jnp.maximum(diag_R, D_FLOOR)
         return _checked_normal_params(eta, (mu + eta.origin, gamma, F, D), denom,
-                                      schur=(-q1, q2, -q3))
+                                      schur=(-q1, -q3))
 
     def m_step(self, eta: FactorMixtureStats, **kwargs) -> "FactorNormalMixture":
         r"""Full M-step: update :math:`(\mu, \gamma, F, D)` and the
