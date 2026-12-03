@@ -85,7 +85,7 @@ e_step(X, *, backend='jax'|'cpu')        -> EStepResult  # eta + conjugacy ℓ_n
 m_step(eta, **kw)                        -> MarginalMixture       # full update
 m_step_normal(eta)                       -> MarginalMixture       # MCECM cycle 1
 m_step_subordinator(eta, **kw)           -> MarginalMixture       # MCECM cycle 2
-compute_eta_from_model()                 -> stats pytree          # incremental warm-start
+compute_eta_from_model()                 -> stats pytree          # public prior moments
 em_convergence_params()                  -> pytree                # hybrid-RMS diagnostic
 ```
 
@@ -289,9 +289,8 @@ This generalises in two directions:
    $E[X X^\top/Y]$ leaf shrinks **only** $\Sigma_{k+1}$.
 2. **Composition with running rules.** Replace $\hat\eta_k$ by
    $\mathrm{base}(\eta_{k-1},\hat\eta_k)$ — Robbins–Monro, EWMA,
-   sample-weighted, etc. Each leaf of η is updated by an independent
-   affine map; `affine_combine` already handles `tree.map`-broadcast
-   weights.
+   or sample-weighted updates. `affine_combine` applies the weights
+   to the corresponding fields.
 
 ### 4.2 The combinator
 
@@ -315,8 +314,11 @@ class Shrinkage(EtaUpdateRule):
 on η is affine, its `base` may be an arbitrary `EtaUpdateRule` (including
 non-affine predictors).
 
-The combinator detects per-field τ via `type(tau) is type(eta0)`, so the
-same code works for both `NormalMixtureEta` and `FactorMixtureStats`.
+For both `NormalMixtureEta` and `FactorMixtureStats`, the constructor
+requires the same τ for `E_inv_Y`, `E_Y`, and `E_log_Y`. Each Gaussian
+or latent-factor field can have its own weight. A mismatch raises
+`ValueError` for concrete weights and triggers `equinox.error_if` for
+traced weights, including when the fitter supplies the target.
 
 ### 4.3 Why a combinator (not `ShrunkX` copies)
 
@@ -346,10 +348,9 @@ assumptions at the fitter level.
 
 ### 4.5 Shrinkage targets
 
-`normix/fitting/shrinkage_targets.py` provides four constructors. Each
-returns a complete six-field `NormalMixtureEta`, even when the user
-intends to shrink only one statistic — keeping the public contract
-"η₀ is always a full prior" simple.
+The four `eta0_*` builders return the model's exact expectations. Full and
+univariate models return six statistics. For factor models, `eta0_from_model`
+also returns the four latent-factor statistics.
 
 | Builder | Effect |
 |---|---|
@@ -358,11 +359,22 @@ intends to shrink only one statistic — keeping the public contract
 | `eta0_diagonal(model, diag)` | $\Sigma_0 = \mathrm{diag}(s^2)$ |
 | `eta0_with_sigma(model, Σ₀)` | arbitrary user-supplied PSD matrix |
 
-The dispersion-substitution variants reuse the model's
-$(\mu, \gamma, p, a, b)$ to fill the other five fields, so the result
-is still a coherent prior expectation parameter — the user's per-field
-`tau` then decides which fields are actually shrunk. Inverting a target
-is `type(model).from_expectation(eta0_isotropic(model, σ²))`.
+The dispersion-substitution builders use the supplied $\Sigma_0$ and keep the
+model's location, skewness and subordinator. As in `compute_eta_from_model()`,
+a nonexistent moment is $+\infty$. In particular, for $\alpha\le1$ the VG
+inverse moment $E[1/Y]$ and the NInvG forward moment $E[Y]$ diverge.
+
+`Shrinkage(base, tau=tau)` uses the fitter's finite reference to the initial
+model. An explicit `eta0` must have finite entries. EM also uses the internal
+reference when it reconstructs running statistics. The normal M-step rejects
+nonfinite statistics, nonpositive mixing moments $E[Y]$ or $E[1/Y]$, and
+violations of $E[Y]E[1/Y]\ge1$ beyond roundoff. The factor M-step also
+requires a nonsingular Schur block that is positive definite up to roundoff.
+A violation raises `ValueError` eagerly. Under tracing, both the M-step
+and the shrinkage constructor use `equinox.error_if`. With the default
+`EQX_ON_ERROR=raise`, `equinox.filter_jit` reports
+`equinox.EquinoxRuntimeError`. Plain `jax.jit` wraps the callback error
+and preserves the diagnostic message.
 
 ### 4.6 Choosing $\tau$ and $\Sigma_0$
 
@@ -615,3 +627,164 @@ would restore the known mode singularity. Tests cover both hierarchies and both
 backends against half-order GH and inverse-gamma formulas and SciPy NIG ratios.
 Reopen if a positive-scale posterior cannot be evaluated within its stated
 accuracy domain; any approximation would need a separate error contract.
+
+## Prior moment reconstruction (E13)
+
+**Status and scope.** Accepted for full, univariate and factor VG and NInvG,
+their public prior statistics, and their use in EM and shrinkage. This reopens
+and supersedes the single-moment floor in [E13](design.md).
+Recorded 2026-11-27. Decided 2026-11-27 by Xiang, owner
+(session-reported, no durable source beyond this PR).
+
+Public reconstruction and shrinkage-target builders evaluate moments of the
+specified law. For $\alpha\le1$, VG's $E[1/Y]$ and NInvG's $E[Y]$ are
+$+\infty$. A zero drift still requires a finite Gaussian noise first absolute
+moment. For example, $E[X/Y]$ at $\mu=0$ requires $E[Y^{-1/2}]<\infty$.
+
+On 2026-11-27 EM used all three mixing moments of the same family at
+$\max(\alpha,1.1)$ with the original $\beta$. This gave a product greater
+than one and satisfied both log-Jensen bounds. The 2026-11-29 addendum
+supersedes this EM reference and preserves the public contract.
+
+For positive moments $u=E[1/Y]$ and $v=E[Y]$, the feasible set
+$v\ge1/u$ is the epigraph of a convex function. Scalar convex updates
+therefore preserve feasibility. Per-field weights can take the small $u$
+from one law and the small $v$ from another. The normal M-step checks the
+combined statistics. It allows roundoff in $1-uv$ up to
+$8\epsilon\max(1,uv)$, where $\epsilon$ is machine epsilon. The factor
+M-step checks the corresponding Schur complement on the scale of its two
+determinant terms.
+
+**Status addendum, 2026-11-28.** Xiang, owner, approved both follow-ups
+on 2026-11-28 (session-reported, no durable source). Nonfinite or materially
+infeasible normal M-step statistics raise `ValueError` eagerly and trigger
+`equinox.error_if` under tracing. The `Shrinkage` constructor applies the
+same error policy if `E_inv_Y`, `E_Y`, and `E_log_Y` have unequal weights.
+A common weight applies the same convex combination to all three statistics.
+Gaussian and latent-factor weights remain independent.
+
+| Alternative | Disposition and reason |
+|---|---|
+| (a) Keep the 0.1 denominator floor | Rejected. It biases finite public moments and allows an infeasible product below shape 0.1. |
+| (b) Use a smaller margin | Rejected. It shifts both failures toward a smaller shape and increases cancellation in the scatter. |
+| (c) Return public infinity alone | Insufficient alone. Translation and affine updates require finite EM statistics even at zero weight. |
+| (d) Split public moments from EM reconstruction | Chosen. Exact public values and a feasible reference address both failures. |
+| Initialize from a posterior minibatch | Not selected. This changes first-batch weighting and adds an untested E-step policy. |
+
+**Evidence, 2026-11-27.** CPU float64, JAX 0.9.1, base `94d17ed`,
+$d=1$, $\beta=2$, $(\mu,\gamma,\Sigma)=(1,0.5,2)$. Applying
+`m_step_normal(compute_eta_from_model())` gave the following results.
+$M$ denotes the divergent mixing slot and $D=1-E[Y]E[1/Y]$.
+
+| Shape | Former $M$ | Exact $M$ | Former $D$ | Returned $(\mu,\gamma,\Sigma)$ |
+|---:|---:|---:|---:|---|
+| 0.05 | 20 | $+\infty$ | 0.5 | VG $(-1,-0.5,84.00000001)$, NInvG $(-1,-0.5,4.10000001)$ |
+| 0.10 | 20 | $+\infty$ | 0 | VG $(2.22\times10^{-6},0,23.012409)$, NInvG $(0,0,8.05000001)$ |
+| 1.01 | 20 | 200 | −9.1 | Both $(1,0.5,2.00000001)$ |
+| 1.05 | 20 | 40 | −9.5 | Both $(1,0.5,2.00000001)$ |
+| 1.10 | 20 | 20 | −10 | Both $(1,0.5,2.00000001)$ |
+
+The former product was $10\alpha$ below shape one. The cap biased the
+finite moment for $1<\alpha<1.1$ and met the exact value at 1.1.
+At shape 0.2 the VG product passed, yet $20<\exp(-E[\log Y])=396.306$.
+
+Unconstrained batch EM on the first 512 finite AAPL percentage log returns
+in `data/sp500_returns.csv` fitted shapes 0.983656 (VG, 43 iterations) and
+1.530607 (NInvG, 35). With NumPy seed 2026 reset per family, 512 Gaussian
+scale-mixture observations with true shape 0.65 fitted 0.819743 (VG, 33)
+and 0.657554 (NInvG, 25). Both backends were JAX, from default initialization
+with tolerance $10^{-5}$ and 150 iterations allowed. The regression cases
+are in [the incremental EM tests](../../tests/test_incremental_em.py).
+
+On the same simulated observations, five incremental steps of size 64
+(key 7) gave the following fitted shapes. Both ordinary batch fits on each
+dataset matched the base revision bit for bit. The 2026-11-27 reference
+changed the subordinator update at small shapes.
+
+| Family | Inner iterations | Former shape | Reference-law shape | Former / new mean log-likelihood |
+|---|---:|---:|---:|---|
+| VG | 1 | 0.820228 | 1.038886 | −1.062423 / −1.075109 |
+| VG | 2 | 0.818281 | 1.098065 | −1.062449 / −1.080535 |
+| NInvG | 1 | 0.660536 | 0.920427 | −2.407998 / −2.461239 |
+| NInvG | 2 | 0.658238 | 1.063086 | −2.406784 / −2.518889 |
+
+**Related decisions.** MD1 governs public nonexistence, JEF-1 the ambient
+joint statistic, DEC-1 the divergence chord, and E16 the coordinate origin.
+E12 governs posterior scale flooring and E14 the opt-in density bound.
+E17 governs batch fit failure reporting. B2 retained closed forms because
+lifting Gamma at shape 0.2 distorted $E[\log Y]$ by about one. See the [original B2 record](../archive/design/em_robustness_followups.md).
+
+### Addendum, 2026-11-29 — preserve finite mixing moments
+
+Xiang, owner, chose option 1 on 2026-11-29 (session-reported, no durable
+source). At $0<\alpha\le1$ the VG update reads the exact $E[\log Y]$ and
+$E[Y]=\alpha/\beta$. The NInvG update reads the exact $E[\log Y]$ and
+$E[1/Y]=\alpha/\beta$. In either family EM substitutes the following
+value for the divergent mixing moment, where $\psi$ is the digamma function.
+
+$$
+m=\max\!\left(11\beta/\alpha,\;\beta\exp(-\psi(\alpha))\right).
+$$
+
+The first bound gives $D=1-E[Y]E[1/Y]\le-10$. The constant
+$11=1.1/(1.1-1)$ is the product at the former reference's boundary shape.
+For VG the second bound is $\exp(-E[\log Y])$ on $E[1/Y]$.
+For NInvG it is $\exp(E[\log Y])$ on $E[Y]$. The other log-Jensen
+inequality follows from the two exact moments in each family. The finite
+reference supplies the location statistics in the public origin and the
+latent-factor statistics with both half moments treated as finite.
+
+Running-state initialization, reconstruction after inner iterations and
+`Shrinkage(eta0=None, ...)` all use this reference. Sharing it keeps an
+implicit prior from pulling the fitted shape toward 1.1. Public
+`compute_eta_from_model()` and the explicit `eta0_*` builders return the
+moments of the specified law. A posterior-minibatch reference remains
+unselected because it changes initial weighting or requires another E-step.
+
+For $\alpha>1$ EM uses the exact $\beta/(\alpha-1)$, including throughout
+$(1,1.1]$. Its right limit at one is infinite, while the substitute at
+one is finite. Crossing one can therefore change a running update or a
+shrinkage target abruptly. Ordinary batch EM without an update rule uses
+posterior statistics directly. At very small shapes the exponential lower
+bound can exceed float64 range. For example, $\log 2-\psi(0.001)>1000$
+while the largest float64 has logarithm below 710. EM reports overflow
+in that case.
+
+**Evidence, 2026-11-29.** The same-family reference at `522259b`
+increased the shape and reduced the mean log-likelihood in all four
+incremental fits compared with `94d17ed`. Option 1 on top of `522259b`
+gave the following results with the simulation and backends recorded above.
+Each cell gives fitted shape / mean log-likelihood on all 512 observations.
+Starting at the simulated batch fit, the harness takes five minibatches of
+64 observations with key 7.
+
+| Family | Inner iterations | `94d17ed` | `522259b` | Option 1 |
+| --- | --- | --- | --- | --- |
+| VG | 1 | 0.820228 / -1.062423 | 1.038886 / -1.075109 | 0.820242 / -1.062421 |
+| VG | 2 | 0.818281 / -1.062449 | 1.098065 / -1.080535 | 0.818294 / -1.062452 |
+| NInvG | 1 | 0.660536 / -2.407998 | 0.920427 / -2.461239 | 0.660462 / -2.407670 |
+| NInvG | 2 | 0.658238 / -2.406784 | 1.063086 / -2.518889 | 0.658099 / -2.406854 |
+
+On `94d17ed`, initialization used the old $0.1$ denominator floor.
+With two inner iterations it also used that floor when reconstructing each
+minibatch model. With one inner iteration it used the posterior minibatch
+statistics after initialization. Option 1 changes the missing moment in
+the normal update, so the trajectories can differ from `94d17ed` even
+though the subordinator reads its two exact moments.
+
+The four ordinary batch fits matched all recorded parameters and mean
+log-likelihoods bit for bit across `94d17ed`, `d42d63a`, `522259b`, and
+option 1. Iterations and convergence flags also matched.
+
+A one-step self-shrinkage fit at $\alpha=0.05$ exposed a second failure.
+Given the exact finite moments, the old digamma Newton initialization
+returned shape zero for both families. For a negative target
+$t=\psi(\alpha)-\log\alpha$, the bound $\log\alpha-\psi(\alpha)>1/(2\alpha)$
+places $-1/(2t)$ below the root. Starting there recovered shapes 0.0500002
+(VG) and 0.0500007 (NInvG). With $\beta=2$, $(\mu,\gamma,\Sigma)=(1,0.5,2)$,
+data $(-1,1)$ and shrinkage weight 10,000, the returned $(\mu,\gamma)$
+were $(1.000000,0.497648)$ and $(0.998357,0.500000)$, respectively.
+
+**Reopen when** crossing one degrades fit quality, a representable
+reference fails the normal or factor guard, or a posterior-minibatch
+reference improves fits enough to justify its weighting or E-step cost.
