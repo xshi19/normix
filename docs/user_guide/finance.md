@@ -72,10 +72,9 @@ worked CVaR-reduction loop.
 
 ## Mean-risk optimization
 
-`MeanRiskProblem` solves the mean-risk problem
-$\min_w \rho(w^\top X)$ s.t. $w^\top e = 1,\, E[w^\top X] \ge m$ by exploiting
-the normal-mixture reduction to two coordinates
-$(\tilde\mu, \tilde\gamma) = (w^\top\mu, w^\top\gamma)$:
+`MeanRiskProblem` reduces the mean-risk problem
+$\min_w \rho(w^\top X)$ subject to $w^\top e = 1$ and $E[w^\top X] \ge m$
+to the coordinates $(\tilde\mu, \tilde\gamma) = (w^\top\mu, w^\top\gamma)$:
 
 ```python
 from normix.finance import MeanRiskProblem, CVaR
@@ -87,12 +86,20 @@ prob.min_dispersion_point()        # reduced coords of the global min-dispersion
 
 surface = prob.efficient_surface(mu_grid, gamma_grid)
 frontier = prob.efficient_frontier(targets, gamma_bounds=(lo, hi))
-frontier.weights                   # realised portfolio weights along the frontier
+frontier.weights                   # weights on the exact-return curve
 ```
 
-The `efficient_surface` is the convex surface of {ref}`Shi2016 <shi2016>`
-(Fig. 8); the `efficient_frontier` is the classical risk–return frontier of
-Fig. 9: it minimizes risk at each target expected return. See {doc}`../tutorials/finance/05_mean_risk_optimization` for a worked
+`efficient_surface` evaluates the convex surface of {ref}`Shi2016 <shi2016>`
+(Fig. 8) on a grid.
+`efficient_frontier` returns the exact-return curve: it minimizes risk
+on $E[w^\top X] = m$ for each target $m$.
+The full curve is the minimum-risk curve.
+It is convex in $m$, with a minimum at a global minimum-risk return $m^*$.
+The inequality problem has the same value as the curve at $\max(m, m^*)$.
+Only the branch $m \ge m^*$ is the efficient frontier, and a target
+$m < m^*$ is mean-risk dominated.
+
+See {doc}`../tutorials/finance/05_mean_risk_optimization` for a worked
 replication across all four mixture families.
 
 ## Transaction costs

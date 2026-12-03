@@ -2,16 +2,17 @@ r"""
 Mean-risk portfolio optimization for normal-mixture models.
 
 For a multivariate normal mixture :math:`X \stackrel{d}{=} \mu + \gamma Y
-+ \sqrt{Y} Z` with :math:`Z \sim \mathcal{N}(0, \Sigma)`, the mean-risk
-problem
++ \sqrt{Y} Z` with :math:`Z \sim \mathcal{N}(0, \Sigma)` independent of
+:math:`Y`, the mean-risk problem
 
 .. math::
 
     \min_w \rho(w^\top X) \quad \text{s.t.} \quad
     w^\top e = 1, \quad E[w^\top X] \ge m
 
-reduces — for any coherent risk measure :math:`\rho` — to a two-dimensional
-problem in the *reduced coordinates* :math:`\tilde\mu = w^\top\mu` and
+is an inequality in expected return. For a law-invariant coherent risk
+measure :math:`\rho` it reduces to a two-dimensional problem in the
+*reduced coordinates* :math:`\tilde\mu = w^\top\mu` and
 :math:`\tilde\gamma = w^\top\gamma`. The minimum-dispersion weights that
 realise a given :math:`(\tilde\mu, \tilde\gamma)` are
 
@@ -24,8 +25,18 @@ realise a given :math:`(\tilde\mu, \tilde\gamma)` are
 and the realised dispersion is
 :math:`g(\tilde\mu, \tilde\gamma) = [\tilde\mu\;\tilde\gamma\;1] A^{-1}
 [\tilde\mu\;\tilde\gamma\;1]^\top`. The map
-:math:`(\tilde\mu, \tilde\gamma) \mapsto \rho` is the **efficient surface**;
-its lower envelope under the return constraint is the **efficient frontier**.
+:math:`(\tilde\mu, \tilde\gamma) \mapsto \rho` is the **efficient surface**.
+Let :math:`R_{\mathrm{eq}}(m)` be the minimum risk on
+:math:`w^\top e = 1` and :math:`E[w^\top X] = m`.
+That level set is :math:`\tilde\mu + \tilde\gamma E[Y] = m` when
+:math:`E[Y]` is finite, and :math:`\tilde\mu = m` when
+:math:`\tilde\gamma = 0` and :math:`E[\sqrt{Y}]` is finite.
+Let :math:`m^*` minimise :math:`R_{\mathrm{eq}}`.
+The inequality has value :math:`R_{\mathrm{eq}}(\max(m, m^*))`.
+Only the branch :math:`m \ge m^*` is the efficient frontier.
+The full graph of :math:`R_{\mathrm{eq}}` is the minimum-risk curve.
+``efficient_frontier`` returns that exact-return curve, including
+targets :math:`m < m^*`, which are mean-risk dominated.
 
 The inverse formulae hold when :math:`A` is nonsingular, that is when
 :math:`r = \operatorname{rank}[\mu\;\gamma\;e] = 3`. If :math:`r < 3`, the
@@ -71,11 +82,13 @@ class EfficientSurface(eqx.Module):
 
 
 class EfficientFrontier(eqx.Module):
-    r"""Mean-risk efficient frontier: minimum risk per target expected return.
+    r"""Exact-return curve: minimum risk on :math:`E[w^\top X] = m`.
 
-    Each entry is the solution of the reduced problem on the constraint line
+    Each entry solves the reduced problem on
     :math:`\tilde\mu + \tilde\gamma E[Y] = m`, including the realised
     portfolio ``weights`` of shape ``(K, d)``.
+    A target below the global minimum-risk return is mean-risk dominated.
+    The branch at and above that return is the efficient frontier.
     """
 
     expected_return: Array
@@ -482,15 +495,36 @@ class MeanRiskProblem(eqx.Module):
         gamma_bounds: tuple[float, float],
         n_iter: int = 48,
     ) -> EfficientFrontier:
-        r"""Minimum risk for each target expected return in ``returns``.
+        r"""Return the exact-return curve for the targets in ``returns``.
 
-        For every target :math:`m`, minimises the risk along the part of
-        :math:`\tilde\mu + \tilde\gamma E[Y] = m` that lies in the reachable
-        set and in ``gamma_bounds``. When the reachable set is a plane this
-        is golden-section search in :math:`\tilde\gamma`. When it is a line,
-        the return constraint selects one point of the line, or the whole
-        line if the return is constant there. A constant return that misses
-        the line, and any target off the reachable set, is infeasible.
+        For each target :math:`m` this minimises risk subject to
+        :math:`w^\top e = 1` and :math:`E[w^\top X] = m`.
+        The curve is the minimum-risk curve.
+        It is convex in :math:`m` and is minimised at a global
+        minimum-risk return :math:`m^*`.
+        Points with :math:`m < m^*` are mean-risk dominated.
+        Only the branch :math:`m \ge m^*` is the efficient frontier.
+        The inequality :math:`E[w^\top X] \ge m` has the curve's value at
+        :math:`\max(m, m^*)`.
+
+        ``gamma_bounds`` constrains the scalar
+        :math:`\tilde\gamma = w^\top\gamma`.
+        It does not constrain the vector :math:`\gamma`, and it is not a
+        search hint.
+        The bound is not part of the theory.
+        On a reachable plane, if the bound excludes the unconstrained
+        minimiser, the result is the constrained optimum on the interval
+        and no warning is raised.
+
+        The search uses the part of
+        :math:`\tilde\mu + \tilde\gamma E[Y] = m` that lies in the
+        reachable set and in ``gamma_bounds``.
+        When the reachable set is a plane this is golden-section search in
+        :math:`\tilde\gamma`.
+        When it is a line, the return constraint selects one point of the
+        line, or the whole line if the return is constant there.
+        A constant return that misses the line, and any target off the
+        reachable set, is infeasible.
         When the reachable set is a point, that portfolio is returned for
         its own expected return and every other return is infeasible.
 
