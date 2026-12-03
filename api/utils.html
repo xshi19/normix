@@ -492,7 +492,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_CLAMP_LO"><code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_LO</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_P_MAX"><code class="docutils literal notranslate"><span class="pre">GIG_P_MAX</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.B_POST_FLOOR"><code class="docutils literal notranslate"><span class="pre">B_POST_FLOOR</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.ALPHA_MOMENT_MARGIN"><code class="docutils literal notranslate"><span class="pre">ALPHA_MOMENT_MARGIN</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.EM_REFERENCE_PRODUCT"><code class="docutils literal notranslate"><span class="pre">EM_REFERENCE_PRODUCT</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.ALPHA_MIN_MARGIN"><code class="docutils literal notranslate"><span class="pre">ALPHA_MIN_MARGIN</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.SIGMA_REG"><code class="docutils literal notranslate"><span class="pre">SIGMA_REG</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.MOMENT_CANCEL_ATOL"><code class="docutils literal notranslate"><span class="pre">MOMENT_CANCEL_ATOL</span></code></a></li>
@@ -829,16 +829,9 @@ Positive prior scales, including those below this floor, are preserved.</p>
 </dd></dl>
 
 <dl class="py data">
-<dt class="sig sig-object py" id="normix.utils.constants.ALPHA_MOMENT_MARGIN">
-<span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">ALPHA_MOMENT_MARGIN</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.1</span></span><a class="headerlink" href="#normix.utils.constants.ALPHA_MOMENT_MARGIN" title="Link to this definition">#</a></dt>
-<dd><p>Lower floor on the (α−1) denominator of the VG/NInvG prior reconstruction
-moment β/(α−1) in <cite>compute_eta_from_model</cite>. The Gamma inverse moment
-E[1/Y] (VG) and the InverseGamma forward moment E[Y] (NInvG) both equal
-β/(α−1) and diverge to +∞ as α↓1 (and the bare closed form turns <em>negative</em>
-for α&lt;1). Flooring the denominator keeps the reconstructed moment finite,
-positive, and continuous, while leaving the well-conditioned α&gt;1+margin
-regime exact. Only this single moment is regularized — E[log Y] and the
-other finite moment keep their exact closed forms.</p>
+<dt class="sig sig-object py" id="normix.utils.constants.EM_REFERENCE_PRODUCT">
+<span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">EM_REFERENCE_PRODUCT</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">11.0</span></span><a class="headerlink" href="#normix.utils.constants.EM_REFERENCE_PRODUCT" title="Link to this definition">#</a></dt>
+<dd><p>Minimum mixing-moment product when EM substitutes a divergent VG/NInvG moment.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -863,7 +856,7 @@ Above this threshold, statistic producers store moments with origin = μ.</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="normix.utils.constants.SAFE_DENOMINATOR">
 <span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">SAFE_DENOMINATOR</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1e-10</span></span><a class="headerlink" href="#normix.utils.constants.SAFE_DENOMINATOR" title="Link to this definition">#</a></dt>
-<dd><p>Magnitude floor for D = 1 − E[1/Y]·E[Y] in the M-step (applied as −max(<code class="docutils literal notranslate"><span class="pre">|D|</span></code>, floor))</p>
+<dd><p>Magnitude floor for near-singular normal M-step denominators.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1415,7 +1408,7 @@ documentation site aesthetic.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_CLAMP_LO"><code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_LO</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_P_MAX"><code class="docutils literal notranslate"><span class="pre">GIG_P_MAX</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.B_POST_FLOOR"><code class="docutils literal notranslate"><span class="pre">B_POST_FLOOR</span></code></a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.ALPHA_MOMENT_MARGIN"><code class="docutils literal notranslate"><span class="pre">ALPHA_MOMENT_MARGIN</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.EM_REFERENCE_PRODUCT"><code class="docutils literal notranslate"><span class="pre">EM_REFERENCE_PRODUCT</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.ALPHA_MIN_MARGIN"><code class="docutils literal notranslate"><span class="pre">ALPHA_MIN_MARGIN</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.SIGMA_REG"><code class="docutils literal notranslate"><span class="pre">SIGMA_REG</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.MOMENT_CANCEL_ATOL"><code class="docutils literal notranslate"><span class="pre">MOMENT_CANCEL_ATOL</span></code></a></li>

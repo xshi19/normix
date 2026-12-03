@@ -572,6 +572,12 @@ E[X X^\top Y^{-1} | \theta_0] &amp;= \Sigma_0
 <p>The penalized maximum likelihood thus amounts to a <strong>linear shrinkage</strong> of the
 conditional expectation parameters toward the prior <span class="math notranslate nohighlight">\(\theta_0\)</span>. The
 M-step is identical to the standard EM algorithm (see <a class="reference internal" href="em_algorithm.html#equation-m-step">(3)</a>).</p>
+<p>With per-field shrinkage, <code class="docutils literal notranslate"><span class="pre">Shrinkage</span></code> requires a common <span class="math notranslate nohighlight">\(\tau\)</span> for
+<span class="math notranslate nohighlight">\(E[1/Y]\)</span>, <span class="math notranslate nohighlight">\(E[Y]\)</span>, and <span class="math notranslate nohighlight">\(E[\log Y]\)</span>. Their convex combination then gives
+the three moments of the same mixture of the prior and conditional laws,
+so <span class="math notranslate nohighlight">\(E[1/Y]E[Y]\ge 1\)</span>. Separate weights could combine a small <span class="math notranslate nohighlight">\(E[1/Y]\)</span>
+from one law with a small <span class="math notranslate nohighlight">\(E[Y]\)</span> from the other. Gaussian and latent-factor
+statistics may each use a different weight.</p>
 <p>Furthermore, the linear relationship between <span class="math notranslate nohighlight">\(\Sigma_{k+1}\)</span> and
 <span class="math notranslate nohighlight">\(\hat{\eta}_6^{(k)}\)</span> implies that <span class="math notranslate nohighlight">\(\Sigma_{k+1}\)</span> is shrunk
 toward <span class="math notranslate nohighlight">\(\Sigma_0\)</span> directly. By choosing an appropriate

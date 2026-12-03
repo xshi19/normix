@@ -570,7 +570,7 @@ and make their attributes traceable).</p>
 <span class="n">m_step</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span>                        <span class="o">-&gt;</span> <span class="n">MarginalMixture</span>       <span class="c1"># full update</span>
 <span class="n">m_step_normal</span><span class="p">(</span><span class="n">eta</span><span class="p">)</span>                       <span class="o">-&gt;</span> <span class="n">MarginalMixture</span>       <span class="c1"># MCECM cycle 1</span>
 <span class="n">m_step_subordinator</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span>           <span class="o">-&gt;</span> <span class="n">MarginalMixture</span>       <span class="c1"># MCECM cycle 2</span>
-<span class="n">compute_eta_from_model</span><span class="p">()</span>                 <span class="o">-&gt;</span> <span class="n">stats</span> <span class="n">pytree</span>          <span class="c1"># incremental warm-start</span>
+<span class="n">compute_eta_from_model</span><span class="p">()</span>                 <span class="o">-&gt;</span> <span class="n">stats</span> <span class="n">pytree</span>          <span class="c1"># public prior moments</span>
 <span class="n">em_convergence_params</span><span class="p">()</span>                  <span class="o">-&gt;</span> <span class="n">pytree</span>                <span class="c1"># hybrid-RMS diagnostic</span>
 </pre></div>
 </div>
@@ -806,9 +806,8 @@ M-step solves</p>
 <span class="math notranslate nohighlight">\(E[X X^\top/Y]\)</span> leaf shrinks <strong>only</strong> <span class="math notranslate nohighlight">\(\Sigma_{k+1}\)</span>.</p></li>
 <li><p><strong>Composition with running rules.</strong> Replace <span class="math notranslate nohighlight">\(\hat\eta_k\)</span> by
 <span class="math notranslate nohighlight">\(\mathrm{base}(\eta_{k-1},\hat\eta_k)\)</span> — Robbins–Monro, EWMA,
-sample-weighted, etc. Each leaf of η is updated by an independent
-affine map; <code class="docutils literal notranslate"><span class="pre">affine_combine</span></code> already handles <code class="docutils literal notranslate"><span class="pre">tree.map</span></code>-broadcast
-weights.</p></li>
+or sample-weighted updates. <code class="docutils literal notranslate"><span class="pre">affine_combine</span></code> applies the weights
+to the corresponding fields.</p></li>
 </ol>
 </section>
 <section id="the-combinator">
@@ -831,8 +830,11 @@ weights.</p></li>
 <p><code class="docutils literal notranslate"><span class="pre">Shrinkage</span></code> lives one level above <code class="docutils literal notranslate"><span class="pre">AffineRule</span></code>: even though its action
 on η is affine, its <code class="docutils literal notranslate"><span class="pre">base</span></code> may be an arbitrary <code class="docutils literal notranslate"><span class="pre">EtaUpdateRule</span></code> (including
 non-affine predictors).</p>
-<p>The combinator detects per-field τ via <code class="docutils literal notranslate"><span class="pre">type(tau)</span> <span class="pre">is</span> <span class="pre">type(eta0)</span></code>, so the
-same code works for both <code class="docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code> and <code class="docutils literal notranslate"><span class="pre">FactorMixtureStats</span></code>.</p>
+<p>For both <code class="docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code> and <code class="docutils literal notranslate"><span class="pre">FactorMixtureStats</span></code>, the constructor
+requires the same τ for <code class="docutils literal notranslate"><span class="pre">E_inv_Y</span></code>, <code class="docutils literal notranslate"><span class="pre">E_Y</span></code>, and <code class="docutils literal notranslate"><span class="pre">E_log_Y</span></code>. Each Gaussian
+or latent-factor field can have its own weight. A mismatch raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for concrete weights and triggers <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> for
+traced weights, including when the fitter supplies the target.</p>
 </section>
 <section id="why-a-combinator-not-shrunkx-copies">
 <h3>4.3 Why a combinator (not <code class="docutils literal notranslate"><span class="pre">ShrunkX</span></code> copies)<a class="headerlink" href="#why-a-combinator-not-shrunkx-copies" title="Link to this heading">#</a></h3>
@@ -878,10 +880,9 @@ assumptions at the fitter level.</p>
 </section>
 <section id="shrinkage-targets">
 <h3>4.5 Shrinkage targets<a class="headerlink" href="#shrinkage-targets" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">normix/fitting/shrinkage_targets.py</span></code> provides four constructors. Each
-returns a complete six-field <code class="docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code>, even when the user
-intends to shrink only one statistic — keeping the public contract
-“η₀ is always a full prior” simple.</p>
+<p>The four <code class="docutils literal notranslate"><span class="pre">eta0_*</span></code> builders return the model’s exact expectations. Full and
+univariate models return six statistics. For factor models, <code class="docutils literal notranslate"><span class="pre">eta0_from_model</span></code>
+also returns the four latent-factor statistics.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Builder</p></th>
@@ -904,11 +905,31 @@ intends to shrink only one statistic — keeping the public contract
 </tbody>
 </table>
 </div>
-<p>The dispersion-substitution variants reuse the model’s
-<span class="math notranslate nohighlight">\((\mu, \gamma, p, a, b)\)</span> to fill the other five fields, so the result
-is still a coherent prior expectation parameter — the user’s per-field
-<code class="docutils literal notranslate"><span class="pre">tau</span></code> then decides which fields are actually shrunk. Inverting a target
-is <code class="docutils literal notranslate"><span class="pre">type(model).from_expectation(eta0_isotropic(model,</span> <span class="pre">σ²))</span></code>.</p>
+<p>The dispersion-substitution builders use the supplied <span class="math notranslate nohighlight">\(\Sigma_0\)</span> and keep the
+model’s location, skewness and subordinator. As in <code class="docutils literal notranslate"><span class="pre">compute_eta_from_model()</span></code>,
+a nonexistent moment is <span class="math notranslate nohighlight">\(+\infty\)</span>. In particular, for <span class="math notranslate nohighlight">\(\alpha\le1\)</span> the VG
+inverse moment <span class="math notranslate nohighlight">\(E[1/Y]\)</span> and the NInvG forward moment <span class="math notranslate nohighlight">\(E[Y]\)</span> diverge.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Shrinkage(base,</span> <span class="pre">tau=tau)</span></code> uses the fitter’s finite reference to the initial
+model. EM uses the same reference to initialize running statistics and to
+reconstruct them after inner minibatch iterations. An explicit <code class="docutils literal notranslate"><span class="pre">eta0</span></code> must
+have finite entries.</p>
+<p>For VG and NInvG at <span class="math notranslate nohighlight">\(0&lt;\alpha\le1\)</span>, EM keeps <span class="math notranslate nohighlight">\(E[\log Y]\)</span> and the finite
+mixing moment <span class="math notranslate nohighlight">\(\alpha/\beta\)</span> at the fitted shape. It substitutes
+<span class="math notranslate nohighlight">\(\max(11\beta/\alpha,\,\beta\exp(-\psi(\alpha)))\)</span> for the divergent moment
+and builds the location and factor statistics from these finite values.
+Here <span class="math notranslate nohighlight">\(\psi\)</span> is the digamma function. The first bound keeps the product at
+least 11. The second gives <span class="math notranslate nohighlight">\(E[1/Y]\ge\exp(-E[\log Y])\)</span> for VG and
+<span class="math notranslate nohighlight">\(E[Y]\ge\exp(E[\log Y])\)</span> for NInvG. If the bound exceeds floating-point
+range, EM reports an error. For <span class="math notranslate nohighlight">\(\alpha&gt;1\)</span> it uses all exact moments.</p>
+<p>The normal M-step rejects
+nonfinite statistics, nonpositive mixing moments <span class="math notranslate nohighlight">\(E[Y]\)</span> or <span class="math notranslate nohighlight">\(E[1/Y]\)</span>, and
+violations of <span class="math notranslate nohighlight">\(E[Y]E[1/Y]\ge1\)</span> beyond roundoff. The factor M-step also
+requires a nonsingular Schur block that is positive definite up to roundoff.
+A violation raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> eagerly. Under tracing, both the M-step
+and the shrinkage constructor use <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code>. With the default
+<code class="docutils literal notranslate"><span class="pre">EQX_ON_ERROR=raise</span></code>, <code class="docutils literal notranslate"><span class="pre">equinox.filter_jit</span></code> reports
+<code class="docutils literal notranslate"><span class="pre">equinox.EquinoxRuntimeError</span></code>. Plain <code class="docutils literal notranslate"><span class="pre">jax.jit</span></code> wraps the callback error
+and preserves the diagnostic message.</p>
 </section>
 <section id="choosing-tau-and-sigma-0">
 <h3>4.6 Choosing <span class="math notranslate nohighlight">\(\tau\)</span> and <span class="math notranslate nohighlight">\(\Sigma_0\)</span><a class="headerlink" href="#choosing-tau-and-sigma-0" title="Link to this heading">#</a></h3>

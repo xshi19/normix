@@ -439,7 +439,8 @@
 <span class="sd">           + \gamma_0\gamma_0^\top E[Y\mid\theta_0]</span>
 <span class="sd">           + \mu_0\gamma_0^\top + \gamma_0\mu_0^\top.</span>
 
-<span class="sd">All four constructors return a complete six-field</span>
+<span class="sd">The constructors return exact moments, including :math:`+\infty` for</span>
+<span class="sd">nonexistent moments. Full-covariance models return a six-field</span>
 <span class="sd">:class:`~normix.fitting.eta.NormalMixtureEta`. The Σ-only variants reuse</span>
 <span class="sd">the model&#39;s own :math:`(\mu, \gamma, p, a, b)` to fill the other five</span>
 <span class="sd">fields, keeping the public contract simple (&quot;``eta0`` is always a full</span>
@@ -453,10 +454,12 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.eta</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">_moment_origin</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.gamma</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gamma</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.inverse_gamma</span><span class="w"> </span><span class="kn">import</span> <span class="n">InverseGamma</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.eta</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixtureEta</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>  <span class="c1"># pragma: no cover</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">MarginalMixture</span><span class="p">,</span> <span class="n">NormalMixture</span>
 
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
@@ -467,23 +470,31 @@
 <span class="p">]</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_em_reference_eta</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="s2">&quot;MarginalMixture&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Build the running-state or shrinkage reference at the model&#39;s own shape.&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">subordinator</span><span class="p">(),</span> <span class="p">(</span><span class="n">Gamma</span><span class="p">,</span> <span class="n">InverseGamma</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">_prior_eta</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">sigma</span><span class="p">(),</span> <span class="n">em_reference</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">compute_eta_from_model</span><span class="p">()</span>
+
+
 <div class="viewcode-block" id="eta0_from_model">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.shrinkage_targets.eta0_from_model">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">eta0_from_model</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="s2">&quot;NormalMixture&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">eta0_from_model</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="s2">&quot;MarginalMixture&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Prior :math:`\eta_0` equal to the model&#39;s current expectation parameters.</span>
 
-<span class="sd">    Equivalent to ``model.compute_eta_from_model()``.</span>
+<span class="sd">    Equivalent to ``model.compute_eta_from_model()``, including :math:`+\infty`</span>
+<span class="sd">    for nonexistent moments.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    model : NormalMixture</span>
+<span class="sd">    model : MarginalMixture</span>
 <span class="sd">        Source model; the prior reuses its :math:`(\mu, \gamma, \Sigma)`</span>
 <span class="sd">        and subordinator parameters.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    NormalMixtureEta</span>
-<span class="sd">        Six-statistic expectation pytree with an explicit origin.</span>
+<span class="sd">        Expectation pytree with an explicit origin and the model&#39;s statistic layout.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">compute_eta_from_model</span><span class="p">()</span></div>
 
@@ -517,27 +528,11 @@
 <span class="sd">        Six-statistic expectation pytree with an explicit origin with ``E_XXT_inv_Y`` rebuilt from</span>
 <span class="sd">        ``Sigma0``.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">NormalMixture</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">&quot;Dispersion-substitution targets require a full or univariate mixture&quot;</span><span class="p">)</span>
     <span class="n">Sigma0</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">Sigma0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-    <span class="n">j</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_joint</span>
-    <span class="n">mu</span><span class="p">,</span> <span class="n">gamma</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">mu</span><span class="p">,</span> <span class="n">j</span><span class="o">.</span><span class="n">gamma</span>
-
-    <span class="n">E_log_Y</span><span class="p">,</span> <span class="n">E_inv_Y</span><span class="p">,</span> <span class="n">E_Y</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_subordinator_expectations</span><span class="p">()</span>
-    <span class="n">origin</span> <span class="o">=</span> <span class="n">_moment_origin</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">E_inv_Y</span><span class="p">)</span>
-    <span class="n">mu</span> <span class="o">=</span> <span class="n">mu</span> <span class="o">-</span> <span class="n">origin</span>
-
-    <span class="k">return</span> <span class="n">NormalMixtureEta</span><span class="p">(</span>
-        <span class="n">origin</span><span class="o">=</span><span class="n">origin</span><span class="p">,</span>
-        <span class="n">E_inv_Y</span><span class="o">=</span><span class="n">E_inv_Y</span><span class="p">,</span>
-        <span class="n">E_Y</span><span class="o">=</span><span class="n">E_Y</span><span class="p">,</span>
-        <span class="n">E_log_Y</span><span class="o">=</span><span class="n">E_log_Y</span><span class="p">,</span>
-        <span class="n">E_X</span><span class="o">=</span><span class="n">mu</span> <span class="o">+</span> <span class="n">gamma</span> <span class="o">*</span> <span class="n">E_Y</span><span class="p">,</span>
-        <span class="n">E_X_inv_Y</span><span class="o">=</span><span class="n">mu</span> <span class="o">*</span> <span class="n">E_inv_Y</span> <span class="o">+</span> <span class="n">gamma</span><span class="p">,</span>
-        <span class="n">E_XXT_inv_Y</span><span class="o">=</span><span class="p">(</span><span class="n">Sigma0</span>
-                     <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">mu</span><span class="p">)</span> <span class="o">*</span> <span class="n">E_inv_Y</span>
-                     <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">gamma</span><span class="p">,</span> <span class="n">gamma</span><span class="p">)</span> <span class="o">*</span> <span class="n">E_Y</span>
-                     <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">gamma</span><span class="p">)</span>
-                     <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">gamma</span><span class="p">,</span> <span class="n">mu</span><span class="p">)),</span>
-    <span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">_prior_eta</span><span class="p">(</span><span class="n">Sigma0</span><span class="p">,</span> <span class="n">group_cross</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></div>
 
 
 

@@ -633,9 +633,7 @@ posterior averages, and <span class="math notranslate nohighlight">\(E[Y]\)</spa
 (<span class="math notranslate nohighlight">\(E[\log Y], E[Y]\)</span>), NIG (<span class="math notranslate nohighlight">\(E[Y], E[1/Y]\)</span>), and GH (all three).
 Only NInvG (<span class="math notranslate nohighlight">\(E[1/Y], E[\log Y]\)</span>) treats <span class="math notranslate nohighlight">\(E[Y]\)</span> as an
 extrapolation — and its <span class="math notranslate nohighlight">\(E[Y]=\beta/(\alpha-1)\)</span> may not exist
-(<span class="math notranslate nohighlight">\(\alpha\le 1\)</span>; <code class="docutils literal notranslate"><span class="pre">normix</span></code> floors the denominator at
-<code class="docutils literal notranslate"><span class="pre">ALPHA_MOMENT_MARGIN</span></code>, so a pinned “<span class="math notranslate nohighlight">\(E[Y]\)</span>” would silently use
-the floored surrogate). The geometric gauge <span class="math notranslate nohighlight">\(\exp E[\log Y]=1\)</span>
+(<span class="math notranslate nohighlight">\(\alpha\le 1\)</span>). In that case the public moment is <span class="math notranslate nohighlight">\(+\infty\)</span>. The geometric gauge <span class="math notranslate nohighlight">\(\exp E[\log Y]=1\)</span>
 is the mirror image: matched for VG, NInvG, GH, extrapolated for
 NIG, and it always exists.</p></li>
 <li><p><strong><span class="math notranslate nohighlight">\(\lvert\Sigma\rvert=1\)</span>, <span class="math notranslate nohighlight">\(\mathrm{tr}(\Sigma)=d\)</span>:
@@ -959,8 +957,7 @@ candidate — an online-EM option that re-gauges model and running
 η together, closing the Phase 3 gauge-explosion problem without
 biasing the recursion.</p></li>
 <li><p>NInvG: if the <span class="math notranslate nohighlight">\(E[Y]=1\)</span> gauge is adopted, its display must fall
-back to the geometric gauge when <span class="math notranslate nohighlight">\(\alpha\le 1+\)</span> margin rather
-than silently using the floored moment.</p></li>
+back to the geometric gauge when <span class="math notranslate nohighlight">\(\alpha\le 1\)</span>, where the public mean diverges.</p></li>
 </ul>
 </section>
 <section id="what-this-is-not-asking-normix-to-do">

@@ -637,19 +637,21 @@
 <span class="sd">    base : EtaUpdateRule</span>
 <span class="sd">        Base rule that produces the unshrunk update</span>
 <span class="sd">        :math:`\mathrm{base}(\eta_{t-1}, \hat\eta)`.</span>
-<span class="sd">    eta0 : NormalMixtureEta</span>
-<span class="sd">        Prior expectation parameters (shrinkage target). Must be a complete</span>
-<span class="sd">        stats pytree of the same type as ``eta_prev`` / ``eta_new``.</span>
+<span class="sd">    eta0 : NormalMixtureEta, optional</span>
+<span class="sd">        Finite prior statistics of the same type as ``eta_prev`` and ``eta_new``.</span>
+<span class="sd">        With ``None``, the fitter builds a finite reference from the initial model.</span>
 <span class="sd">    tau : float, jax.Array, or NormalMixtureEta</span>
 <span class="sd">        Shrinkage strength.</span>
 
 <span class="sd">        * **scalar** — uniform shrinkage on every sufficient statistic;</span>
 <span class="sd">          matches the penalised-MLE in</span>
 <span class="sd">          :doc:`/theory/shrinkage`.</span>
-<span class="sd">        * **stats pytree** (e.g. :class:`NormalMixtureEta` with scalar</span>
-<span class="sd">          leaves) — per-field shrinkage. Setting all but one leaf to</span>
-<span class="sd">          ``0`` shrinks only that statistic (e.g. ``Σ`` alone via the</span>
-<span class="sd">          ``E_XXT_inv_Y`` field).</span>
+<span class="sd">        * **stats pytree** — ``E_inv_Y``, ``E_Y``, and ``E_log_Y`` must have</span>
+<span class="sd">          the same weight so their convex combination uses one mixing law.</span>
+<span class="sd">          Gaussian and latent-factor fields can have independent weights.</span>
+<span class="sd">          Unequal subordinator weights raise :class:`ValueError` at</span>
+<span class="sd">          construction. Under tracing, ``equinox.error_if`` checks the weights</span>
+<span class="sd">          at runtime.</span>
 
 <span class="sd">    Examples</span>
 <span class="sd">    --------</span>
@@ -688,13 +690,26 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">base</span><span class="p">:</span> <span class="n">EtaUpdateRule</span><span class="p">,</span>
-        <span class="n">eta0</span><span class="p">,</span>
+        <span class="n">eta0</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">tau</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.5</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">base</span> <span class="o">=</span> <span class="n">base</span>
+        <span class="k">if</span> <span class="n">eta0</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">invalid</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">jnp</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="o">~</span><span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">leaves</span><span class="p">(</span><span class="n">eta0</span><span class="p">)]))</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="s2">&quot;Shrinkage requires finite target statistics&quot;</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">invalid</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">Tracer</span><span class="p">):</span>
+                <span class="n">eta0</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">error_if</span><span class="p">(</span><span class="n">eta0</span><span class="p">,</span> <span class="n">invalid</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="nb">bool</span><span class="p">(</span><span class="n">invalid</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">eta0</span> <span class="o">=</span> <span class="n">eta0</span>
-        <span class="c1"># τ is per-field iff it has the same pytree type as eta0.</span>
-        <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">tau</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">type</span><span class="p">(</span><span class="n">eta0</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">):</span>
+            <span class="n">unequal</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">any</span><span class="p">((</span><span class="n">tau</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">!=</span> <span class="n">tau</span><span class="o">.</span><span class="n">E_Y</span><span class="p">)</span> <span class="o">|</span> <span class="p">(</span><span class="n">tau</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">!=</span> <span class="n">tau</span><span class="o">.</span><span class="n">E_log_Y</span><span class="p">))</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="s2">&quot;Shrinkage requires the same tau for E_inv_Y, E_Y, and E_log_Y&quot;</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">unequal</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">Tracer</span><span class="p">):</span>
+                <span class="n">tau</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">error_if</span><span class="p">(</span><span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">,</span> <span class="n">tau</span><span class="p">),</span> <span class="n">unequal</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="nb">bool</span><span class="p">(</span><span class="n">unequal</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">eta0</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">))</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">tau</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">type</span><span class="p">(</span><span class="n">eta0</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">=</span> <span class="n">tau</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
@@ -706,6 +721,8 @@
 
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eta_prev</span><span class="p">,</span> <span class="n">eta_new</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">eta0</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;A model-based shrinkage target must be initialized by the fitter&quot;</span><span class="p">)</span>
         <span class="n">eta_base</span><span class="p">,</span> <span class="n">state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">base</span><span class="p">(</span><span class="n">eta_prev</span><span class="p">,</span> <span class="n">eta_new</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">,</span> <span class="n">state</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">eta0</span><span class="p">):</span>

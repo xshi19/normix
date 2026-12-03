@@ -1257,7 +1257,7 @@ GH <span class="math notranslate nohighlight">\(\kappa\)</span> is higher becaus
 <span class="math notranslate nohighlight">\(\kappa_{\mathrm{lev}}\)</span> agrees; extra <span class="math notranslate nohighlight">\((p,a,b)\)</span> flexibility
 does not create a linear signal.</p>
 <p><strong>VG <span class="math notranslate nohighlight">\(\kappa\)</span> is smaller because the density clamp binds.</strong>
-This is not the moment floor that keeps <span class="math notranslate nohighlight">\(E[Y]\)</span> finite. For
+For
 Gamma mixing, <span class="math notranslate nohighlight">\(E[Y]=\alpha/\beta\)</span> is finite for every
 <span class="math notranslate nohighlight">\(\alpha,\beta&gt;0\)</span>. The clamp restricts the <em>marginal density of
 <span class="math notranslate nohighlight">\(X\)</span></em>. Near <span class="math notranslate nohighlight">\(x=\mu\)</span>,</p>
@@ -1284,10 +1284,10 @@ arithmetic floor.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ALPHA_MOMENT_MARGIN</span></code></p></td>
-<td><p>prior <span class="math notranslate nohighlight">\(E[1/Y]=\beta/(\alpha-1)\)</span></p></td>
-<td><p>keeps that <em>inverse</em> moment finite when <span class="math notranslate nohighlight">\(\alpha\le 1\)</span></p></td>
-<td><p>does not touch <span class="math notranslate nohighlight">\(E[Y]=\alpha/\beta\)</span>; does not bound <span class="math notranslate nohighlight">\(f(x)\)</span></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">EM_REFERENCE_PRODUCT</span></code></p></td>
+<td><p>VG prior reconstruction for EM</p></td>
+<td><p>sets a lower bound of 11 on <span class="math notranslate nohighlight">\(E[Y]E[1/Y]\)</span> when EM substitutes the divergent inverse moment</p></td>
+<td><p>applies only to fitting statistics</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">B_POST_FLOOR</span></code></p></td>
 <td><p>E-step <span class="math notranslate nohighlight">\(b_{\mathrm{post}}\)</span></p></td>

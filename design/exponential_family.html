@@ -617,7 +617,8 @@ That GH solve is still numerical.</p>
 <span class="math notranslate nohighlight">\(\mathbb{E}[Y]\,\mathbb{E}[1/Y] \ge 1\)</span>.
 The update sets <span class="math notranslate nohighlight">\(D = 1 - \mathbb{E}[Y]\,\mathbb{E}[1/Y]\)</span> and floors <span class="math notranslate nohighlight">\(|D|\)</span> at
 <code class="docutils literal notranslate"><span class="pre">SAFE_DENOMINATOR</span></code>.
-A violation of the product bound is not rejected.
+Nonfinite statistics or a product below one beyond roundoff raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+on concrete inputs and trigger <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> under tracing.
 The scatter must stay positive definite, or the Cholesky factor fails.</p>
 <p>Subordinator bounds on the pytree path:</p>
 <ul class="simple">

@@ -700,14 +700,15 @@
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;GIG-layout :math:`(E[\log X], E[1/X], E[X])` as :math:`(\eta_{\mathrm{fin}}, m, v)`.</span>
 
 <span class="sd">        :math:`E[X]=\beta/(\alpha-1)` for :math:`\alpha&gt;1` and :math:`+\infty`</span>
-<span class="sd">        for :math:`0&lt;\alpha\le 1`. ``backend`` is accepted for a uniform</span>
-<span class="sd">        subordinator signature; the moments are closed form.</span>
+<span class="sd">        for :math:`0&lt;\alpha\le 1`. For every positive shape,</span>
+<span class="sd">        :math:`E[\log X]=\log\beta-\psi(\alpha)` and :math:`E[1/X]=\alpha/\beta`.</span>
+<span class="sd">        Both backends use these closed forms.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">del</span> <span class="n">backend</span>
         <span class="n">alpha</span><span class="p">,</span> <span class="n">beta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">beta</span>
         <span class="n">E_log</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">beta</span><span class="p">)</span> <span class="o">-</span> <span class="n">jax</span><span class="o">.</span><span class="n">scipy</span><span class="o">.</span><span class="n">special</span><span class="o">.</span><span class="n">digamma</span><span class="p">(</span><span class="n">alpha</span><span class="p">)</span>
         <span class="n">E_inv</span> <span class="o">=</span> <span class="n">alpha</span> <span class="o">/</span> <span class="n">beta</span>
-        <span class="n">m</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">alpha</span> <span class="o">&gt;</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">beta</span> <span class="o">/</span> <span class="p">(</span><span class="n">alpha</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
+        <span class="n">m</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
         <span class="n">eta_fin</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">E_log</span><span class="p">,</span> <span class="n">E_inv</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
         <span class="n">v</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">])</span>
         <span class="k">return</span> <span class="n">eta_fin</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">v</span>

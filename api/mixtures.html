@@ -880,11 +880,12 @@ the subordinator’s own <code class="docutils literal notranslate"><span class=
 Gamma / InverseGamma / InverseGaussian; numerical for GIG).</p>
 <p class="rubric">Notes</p>
 <p>Necessary conditions for a <a class="reference internal" href="fitting.html#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code></a>.
-The normal block needs <span class="math notranslate nohighlight">\(E[Y] &gt; 0\)</span>, <span class="math notranslate nohighlight">\(E[1/Y] &gt; 0\)</span>, and
+The normal block needs finite moments, <span class="math notranslate nohighlight">\(E[Y] &gt; 0\)</span>, <span class="math notranslate nohighlight">\(E[1/Y] &gt; 0\)</span>, and
 <span class="math notranslate nohighlight">\(E[Y] E[1/Y] \ge 1\)</span>.
-<span class="math notranslate nohighlight">\(|D|\)</span> for <span class="math notranslate nohighlight">\(D = 1 - E[Y] E[1/Y]\)</span> is floored at
-<code class="docutils literal notranslate"><span class="pre">SAFE_DENOMINATOR</span></code>.
-A violation is not rejected.
+A material violation raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a> for concrete inputs
+and raises via <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> under tracing. The tolerance on
+<span class="math notranslate nohighlight">\(1-E[Y]E[1/Y]\)</span> is <span class="math notranslate nohighlight">\(8\epsilon\max(1,E[Y]E[1/Y])\)</span>.
+Near zero the denominator is floored in magnitude at <code class="docutils literal notranslate"><span class="pre">SAFE_DENOMINATOR</span></code>.
 The scatter must stay positive definite.</p>
 <p>Variance-gamma needs <span class="math notranslate nohighlight">\(E[Y] &gt; 0\)</span> and
 <span class="math notranslate nohighlight">\(E[\log Y] &lt; \log E[Y]\)</span>.
@@ -1385,7 +1386,9 @@ form; this tractable joint quantity is the natural surrogate.</p>
 <p>When <span class="math notranslate nohighlight">\(\varepsilon\|\mu\|^2|E[1/Y]|\)</span> exceeds
 <a class="reference internal" href="utils.html#normix.utils.constants.MOMENT_CANCEL_ATOL" title="normix.utils.constants.MOMENT_CANCEL_ATOL"><code class="xref py py-data docutils literal notranslate"><span class="pre">MOMENT_CANCEL_ATOL</span></code></a>, those three
 moments are stored about <span class="math notranslate nohighlight">\(\mu\)</span> with an explicit <code class="docutils literal notranslate"><span class="pre">origin</span></code>.
-The M-step restores that origin after reconstructing the covariance.</p>
+Nonexistent moments are reported as <span class="math notranslate nohighlight">\(+\infty\)</span>. EM uses a
+finite internal reference when reconstructing fitting statistics.
+The M-step restores the origin after reconstructing the covariance.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="fitting.html#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a></p>
@@ -1850,7 +1853,11 @@ may override to inject a warm-start.</p>
 <dt class="sig sig-object py" id="normix.mixtures.factor.FactorNormalMixture.m_step_normal">
 <span class="sig-name descname"><span class="pre">m_step_normal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/factor.html#FactorNormalMixture.m_step_normal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.factor.FactorNormalMixture.m_step_normal" title="Link to this definition">#</a></dt>
 <dd><p>M-step for <span class="math notranslate nohighlight">\((\mu, \gamma, F, D)\)</span> only (MCECM cycle 1).</p>
-<p>Subordinator unchanged.</p>
+<p>The moments must be finite, with positive <span class="math notranslate nohighlight">\(E[Y], E[1/Y]\)</span>
+satisfying <span class="math notranslate nohighlight">\(E[Y]E[1/Y] \ge 1\)</span> up to roundoff. The factor
+Schur block must be nonsingular and positive definite up to roundoff.
+Infeasible statistics raise <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a> for concrete inputs
+and raise via <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> under tracing.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.FactorMixtureStats" title="normix.fitting.eta.FactorMixtureStats"><em>FactorMixtureStats</em></a>)</p>
@@ -1886,9 +1893,9 @@ add a warm-start or sanity-check fallback.</p>
 parameters.</p>
 <p>The first six fields use the marginal expectations of the joint
 sufficient statistics under the current <span class="math notranslate nohighlight">\(\Sigma = F F^\top
-+ \mathrm{diag}(D)\)</span>; the four <span class="math notranslate nohighlight">\(Z\)</span>-fields use the same
-deterministic relations as <a class="reference internal" href="#normix.mixtures.factor.FactorNormalMixture.e_step" title="normix.mixtures.factor.FactorNormalMixture.e_step"><code class="xref py py-meth docutils literal notranslate"><span class="pre">e_step()</span></code></a> (§E-Step of the
-theory doc).</p>
++ \mathrm{diag}(D)\)</span>. The latent factor is independent of the
+subordinator. A statistic without a first absolute moment is
+reported as <span class="math notranslate nohighlight">\(+\infty\)</span>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="fitting.html#normix.fitting.eta.FactorMixtureStats" title="normix.fitting.eta.FactorMixtureStats"><em>FactorMixtureStats</em></a></p>
