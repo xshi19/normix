@@ -546,10 +546,9 @@ worked CVaR-reduction loop.</p>
 </section>
 <section id="mean-risk-optimization">
 <h2>Mean-risk optimization<a class="headerlink" href="#mean-risk-optimization" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">MeanRiskProblem</span></code> solves the mean-risk problem
-<span class="math notranslate nohighlight">\(\min_w \rho(w^\top X)\)</span> s.t. <span class="math notranslate nohighlight">\(w^\top e = 1,\, E[w^\top X] \ge m\)</span> by exploiting
-the normal-mixture reduction to two coordinates
-<span class="math notranslate nohighlight">\((\tilde\mu, \tilde\gamma) = (w^\top\mu, w^\top\gamma)\)</span>:</p>
+<p><code class="docutils literal notranslate"><span class="pre">MeanRiskProblem</span></code> reduces the mean-risk problem
+<span class="math notranslate nohighlight">\(\min_w \rho(w^\top X)\)</span> subject to <span class="math notranslate nohighlight">\(w^\top e = 1\)</span> and <span class="math notranslate nohighlight">\(E[w^\top X] \ge m\)</span>
+to the coordinates <span class="math notranslate nohighlight">\((\tilde\mu, \tilde\gamma) = (w^\top\mu, w^\top\gamma)\)</span>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance</span><span class="w"> </span><span class="kn">import</span> <span class="n">MeanRiskProblem</span><span class="p">,</span> <span class="n">CVaR</span>
 
 <span class="n">prob</span> <span class="o">=</span> <span class="n">MeanRiskProblem</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">CVaR</span><span class="p">(</span><span class="mf">0.05</span><span class="p">))</span>
@@ -559,12 +558,19 @@ the normal-mixture reduction to two coordinates
 
 <span class="n">surface</span> <span class="o">=</span> <span class="n">prob</span><span class="o">.</span><span class="n">efficient_surface</span><span class="p">(</span><span class="n">mu_grid</span><span class="p">,</span> <span class="n">gamma_grid</span><span class="p">)</span>
 <span class="n">frontier</span> <span class="o">=</span> <span class="n">prob</span><span class="o">.</span><span class="n">efficient_frontier</span><span class="p">(</span><span class="n">targets</span><span class="p">,</span> <span class="n">gamma_bounds</span><span class="o">=</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">))</span>
-<span class="n">frontier</span><span class="o">.</span><span class="n">weights</span>                   <span class="c1"># realised portfolio weights along the frontier</span>
+<span class="n">frontier</span><span class="o">.</span><span class="n">weights</span>                   <span class="c1"># weights on the exact-return curve</span>
 </pre></div>
 </div>
-<p>The <code class="docutils literal notranslate"><span class="pre">efficient_surface</span></code> is the convex surface of <a class="reference internal" href="../references.html#shi2016"><span class="std std-ref">Shi2016</span></a>
-(Fig. 8); the <code class="docutils literal notranslate"><span class="pre">efficient_frontier</span></code> is the classical risk–return frontier of
-Fig. 9: it minimizes risk at each target expected return. See <a class="reference internal" href="../tutorials/finance/05_mean_risk_optimization.html"><span class="doc">Mean-risk optimization and the efficient surface</span></a> for a worked
+<p><code class="docutils literal notranslate"><span class="pre">efficient_surface</span></code> evaluates the convex surface of <a class="reference internal" href="../references.html#shi2016"><span class="std std-ref">Shi2016</span></a>
+(Fig. 8) on a grid.
+<code class="docutils literal notranslate"><span class="pre">efficient_frontier</span></code> returns the exact-return curve: it minimizes risk
+on <span class="math notranslate nohighlight">\(E[w^\top X] = m\)</span> for each target <span class="math notranslate nohighlight">\(m\)</span>.
+The full curve is the minimum-risk curve.
+It is convex in <span class="math notranslate nohighlight">\(m\)</span>, with a minimum at a global minimum-risk return <span class="math notranslate nohighlight">\(m^*\)</span>.
+The inequality problem has the same value as the curve at <span class="math notranslate nohighlight">\(\max(m, m^*)\)</span>.
+Only the branch <span class="math notranslate nohighlight">\(m \ge m^*\)</span> is the efficient frontier, and a target
+<span class="math notranslate nohighlight">\(m &lt; m^*\)</span> is mean-risk dominated.</p>
+<p>See <a class="reference internal" href="../tutorials/finance/05_mean_risk_optimization.html"><span class="doc">Mean-risk optimization and the efficient surface</span></a> for a worked
 replication across all four mixture families.</p>
 </section>
 <section id="transaction-costs">

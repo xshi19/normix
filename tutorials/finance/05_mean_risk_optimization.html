@@ -625,8 +625,8 @@ dispersion g = 3.1470e-04  vs  wᵀΣw = 3.1470e-04
 <p>Each point of the surface is the <span class="math notranslate nohighlight">\(\operatorname{CVaR}_{95\%}\)</span> of the
 minimum-dispersion portfolio realising <span class="math notranslate nohighlight">\((\tilde\mu, \tilde\gamma)\)</span>, evaluated
 over one shared probability measure of <span class="math notranslate nohighlight">\(Y\)</span>. We frame the grid
-around the efficient frontier — the band of returns a manager actually operates
-in — by first solving for the frontier and bracketing the coordinates it visits.</p>
+around the band of returns a manager actually operates in, and bracket
+the reduced coordinates visited on that band.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">Q</span> <span class="o">=</span> <span class="n">gh</span><span class="o">.</span><span class="n">joint</span><span class="o">.</span><span class="n">subordinator</span><span class="p">()</span><span class="o">.</span><span class="n">quadrature</span><span class="p">()</span>
@@ -692,18 +692,20 @@ needed to realise <span class="math notranslate nohighlight">\((\tilde\mu, \tild
 from the minimum-dispersion vertex. Reaching simultaneously high location and
 skewness requires an aggressive, leveraged portfolio whose dispersion — and
 hence CVaR, which is increasing in <span class="math notranslate nohighlight">\(\tilde\sigma\)</span> — overwhelms the linear gain
-from <span class="math notranslate nohighlight">\(\tilde\mu, \tilde\gamma\)</span>. The valley floor is the efficient region; that
-is exactly what the frontier traces next.</p>
+from <span class="math notranslate nohighlight">\(\tilde\mu, \tilde\gamma\)</span>. The valley floor is the minimum-risk curve
+traced in the next figure.</p>
 </section>
 <section id="figure-9-geometry-of-the-proposition">
 <h2>Figure 9 — geometry of the proposition<a class="headerlink" href="#figure-9-geometry-of-the-proposition" title="Link to this heading">#</a></h2>
-<p>Fix a target return <span class="math notranslate nohighlight">\(m\)</span>: the constraint <span class="math notranslate nohighlight">\(\tilde\mu + \tilde\gamma\,E[Y] = m\)</span> is a
-vertical plane (panel <strong>a</strong>), and its intersection with the surface is a convex
-curve. The <strong>red dot</strong> marks that curve’s minimum — the optimal portfolio for
-<span class="math notranslate nohighlight">\(m\)</span>. Sweeping <span class="math notranslate nohighlight">\(m\)</span> traces the <strong>efficient frontier</strong> as a curve that lies on the
-surface (panel <strong>b</strong>). Re-coordinatizing <span class="math notranslate nohighlight">\(\tilde\mu \to m\)</span> (panel <strong>c</strong>) and
-projecting onto the risk–return plane (panel <strong>d</strong>) recovers the classical
-sideways-parabola frontier.</p>
+<p>For a fixed target return <span class="math notranslate nohighlight">\(m\)</span>, the constraint
+<span class="math notranslate nohighlight">\(\tilde\mu + \tilde\gamma\,E[Y] = m\)</span> is a vertical plane (panel <strong>a</strong>).
+Its intersection with the surface is a convex curve.
+The <strong>red dot</strong> marks that curve’s minimum, the minimum-risk portfolio
+for that exact return. Sweeping <span class="math notranslate nohighlight">\(m\)</span> traces the <strong>minimum-risk curve</strong> on the
+surface (panel <strong>b</strong>). The coordinate change <span class="math notranslate nohighlight">\(\tilde\mu \to m\)</span> (panel <strong>c</strong>) and
+the projection onto the risk–return plane (panel <strong>d</strong>) give the sideways
+parabola. Only the branch <span class="math notranslate nohighlight">\(m \ge m^*\)</span> is the efficient frontier, where <span class="math notranslate nohighlight">\(m^*\)</span> is
+a global minimum-risk return; a target <span class="math notranslate nohighlight">\(m &lt; m^*\)</span> is mean-risk dominated.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fmu</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">frontier</span><span class="o">.</span><span class="n">mu_tilde</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1e3</span>
@@ -772,16 +774,17 @@ sideways-parabola frontier.</p>
 </div>
 </div>
 <div class="cell_output docutils container">
-<img alt="../../_images/c0e7a197bd13469a8d29de890cee80f1ce0957a4d2b8d113ce5434bbfea4c862.png" src="../../_images/c0e7a197bd13469a8d29de890cee80f1ce0957a4d2b8d113ce5434bbfea4c862.png" />
+<img alt="../../_images/2f154e295756ecd3ed135e690cd2c7e5f49aa2c8d5ab5d13fa0a6967dc1c7c3a.png" src="../../_images/2f154e295756ecd3ed135e690cd2c7e5f49aa2c8d5ab5d13fa0a6967dc1c7c3a.png" />
 </div>
 </div>
 </section>
 <section id="does-the-family-matter">
 <h2>Does the family matter?<a class="headerlink" href="#does-the-family-matter" title="Link to this heading">#</a></h2>
-<p>The frontier in panel (d) is <em>gauge-invariant</em> — it lives in observable
-risk–return space — so we can lay the four families on one axis. The thesis
+<p>The minimum-risk curve in panel (d) is <em>gauge-invariant</em>.
+It lives in observable risk–return space, so we can lay the four families
+on one axis. The thesis
 used only the generalized hyperbolic; here we see how the tail and skewness
-assumptions of each subordinator reshape the tail-risk-optimal frontier.</p>
+assumptions of each subordinator reshape that curve.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">targets_cmp</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mf">2e-4</span><span class="p">,</span> <span class="mf">1.4e-3</span><span class="p">,</span> <span class="mi">30</span><span class="p">)</span>
@@ -810,10 +813,10 @@ assumptions of each subordinator reshape the tail-risk-optimal frontier.</p>
 </div>
 </div>
 <p>The families agree on the <em>shape</em> but disagree on the <em>level</em> of tail risk. The
-variance gamma — whose Gamma subordinator has the lightest tail of the four —
-reports the most optimistic frontier, while the heavier-tailed NIG, NInvG, and
-GH price the same returns at higher CVaR. The gap is the cost of mis-specifying
-the tail.</p>
+variance gamma has the lightest subordinator tail of the four.
+It reports the most optimistic minimum-risk curve.
+The heavier-tailed NIG, NInvG, and GH price the same returns at higher CVaR.
+The gap is the cost of mis-specifying the tail.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">summary</span> <span class="o">=</span> <span class="p">{}</span>
@@ -980,11 +983,11 @@ models tilt the allocation differently to control the same tail:</p>
 <span class="math notranslate nohighlight">\((\tilde\mu, \tilde\gamma)\)</span>; <code class="docutils literal notranslate"><span class="pre">MeanRiskProblem</span></code> exposes the reduction exactly,
 with optimal weights, dispersion, and projected return in closed form.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">efficient_surface</span></code> reproduces the convex efficient surface (Fig. 8) and
-<code class="docutils literal notranslate"><span class="pre">efficient_frontier</span></code> the geometry and the classical frontier (Fig. 9), all
+<code class="docutils literal notranslate"><span class="pre">efficient_frontier</span></code> the minimum-risk curve (Fig. 9), both
 from one fitted mixture and one shared subordinator measure.</p></li>
-<li><p>Swapping the subordinator family leaves the frontier’s shape intact but
-moves its level: tail assumptions translate directly into tail-risk-optimal
-allocations.</p></li>
+<li><p>Swapping the subordinator family leaves the minimum-risk curve’s shape
+intact but moves its level: tail assumptions translate directly into
+tail-risk-optimal allocations.</p></li>
 </ul>
 <p>For the mathematics — the monotonicity theorem and the reduction proof — see
 <a class="reference internal" href="../../theory/mean_risk_optimization.html"><span class="doc">Mean-Risk Optimization for Normal Mixture Distributions</span></a>. Transaction-cost rebalancing (local

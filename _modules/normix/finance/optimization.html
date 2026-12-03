@@ -419,16 +419,17 @@
 <span class="sd">Mean-risk portfolio optimization for normal-mixture models.</span>
 
 <span class="sd">For a multivariate normal mixture :math:`X \stackrel{d}{=} \mu + \gamma Y</span>
-<span class="sd">+ \sqrt{Y} Z` with :math:`Z \sim \mathcal{N}(0, \Sigma)`, the mean-risk</span>
-<span class="sd">problem</span>
+<span class="sd">+ \sqrt{Y} Z` with :math:`Z \sim \mathcal{N}(0, \Sigma)` independent of</span>
+<span class="sd">:math:`Y`, the mean-risk problem</span>
 
 <span class="sd">.. math::</span>
 
 <span class="sd">    \min_w \rho(w^\top X) \quad \text{s.t.} \quad</span>
 <span class="sd">    w^\top e = 1, \quad E[w^\top X] \ge m</span>
 
-<span class="sd">reduces — for any coherent risk measure :math:`\rho` — to a two-dimensional</span>
-<span class="sd">problem in the *reduced coordinates* :math:`\tilde\mu = w^\top\mu` and</span>
+<span class="sd">is an inequality in expected return. For a law-invariant coherent risk</span>
+<span class="sd">measure :math:`\rho` it reduces to a two-dimensional problem in the</span>
+<span class="sd">*reduced coordinates* :math:`\tilde\mu = w^\top\mu` and</span>
 <span class="sd">:math:`\tilde\gamma = w^\top\gamma`. The minimum-dispersion weights that</span>
 <span class="sd">realise a given :math:`(\tilde\mu, \tilde\gamma)` are</span>
 
@@ -441,8 +442,18 @@
 <span class="sd">and the realised dispersion is</span>
 <span class="sd">:math:`g(\tilde\mu, \tilde\gamma) = [\tilde\mu\;\tilde\gamma\;1] A^{-1}</span>
 <span class="sd">[\tilde\mu\;\tilde\gamma\;1]^\top`. The map</span>
-<span class="sd">:math:`(\tilde\mu, \tilde\gamma) \mapsto \rho` is the **efficient surface**;</span>
-<span class="sd">its lower envelope under the return constraint is the **efficient frontier**.</span>
+<span class="sd">:math:`(\tilde\mu, \tilde\gamma) \mapsto \rho` is the **efficient surface**.</span>
+<span class="sd">Let :math:`R_{\mathrm{eq}}(m)` be the minimum risk on</span>
+<span class="sd">:math:`w^\top e = 1` and :math:`E[w^\top X] = m`.</span>
+<span class="sd">That level set is :math:`\tilde\mu + \tilde\gamma E[Y] = m` when</span>
+<span class="sd">:math:`E[Y]` is finite, and :math:`\tilde\mu = m` when</span>
+<span class="sd">:math:`\tilde\gamma = 0` and :math:`E[\sqrt{Y}]` is finite.</span>
+<span class="sd">Let :math:`m^*` minimise :math:`R_{\mathrm{eq}}`.</span>
+<span class="sd">The inequality has value :math:`R_{\mathrm{eq}}(\max(m, m^*))`.</span>
+<span class="sd">Only the branch :math:`m \ge m^*` is the efficient frontier.</span>
+<span class="sd">The full graph of :math:`R_{\mathrm{eq}}` is the minimum-risk curve.</span>
+<span class="sd">``efficient_frontier`` returns that exact-return curve, including</span>
+<span class="sd">targets :math:`m &lt; m^*`, which are mean-risk dominated.</span>
 
 <span class="sd">The inverse formulae hold when :math:`A` is nonsingular, that is when</span>
 <span class="sd">:math:`r = \operatorname{rank}[\mu\;\gamma\;e] = 3`. If :math:`r &lt; 3`, the</span>
@@ -493,11 +504,13 @@
 <div class="viewcode-block" id="EfficientFrontier">
 <a class="viewcode-back" href="../../../api/finance.html#normix.finance.optimization.EfficientFrontier">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">EfficientFrontier</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
-<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Mean-risk efficient frontier: minimum risk per target expected return.</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Exact-return curve: minimum risk on :math:`E[w^\top X] = m`.</span>
 
-<span class="sd">    Each entry is the solution of the reduced problem on the constraint line</span>
+<span class="sd">    Each entry solves the reduced problem on</span>
 <span class="sd">    :math:`\tilde\mu + \tilde\gamma E[Y] = m`, including the realised</span>
 <span class="sd">    portfolio ``weights`` of shape ``(K, d)``.</span>
+<span class="sd">    A target below the global minimum-risk return is mean-risk dominated.</span>
+<span class="sd">    The branch at and above that return is the efficient frontier.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="n">expected_return</span><span class="p">:</span> <span class="n">Array</span>
@@ -933,15 +946,36 @@
         <span class="n">gamma_bounds</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
         <span class="n">n_iter</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">48</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EfficientFrontier</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Minimum risk for each target expected return in ``returns``.</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Return the exact-return curve for the targets in ``returns``.</span>
 
-<span class="sd">        For every target :math:`m`, minimises the risk along the part of</span>
-<span class="sd">        :math:`\tilde\mu + \tilde\gamma E[Y] = m` that lies in the reachable</span>
-<span class="sd">        set and in ``gamma_bounds``. When the reachable set is a plane this</span>
-<span class="sd">        is golden-section search in :math:`\tilde\gamma`. When it is a line,</span>
-<span class="sd">        the return constraint selects one point of the line, or the whole</span>
-<span class="sd">        line if the return is constant there. A constant return that misses</span>
-<span class="sd">        the line, and any target off the reachable set, is infeasible.</span>
+<span class="sd">        For each target :math:`m` this minimises risk subject to</span>
+<span class="sd">        :math:`w^\top e = 1` and :math:`E[w^\top X] = m`.</span>
+<span class="sd">        The curve is the minimum-risk curve.</span>
+<span class="sd">        It is convex in :math:`m` and is minimised at a global</span>
+<span class="sd">        minimum-risk return :math:`m^*`.</span>
+<span class="sd">        Points with :math:`m &lt; m^*` are mean-risk dominated.</span>
+<span class="sd">        Only the branch :math:`m \ge m^*` is the efficient frontier.</span>
+<span class="sd">        The inequality :math:`E[w^\top X] \ge m` has the curve&#39;s value at</span>
+<span class="sd">        :math:`\max(m, m^*)`.</span>
+
+<span class="sd">        ``gamma_bounds`` constrains the scalar</span>
+<span class="sd">        :math:`\tilde\gamma = w^\top\gamma`.</span>
+<span class="sd">        It does not constrain the vector :math:`\gamma`, and it is not a</span>
+<span class="sd">        search hint.</span>
+<span class="sd">        The bound is not part of the theory.</span>
+<span class="sd">        On a reachable plane, if the bound excludes the unconstrained</span>
+<span class="sd">        minimiser, the result is the constrained optimum on the interval</span>
+<span class="sd">        and no warning is raised.</span>
+
+<span class="sd">        The search uses the part of</span>
+<span class="sd">        :math:`\tilde\mu + \tilde\gamma E[Y] = m` that lies in the</span>
+<span class="sd">        reachable set and in ``gamma_bounds``.</span>
+<span class="sd">        When the reachable set is a plane this is golden-section search in</span>
+<span class="sd">        :math:`\tilde\gamma`.</span>
+<span class="sd">        When it is a line, the return constraint selects one point of the</span>
+<span class="sd">        line, or the whole line if the return is constant there.</span>
+<span class="sd">        A constant return that misses the line, and any target off the</span>
+<span class="sd">        reachable set, is infeasible.</span>
 <span class="sd">        When the reachable set is a point, that portfolio is returned for</span>
 <span class="sd">        its own expected return and every other return is infeasible.</span>
 

@@ -991,13 +991,14 @@ Duplicate and zero-mass nodes do not improve resolution.</p>
 <span id="mean-risk-optimization"></span><h2><a class="toc-backref" href="#id2" role="doc-backlink">Mean-Risk Optimization</a><a class="headerlink" href="#module-normix.finance.optimization" title="Link to this heading">#</a></h2>
 <p>Mean-risk portfolio optimization for normal-mixture models.</p>
 <p>For a multivariate normal mixture <span class="math notranslate nohighlight">\(X \stackrel{d}{=} \mu + \gamma Y
-+ \sqrt{Y} Z\)</span> with <span class="math notranslate nohighlight">\(Z \sim \mathcal{N}(0, \Sigma)\)</span>, the mean-risk
-problem</p>
++ \sqrt{Y} Z\)</span> with <span class="math notranslate nohighlight">\(Z \sim \mathcal{N}(0, \Sigma)\)</span> independent of
+<span class="math notranslate nohighlight">\(Y\)</span>, the mean-risk problem</p>
 <div class="math notranslate nohighlight">
 \[\min_w \rho(w^\top X) \quad \text{s.t.} \quad
 w^\top e = 1, \quad E[w^\top X] \ge m\]</div>
-<p>reduces — for any coherent risk measure <span class="math notranslate nohighlight">\(\rho\)</span> — to a two-dimensional
-problem in the <em>reduced coordinates</em> <span class="math notranslate nohighlight">\(\tilde\mu = w^\top\mu\)</span> and
+<p>is an inequality in expected return. For a law-invariant coherent risk
+measure <span class="math notranslate nohighlight">\(\rho\)</span> it reduces to a two-dimensional problem in the
+<em>reduced coordinates</em> <span class="math notranslate nohighlight">\(\tilde\mu = w^\top\mu\)</span> and
 <span class="math notranslate nohighlight">\(\tilde\gamma = w^\top\gamma\)</span>. The minimum-dispersion weights that
 realise a given <span class="math notranslate nohighlight">\((\tilde\mu, \tilde\gamma)\)</span> are</p>
 <div class="math notranslate nohighlight">
@@ -1007,8 +1008,18 @@ A = [\mu\;\gamma\;e]^\top \Sigma^{-1} [\mu\;\gamma\;e],\]</div>
 <p>and the realised dispersion is
 <span class="math notranslate nohighlight">\(g(\tilde\mu, \tilde\gamma) = [\tilde\mu\;\tilde\gamma\;1] A^{-1}
 [\tilde\mu\;\tilde\gamma\;1]^\top\)</span>. The map
-<span class="math notranslate nohighlight">\((\tilde\mu, \tilde\gamma) \mapsto \rho\)</span> is the <strong>efficient surface</strong>;
-its lower envelope under the return constraint is the <strong>efficient frontier</strong>.</p>
+<span class="math notranslate nohighlight">\((\tilde\mu, \tilde\gamma) \mapsto \rho\)</span> is the <strong>efficient surface</strong>.
+Let <span class="math notranslate nohighlight">\(R_{\mathrm{eq}}(m)\)</span> be the minimum risk on
+<span class="math notranslate nohighlight">\(w^\top e = 1\)</span> and <span class="math notranslate nohighlight">\(E[w^\top X] = m\)</span>.
+That level set is <span class="math notranslate nohighlight">\(\tilde\mu + \tilde\gamma E[Y] = m\)</span> when
+<span class="math notranslate nohighlight">\(E[Y]\)</span> is finite, and <span class="math notranslate nohighlight">\(\tilde\mu = m\)</span> when
+<span class="math notranslate nohighlight">\(\tilde\gamma = 0\)</span> and <span class="math notranslate nohighlight">\(E[\sqrt{Y}]\)</span> is finite.
+Let <span class="math notranslate nohighlight">\(m^*\)</span> minimise <span class="math notranslate nohighlight">\(R_{\mathrm{eq}}\)</span>.
+The inequality has value <span class="math notranslate nohighlight">\(R_{\mathrm{eq}}(\max(m, m^*))\)</span>.
+Only the branch <span class="math notranslate nohighlight">\(m \ge m^*\)</span> is the efficient frontier.
+The full graph of <span class="math notranslate nohighlight">\(R_{\mathrm{eq}}\)</span> is the minimum-risk curve.
+<code class="docutils literal notranslate"><span class="pre">efficient_frontier</span></code> returns that exact-return curve, including
+targets <span class="math notranslate nohighlight">\(m &lt; m^*\)</span>, which are mean-risk dominated.</p>
 <p>The inverse formulae hold when <span class="math notranslate nohighlight">\(A\)</span> is nonsingular, that is when
 <span class="math notranslate nohighlight">\(r = \operatorname{rank}[\mu\;\gamma\;e] = 3\)</span>. If <span class="math notranslate nohighlight">\(r &lt; 3\)</span>, the
 attainable pairs form an affine set <span class="math notranslate nohighlight">\(\mathcal{S}\)</span> of dimension
@@ -1060,10 +1071,12 @@ reduced coordinates <code class="docutils literal notranslate"><span class="pre"
 <dt class="sig sig-object py" id="normix.finance.optimization.EfficientFrontier">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.finance.optimization.</span></span><span class="sig-name descname"><span class="pre">EfficientFrontier</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expected_return</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">risk</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mu_tilde</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gamma_tilde</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/finance/optimization.html#EfficientFrontier"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.finance.optimization.EfficientFrontier" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.kidger.site/equinox/api/module/module/#equinox.Module" title="(in Equinox v0.0.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
-<p>Mean-risk efficient frontier: minimum risk per target expected return.</p>
-<p>Each entry is the solution of the reduced problem on the constraint line
+<p>Exact-return curve: minimum risk on <span class="math notranslate nohighlight">\(E[w^\top X] = m\)</span>.</p>
+<p>Each entry solves the reduced problem on
 <span class="math notranslate nohighlight">\(\tilde\mu + \tilde\gamma E[Y] = m\)</span>, including the realised
-portfolio <code class="docutils literal notranslate"><span class="pre">weights</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(K,</span> <span class="pre">d)</span></code>.</p>
+portfolio <code class="docutils literal notranslate"><span class="pre">weights</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(K,</span> <span class="pre">d)</span></code>.
+A target below the global minimum-risk return is mean-risk dominated.
+The branch at and above that return is the efficient frontier.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1320,14 +1333,33 @@ Every grid node must lie in the reachable set.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.finance.optimization.MeanRiskProblem.efficient_frontier">
 <span class="sig-name descname"><span class="pre">efficient_frontier</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">returns</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scenarios</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">gamma_bounds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_iter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">48</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/finance/optimization.html#MeanRiskProblem.efficient_frontier"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.finance.optimization.MeanRiskProblem.efficient_frontier" title="Link to this definition">#</a></dt>
-<dd><p>Minimum risk for each target expected return in <code class="docutils literal notranslate"><span class="pre">returns</span></code>.</p>
-<p>For every target <span class="math notranslate nohighlight">\(m\)</span>, minimises the risk along the part of
-<span class="math notranslate nohighlight">\(\tilde\mu + \tilde\gamma E[Y] = m\)</span> that lies in the reachable
-set and in <code class="docutils literal notranslate"><span class="pre">gamma_bounds</span></code>. When the reachable set is a plane this
-is golden-section search in <span class="math notranslate nohighlight">\(\tilde\gamma\)</span>. When it is a line,
-the return constraint selects one point of the line, or the whole
-line if the return is constant there. A constant return that misses
-the line, and any target off the reachable set, is infeasible.
+<dd><p>Return the exact-return curve for the targets in <code class="docutils literal notranslate"><span class="pre">returns</span></code>.</p>
+<p>For each target <span class="math notranslate nohighlight">\(m\)</span> this minimises risk subject to
+<span class="math notranslate nohighlight">\(w^\top e = 1\)</span> and <span class="math notranslate nohighlight">\(E[w^\top X] = m\)</span>.
+The curve is the minimum-risk curve.
+It is convex in <span class="math notranslate nohighlight">\(m\)</span> and is minimised at a global
+minimum-risk return <span class="math notranslate nohighlight">\(m^*\)</span>.
+Points with <span class="math notranslate nohighlight">\(m &lt; m^*\)</span> are mean-risk dominated.
+Only the branch <span class="math notranslate nohighlight">\(m \ge m^*\)</span> is the efficient frontier.
+The inequality <span class="math notranslate nohighlight">\(E[w^\top X] \ge m\)</span> has the curve’s value at
+<span class="math notranslate nohighlight">\(\max(m, m^*)\)</span>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">gamma_bounds</span></code> constrains the scalar
+<span class="math notranslate nohighlight">\(\tilde\gamma = w^\top\gamma\)</span>.
+It does not constrain the vector <span class="math notranslate nohighlight">\(\gamma\)</span>, and it is not a
+search hint.
+The bound is not part of the theory.
+On a reachable plane, if the bound excludes the unconstrained
+minimiser, the result is the constrained optimum on the interval
+and no warning is raised.</p>
+<p>The search uses the part of
+<span class="math notranslate nohighlight">\(\tilde\mu + \tilde\gamma E[Y] = m\)</span> that lies in the
+reachable set and in <code class="docutils literal notranslate"><span class="pre">gamma_bounds</span></code>.
+When the reachable set is a plane this is golden-section search in
+<span class="math notranslate nohighlight">\(\tilde\gamma\)</span>.
+When it is a line, the return constraint selects one point of the
+line, or the whole line if the return is constant there.
+A constant return that misses the line, and any target off the
+reachable set, is infeasible.
 When the reachable set is a point, that portfolio is returned for
 its own expected return and every other return is infeasible.</p>
 <dl class="field-list simple">

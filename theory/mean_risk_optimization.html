@@ -518,8 +518,9 @@ is coherent (<a class="reference internal" href="../references.html#rockafellaru
 random variable, and <span class="math notranslate nohighlight">\(Z \sim N(0, \Sigma)\)</span> is independent of <span class="math notranslate nohighlight">\(Y\)</span>.</p>
 <p>Consider the univariate case <span class="math notranslate nohighlight">\(d = 1\)</span> with <span class="math notranslate nohighlight">\(Z \sim N(0, \sigma^2)\)</span>,
 <span class="math notranslate nohighlight">\(\sigma &gt; 0\)</span>.</p>
-<p><strong>Theorem 1.</strong> Let <span class="math notranslate nohighlight">\(\rho\)</span> be a coherent risk measure that depends only
-on the distribution. If <span class="math notranslate nohighlight">\(X\)</span> follows <a class="reference internal" href="#equation-nm-def">(1)</a>, then:</p>
+<p><strong>Theorem 1.</strong> Let <span class="math notranslate nohighlight">\(\rho\)</span> be a law-invariant coherent risk measure, so
+that <span class="math notranslate nohighlight">\(\rho\)</span> depends only on the distribution, and let <span class="math notranslate nohighlight">\(Y\)</span> be independent
+of <span class="math notranslate nohighlight">\(Z\)</span>. If <span class="math notranslate nohighlight">\(X\)</span> follows <a class="reference internal" href="#equation-nm-def">(1)</a>, then:</p>
 <ol class="arabic simple">
 <li><p><span class="math notranslate nohighlight">\(\mu \mapsto \rho(X)\)</span> is decreasing.</p></li>
 <li><p><span class="math notranslate nohighlight">\(\gamma \mapsto \rho(X)\)</span> is non-increasing.</p></li>
@@ -559,9 +560,11 @@ prefers large <span class="math notranslate nohighlight">\(\mu\)</span> and <spa
 <div class="math notranslate nohighlight" id="equation-nm-portfolio">
 <span class="eqno">(2)<a class="headerlink" href="#equation-nm-portfolio" title="Link to this equation">#</a></span>\[w^\top X \stackrel{d}{=} w^\top \mu
 + w^\top \gamma \, Y + \sqrt{w^\top \Sigma w \, Y} \, Z,\]</div>
-<p>where <span class="math notranslate nohighlight">\(Z \sim N(0, 1)\)</span>. The expected return is:</p>
+<p>where <span class="math notranslate nohighlight">\(Z \sim N(0, 1)\)</span>. When <span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>, the expected return is</p>
 <div class="math notranslate nohighlight">
 \[E[w^\top X] = w^\top \mu + w^\top \gamma \, E[Y].\]</div>
+<p>When <span class="math notranslate nohighlight">\(w^\top \gamma = 0\)</span> and <span class="math notranslate nohighlight">\(E[\sqrt{Y}] &lt; \infty\)</span>, the expected return
+is <span class="math notranslate nohighlight">\(w^\top \mu\)</span>.</p>
 </section>
 <section id="mean-risk-optimization">
 <h2>Mean-Risk Optimization<a class="headerlink" href="#mean-risk-optimization" title="Link to this heading">#</a></h2>
@@ -615,6 +618,32 @@ in <span class="math notranslate nohighlight">\(w^\top \Sigma w\)</span>. Theref
 <span class="math notranslate nohighlight">\((\tilde{\mu}, \tilde{\gamma})\)</span>. The surface
 <span class="math notranslate nohighlight">\((\tilde{\mu}, \tilde{\gamma}) \mapsto \rho\)</span> is the <strong>efficient surface</strong>,
 generalizing the classical efficient frontier.</p>
+<p><strong>Remark.</strong> The identity
+<span class="math notranslate nohighlight">\(E[w^\top X] = \tilde{\mu} + \tilde{\gamma}\, E[Y]\)</span>
+is used when <span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>.
+When <span class="math notranslate nohighlight">\(\tilde{\gamma} = 0\)</span> and <span class="math notranslate nohighlight">\(E[\sqrt{Y}] &lt; \infty\)</span>, the identity is
+<span class="math notranslate nohighlight">\(E[w^\top X] = \tilde{\mu}\)</span>.
+In these cases the exact-return value is</p>
+<div class="math notranslate nohighlight">
+\[R_{\mathrm{eq}}(m)
+:= \min\{\rho(w^\top X) : w^\top \mathbf{e} = 1,\;
+E[w^\top X] = m\}.\]</div>
+<p>A convex combination of two budget-feasible portfolios has the
+interpolated expected return, and coherence makes <span class="math notranslate nohighlight">\(\rho\)</span> convex, so
+<span class="math notranslate nohighlight">\(R_{\mathrm{eq}}\)</span> is convex.
+It attains its minimum at a global minimum-risk return <span class="math notranslate nohighlight">\(m^*\)</span>.
+Any portfolio feasible for <a class="reference internal" href="#equation-mean-risk-opt">(3)</a> has some exact return
+at least <span class="math notranslate nohighlight">\(m\)</span>, so the optimal value is</p>
+<div class="math notranslate nohighlight">
+\[R_{\geq}(m) := R_{\mathrm{eq}}(\max(m, m^*)).\]</div>
+<p>For <span class="math notranslate nohighlight">\(m \geq m^*\)</span>, <span class="math notranslate nohighlight">\(R_{\geq}(m) = R_{\mathrm{eq}}(m)\)</span>.
+For <span class="math notranslate nohighlight">\(m &lt; m^*\)</span> the exact-return portfolio is mean-risk dominated: the
+portfolio of return <span class="math notranslate nohighlight">\(m^*\)</span> has higher expected return and no greater risk.
+Only the branch <span class="math notranslate nohighlight">\(m \geq m^*\)</span> is the <strong>efficient frontier</strong>.
+The full curve, both branches, is the <strong>minimum-risk curve</strong>; in the
+return–risk plane it is the sideways parabola.
+The return <span class="math notranslate nohighlight">\(m^*\)</span> minimizes <span class="math notranslate nohighlight">\(R_{\mathrm{eq}}\)</span>, not dispersion, and need
+not be the mean of the minimum-dispersion portfolio.</p>
 </section>
 <section id="degenerate-cases">
 <h2>Degenerate cases<a class="headerlink" href="#degenerate-cases" title="Link to this heading">#</a></h2>
@@ -630,8 +659,8 @@ space of <span class="math notranslate nohighlight">\(M\)</span>. The attainable
 <p>is an affine subspace of <span class="math notranslate nohighlight">\(\mathbb{R}^2\)</span> of dimension <span class="math notranslate nohighlight">\(r - 1\)</span>.
 If <span class="math notranslate nohighlight">\(d &lt; 3\)</span>, then <span class="math notranslate nohighlight">\(r \le d\)</span>, and the dimension of <span class="math notranslate nohighlight">\(\mathcal{S}\)</span> drops
 accordingly.</p>
-<p>If <span class="math notranslate nohighlight">\(r = 3\)</span>, then <span class="math notranslate nohighlight">\(\mathcal{S} = \mathbb{R}^2\)</span>. The efficient surface and
-its frontier are the two-dimensional objects of the proposition above.</p>
+<p>If <span class="math notranslate nohighlight">\(r = 3\)</span>, then <span class="math notranslate nohighlight">\(\mathcal{S} = \mathbb{R}^2\)</span>. The efficient surface is
+the two-dimensional object of the proposition above.</p>
 <p>If <span class="math notranslate nohighlight">\(r = 2\)</span>, then <span class="math notranslate nohighlight">\(\mathcal{S}\)</span> is a line. For example, <span class="math notranslate nohighlight">\(\gamma = 0\)</span>
 while <span class="math notranslate nohighlight">\(\mu\)</span> is not parallel to <span class="math notranslate nohighlight">\(\mathbf{e}\)</span>. Another example is
 <span class="math notranslate nohighlight">\(\mu = 0\)</span> or <span class="math notranslate nohighlight">\(\mu \parallel \mathbf{e}\)</span>, while <span class="math notranslate nohighlight">\(\gamma\)</span> is not parallel
