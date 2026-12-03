@@ -46,8 +46,9 @@ random variable, and $Z \sim N(0, \Sigma)$ is independent of $Y$.
 Consider the univariate case $d = 1$ with $Z \sim N(0, \sigma^2)$,
 $\sigma > 0$.
 
-**Theorem 1.** Let $\rho$ be a coherent risk measure that depends only
-on the distribution. If $X$ follows {eq}`nm-def`, then:
+**Theorem 1.** Let $\rho$ be a law-invariant coherent risk measure, so
+that $\rho$ depends only on the distribution, and let $Y$ be independent
+of $Z$. If $X$ follows {eq}`nm-def`, then:
 
 1. $\mu \mapsto \rho(X)$ is decreasing.
 2. $\gamma \mapsto \rho(X)$ is non-increasing.
@@ -102,11 +103,14 @@ w^\top X \stackrel{d}{=} w^\top \mu
 + w^\top \gamma \, Y + \sqrt{w^\top \Sigma w \, Y} \, Z,
 ```
 
-where $Z \sim N(0, 1)$. The expected return is:
+where $Z \sim N(0, 1)$. When $E[Y] < \infty$, the expected return is
 
 ```{math}
 E[w^\top X] = w^\top \mu + w^\top \gamma \, E[Y].
 ```
+
+When $w^\top \gamma = 0$ and $E[\sqrt{Y}] < \infty$, the expected return
+is $w^\top \mu$.
 
 ## Mean-Risk Optimization
 
@@ -188,6 +192,39 @@ $(\tilde{\mu}, \tilde{\gamma})$. The surface
 $(\tilde{\mu}, \tilde{\gamma}) \mapsto \rho$ is the **efficient surface**,
 generalizing the classical efficient frontier.
 
+**Remark.** The identity
+$E[w^\top X] = \tilde{\mu} + \tilde{\gamma}\, E[Y]$
+is used when $E[Y] < \infty$.
+When $\tilde{\gamma} = 0$ and $E[\sqrt{Y}] < \infty$, the identity is
+$E[w^\top X] = \tilde{\mu}$.
+In these cases the exact-return value is
+
+```{math}
+R_{\mathrm{eq}}(m)
+:= \min\{\rho(w^\top X) : w^\top \mathbf{e} = 1,\;
+E[w^\top X] = m\}.
+```
+
+A convex combination of two budget-feasible portfolios has the
+interpolated expected return, and coherence makes $\rho$ convex, so
+$R_{\mathrm{eq}}$ is convex.
+It attains its minimum at a global minimum-risk return $m^*$.
+Any portfolio feasible for {eq}`mean-risk-opt` has some exact return
+at least $m$, so the optimal value is
+
+```{math}
+R_{\geq}(m) := R_{\mathrm{eq}}(\max(m, m^*)).
+```
+
+For $m \geq m^*$, $R_{\geq}(m) = R_{\mathrm{eq}}(m)$.
+For $m < m^*$ the exact-return portfolio is mean-risk dominated: the
+portfolio of return $m^*$ has higher expected return and no greater risk.
+Only the branch $m \geq m^*$ is the **efficient frontier**.
+The full curve, both branches, is the **minimum-risk curve**; in the
+return–risk plane it is the sideways parabola.
+The return $m^*$ minimizes $R_{\mathrm{eq}}$, not dispersion, and need
+not be the mean of the minimum-dispersion portfolio.
+
 ## Degenerate cases
 
 Let $M = [\mu \; \gamma \; \mathbf{e}]$ and $r = \operatorname{rank}(M)$.
@@ -206,8 +243,8 @@ is an affine subspace of $\mathbb{R}^2$ of dimension $r - 1$.
 If $d < 3$, then $r \le d$, and the dimension of $\mathcal{S}$ drops
 accordingly.
 
-If $r = 3$, then $\mathcal{S} = \mathbb{R}^2$. The efficient surface and
-its frontier are the two-dimensional objects of the proposition above.
+If $r = 3$, then $\mathcal{S} = \mathbb{R}^2$. The efficient surface is
+the two-dimensional object of the proposition above.
 
 If $r = 2$, then $\mathcal{S}$ is a line. For example, $\gamma = 0$
 while $\mu$ is not parallel to $\mathbf{e}$. Another example is

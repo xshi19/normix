@@ -124,8 +124,8 @@ print(f"dispersion g = {float(prob.dispersion(mv_mu, mv_gamma)):.4e}"
 Each point of the surface is the $\operatorname{CVaR}_{95\%}$ of the
 minimum-dispersion portfolio realising $(\tilde\mu, \tilde\gamma)$, evaluated
 over one shared probability measure of $Y$. We frame the grid
-around the efficient frontier — the band of returns a manager actually operates
-in — by first solving for the frontier and bracketing the coordinates it visits.
+around the band of returns a manager actually operates in, and bracket
+the reduced coordinates visited on that band.
 
 ```{code-cell} python
 Q = gh.joint.subordinator().quadrature()
@@ -178,18 +178,20 @@ needed to realise $(\tilde\mu, \tilde\gamma)$, and it grows quadratically away
 from the minimum-dispersion vertex. Reaching simultaneously high location and
 skewness requires an aggressive, leveraged portfolio whose dispersion — and
 hence CVaR, which is increasing in $\tilde\sigma$ — overwhelms the linear gain
-from $\tilde\mu, \tilde\gamma$. The valley floor is the efficient region; that
-is exactly what the frontier traces next.
+from $\tilde\mu, \tilde\gamma$. The valley floor is the minimum-risk curve
+traced in the next figure.
 
 ## Figure 9 — geometry of the proposition
 
-Fix a target return $m$: the constraint $\tilde\mu + \tilde\gamma\,E[Y] = m$ is a
-vertical plane (panel **a**), and its intersection with the surface is a convex
-curve. The **red dot** marks that curve's minimum — the optimal portfolio for
-$m$. Sweeping $m$ traces the **efficient frontier** as a curve that lies on the
-surface (panel **b**). Re-coordinatizing $\tilde\mu \to m$ (panel **c**) and
-projecting onto the risk–return plane (panel **d**) recovers the classical
-sideways-parabola frontier.
+For a fixed target return $m$, the constraint
+$\tilde\mu + \tilde\gamma\,E[Y] = m$ is a vertical plane (panel **a**).
+Its intersection with the surface is a convex curve.
+The **red dot** marks that curve's minimum, the minimum-risk portfolio
+for that exact return. Sweeping $m$ traces the **minimum-risk curve** on the
+surface (panel **b**). The coordinate change $\tilde\mu \to m$ (panel **c**) and
+the projection onto the risk–return plane (panel **d**) give the sideways
+parabola. Only the branch $m \ge m^*$ is the efficient frontier, where $m^*$ is
+a global minimum-risk return; a target $m < m^*$ is mean-risk dominated.
 
 ```{code-cell} python
 fmu = np.asarray(frontier.mu_tilde) * 1e3
@@ -255,10 +257,11 @@ plt.show()
 
 ## Does the family matter?
 
-The frontier in panel (d) is *gauge-invariant* — it lives in observable
-risk–return space — so we can lay the four families on one axis. The thesis
+The minimum-risk curve in panel (d) is *gauge-invariant*.
+It lives in observable risk–return space, so we can lay the four families
+on one axis. The thesis
 used only the generalized hyperbolic; here we see how the tail and skewness
-assumptions of each subordinator reshape the tail-risk-optimal frontier.
+assumptions of each subordinator reshape that curve.
 
 ```{code-cell} python
 targets_cmp = jnp.linspace(2e-4, 1.4e-3, 30)
@@ -282,10 +285,10 @@ plt.show()
 ```
 
 The families agree on the *shape* but disagree on the *level* of tail risk. The
-variance gamma — whose Gamma subordinator has the lightest tail of the four —
-reports the most optimistic frontier, while the heavier-tailed NIG, NInvG, and
-GH price the same returns at higher CVaR. The gap is the cost of mis-specifying
-the tail.
+variance gamma has the lightest subordinator tail of the four.
+It reports the most optimistic minimum-risk curve.
+The heavier-tailed NIG, NInvG, and GH price the same returns at higher CVaR.
+The gap is the cost of mis-specifying the tail.
 
 ```{code-cell} python
 summary = {}
@@ -314,11 +317,11 @@ pd.DataFrame(weights, index=basket).round(3)
   $(\tilde\mu, \tilde\gamma)$; `MeanRiskProblem` exposes the reduction exactly,
   with optimal weights, dispersion, and projected return in closed form.
 - `efficient_surface` reproduces the convex efficient surface (Fig. 8) and
-  `efficient_frontier` the geometry and the classical frontier (Fig. 9), all
+  `efficient_frontier` the minimum-risk curve (Fig. 9), both
   from one fitted mixture and one shared subordinator measure.
-- Swapping the subordinator family leaves the frontier's shape intact but
-  moves its level: tail assumptions translate directly into tail-risk-optimal
-  allocations.
+- Swapping the subordinator family leaves the minimum-risk curve's shape
+  intact but moves its level: tail assumptions translate directly into
+  tail-risk-optimal allocations.
 
 For the mathematics — the monotonicity theorem and the reduction proof — see
 {doc}`../../theory/mean_risk_optimization`. Transaction-cost rebalancing (local
