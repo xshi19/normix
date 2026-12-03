@@ -30,7 +30,7 @@ Float64 precision is recommended throughout. Enable it in JAX before importing n
 ## Quickstart
 
 Fit a Generalized Hyperbolic distribution to 1,000 synthetic observations in three
-dimensions. `default_init` uses the sample mean and covariance to initialize the fit.
+dimensions. `default_init` compares short EM fits of NIG, VG, and NInvG with a moment-based fallback and selects the candidate with the highest marginal log-likelihood.
 
 ```python
 import jax
