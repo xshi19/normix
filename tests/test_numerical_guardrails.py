@@ -1,0 +1,272 @@
+"""Public GH-family regression cases NB-01 through NB-11."""
+
+import re
+import warnings
+from pathlib import Path
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from scipy import integrate, special, stats
+
+from normix import (
+    GIG,
+    GeneralizedHyperbolic,
+    InverseGaussian,
+    NormalInverseGamma,
+    NormalInverseGaussian,
+    UnivariateGeneralizedHyperbolic,
+    UnivariateNormalInverseGamma,
+    VarianceGamma,
+)
+
+
+_extreme_gh = pytest.mark.xfail(strict=True, reason="NB-01: small GH rates distort log density")
+
+
+@pytest.mark.parametrize("d,p,a,b,x,g", [
+    pytest.param(2, 0.7, 2.0, 0.8, 0.8, 0.3, id="interior"),
+    pytest.param(2, 0.7, 1e45, 1e-45, 1e-23, 0.0, marks=_extreme_gh, id="imbalanced"),
+    pytest.param(1, 0.7, 1e45, 1e-45, 1e-23, 0.0, marks=_extreme_gh, id="imbalanced-1d"),
+    pytest.param(2, -0.7, 2.0, 1e-45, 0.1, 0.0, marks=_extreme_gh, id="tiny-b"),
+    pytest.param(2, 0.7, 1e-45, 2.0, 0.1, 0.0, marks=_extreme_gh, id="tiny-a"),
+])
+def test_nb01_gh_log_density(d, p, a, b, x, g):
+    """NB-01. GH log density agrees with the normal–GIG mixture integral."""
+    if d == 1:
+        model = UnivariateGeneralizedHyperbolic.from_classical(
+            mu=0.0, gamma=g, sigma=1.0, p=p, a=a, b=b)
+        point = x
+    else:
+        model = GeneralizedHyperbolic.from_classical(
+            mu=np.zeros(d), gamma=[g, 0.0], sigma=np.eye(d), p=p, a=a, b=b)
+        point = jnp.array([x, 0.0])
+
+    rate, scale = a + g**2, b + x**2
+    order = p - d / 2
+    expected = (
+        -d / 2 * np.log(2 * np.pi) + g * x
+        + p / 2 * np.log(a / b) - np.log(special.kv(p, np.sqrt(a * b)))
+        + order / 2 * np.log(scale / rate) + np.log(special.kv(order, np.sqrt(rate * scale)))
+    )
+    np.testing.assert_allclose(model.log_prob(point), expected, atol=1e-6, rtol=0)
+
+
+@pytest.mark.xfail(strict=True, reason="NB-01: concentrated GH loses precision")
+def test_nb01_concentrated_gh_log_density():
+    """NB-01. As the mixing variance vanishes, the GH density approaches a Gaussian."""
+    gamma = np.array([0.3, 0.0])
+    x = np.array([1.0, 0.0])
+    model = GeneralizedHyperbolic.from_classical(
+        mu=np.zeros(2), gamma=gamma, sigma=np.eye(2), p=-0.5, a=1e15, b=1e15)
+    # The IG mixing variable has mean 1 and variance 1e-15 here.
+    expected = stats.multivariate_normal.logpdf(x, mean=gamma, cov=np.eye(2))
+    np.testing.assert_allclose(model.log_prob(x), expected, atol=1e-6, rtol=0)
+
+
+@pytest.mark.xfail(strict=True, reason="NB-02: exact GH embedding loses the boundary density")
+@pytest.mark.parametrize("family,alpha,mixing", [
+    pytest.param(VarianceGamma, 2.0, stats.gamma, id="variance-gamma"),
+    pytest.param(NormalInverseGamma, 3.0, stats.invgamma, id="inverse-gamma"),
+    pytest.param(NormalInverseGamma, 1.5, stats.invgamma, id="inverse-gamma-fractional"),
+])
+def test_nb02_exact_embedding(family, alpha, mixing):
+    """NB-02. An exact boundary embedding preserves the marginal density."""
+    x = np.ones(2)
+    gamma = np.array([0.3, 0.0])
+    model = family.from_classical(
+        mu=np.zeros(2), gamma=gamma, sigma=np.eye(2), alpha=alpha, beta=1.0)
+    prior = mixing(a=alpha, scale=1.0)
+
+    def integrand(w):
+        residual = x - w * gamma
+        return prior.pdf(w) * np.exp(-(residual @ residual) / (2 * w)) / (2 * np.pi * w)
+
+    density, _ = integrate.quad(integrand, 0.0, np.inf, epsabs=1e-12, epsrel=1e-12)
+    gh = model.to_generalized_hyperbolic(boundary_eps=0.0)
+    np.testing.assert_allclose(gh.log_prob(x), np.log(density), atol=1e-7, rtol=0)
+
+
+_truncated = pytest.mark.xfail(strict=True, reason="NB-03: PINV truncates tail mass")
+
+
+@pytest.mark.parametrize("method", ["ppf", "cdf"])
+@pytest.mark.parametrize("df,scale", [
+    pytest.param(3, 1.0, id="unit-t3"),
+    pytest.param(1, 1.0, marks=_truncated, id="cauchy"),
+    pytest.param(3, 100.0, marks=_truncated, id="wide-t3"),
+])
+def test_nb03_student_t_tails(df, scale, method):
+    """NB-03. Symmetric normal–inverse-gamma tails have Student quantiles."""
+    model = UnivariateNormalInverseGamma.from_classical(
+        mu=0.0, gamma=0.0, sigma=scale**2, alpha=df / 2, beta=df / 2)
+    q = np.array([0.99, 0.999])
+    x = stats.t.ppf(q, df=df, scale=scale)
+    if method == "ppf":
+        np.testing.assert_allclose(model.ppf(q), x, rtol=1e-3, atol=1e-8)
+    else:
+        np.testing.assert_allclose(1 - model.cdf(x), 1 - q, rtol=3e-3, atol=1e-8)
+
+
+@pytest.mark.xfail(strict=True, reason="NB-03: wide interior GH tail exceeds the PINV bracket")
+def test_nb03_wide_gh_quantiles():
+    """NB-03. The interior GH quantiles scale with the Gaussian dispersion."""
+    model = UnivariateGeneralizedHyperbolic.from_classical(
+        mu=0.0, gamma=0.0, sigma=1e4, p=-0.5, a=2.0, b=2.0)
+    q = np.array([0.99, 0.999])
+    # SciPy fixes the reciprocal GIG rate at 1, so its scale absorbs sqrt(b).
+    expected = stats.genhyperbolic.ppf(q, p=-0.5, a=2.0, b=0.0, scale=np.sqrt(2 * 1e4))
+    np.testing.assert_allclose(model.ppf(q), expected, rtol=1e-3, atol=1e-8)
+
+
+@pytest.mark.parametrize("lam", [
+    pytest.param(1.0, id="unit-shape"),
+    pytest.param(1e-10, id="tiny-shape", marks=pytest.mark.xfail(
+        strict=True, reason="NB-04: inverse Gaussian draws lose strict positivity")),
+])
+def test_nb04_inverse_gaussian_sample(lam):
+    """NB-04. Inverse Gaussian draws have positive support and the expected median."""
+    draws = np.asarray(InverseGaussian(mu=1.0, lam=lam).rvs(4096, seed=917))
+    invalid = np.count_nonzero(~np.isfinite(draws) | (draws <= 0))
+    assert invalid == 0, f"{invalid} invalid inverse Gaussian draws"
+    median = stats.invgauss.ppf(0.5, mu=1 / lam, scale=lam)
+    np.testing.assert_allclose(np.median(draws), median, rtol=0.15, atol=0)
+
+
+@pytest.mark.xfail(strict=True, reason="NB-04: invalid mixing draws propagate to NIG samples")
+def test_nb04_finite_nig_sample():
+    """NB-04. Every sampled NIG observation has finite coordinates."""
+    model = NormalInverseGaussian.from_classical(
+        mu=np.zeros(2), gamma=np.zeros(2), sigma=np.eye(2), mu_ig=1.0, lam=1e-10)
+    draws = np.asarray(model.rvs(2048, seed=917))
+    invalid = np.count_nonzero(~np.isfinite(draws).all(axis=1))
+    assert invalid == 0, f"{invalid} nonfinite NIG rows"
+
+
+def _simulate_gh(size, seed, mu, gamma, sigma):
+    rng = np.random.default_rng(seed)
+    p, a, b = -1.2, 0.65, 1.4
+    w = stats.geninvgauss.rvs(p, np.sqrt(a * b), scale=np.sqrt(b / a),
+                              size=size, random_state=rng)[:, None]
+    z = rng.normal(size=(size, len(mu))) @ np.linalg.cholesky(sigma).T
+    return mu + w * gamma + np.sqrt(w) * z
+
+
+@pytest.mark.xfail(strict=True, reason="NB-05: CPU EM hides an exhausted GIG solve")
+def test_nb05_starved_inner_solve():
+    """NB-05. A failed CPU M-step cannot silently establish EM convergence."""
+    x = _simulate_gh(1200, 57238, [0.2, -0.3], [0.7, -0.35], [[1.0, 0.4], [0.4, 1.16]])[:176]
+    model = GeneralizedHyperbolic.from_classical(
+        mu=np.zeros(2), gamma=[0.1, 0.1], sigma=np.eye(2), p=0.65, a=2.0, b=1.0)
+    result = model.fit(x, regularization="none", max_iter=40, m_step_backend="cpu",
+                       m_step_kwargs={"maxiter": 1})
+    assert result.solver_failed or not result.converged, (
+        f"solver_failed={result.solver_failed}, converged={result.converged}")
+
+
+@pytest.mark.slow
+@pytest.mark.xfail(strict=True, reason="NB-06: rank-deficient dense fit reports silent convergence")
+def test_nb06_rank_deficient_dense_fit():
+    """NB-06. A collapsed scatter requires a diagnostic when fitting 12 points in 20D."""
+    n, d = 12, 20
+    mu = np.linspace(0.2, -0.2, d)
+    gamma = 0.35 * (-1.0)**np.arange(d) / np.sqrt(d)
+    sigma = 0.35**np.abs(np.arange(d)[:, None] - np.arange(d))
+    sigma /= np.exp(np.linalg.slogdet(sigma)[1] / d)
+    sample = _simulate_gh(n + 512, 9340, mu, gamma, sigma)
+    train, held_out = sample[:n], sample[n:]
+
+    diagnostic = re.compile(r"rank|singular|degenerat|ill.condition|regulari[sz]|shrinkage|"
+                            r"observations|samples|n\s*[<≤]|positive.definite", re.I)
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always")
+        try:
+            result = GeneralizedHyperbolic.default_init(train).fit(train, max_iter=40)
+        except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
+            if diagnostic.search(str(exc)):
+                return
+            raise
+    if not result.converged or result.solver_failed or any(diagnostic.search(str(w.message)) for w in notices):
+        return
+
+    # A corrected fit may regularize silently. Allow five nats per coordinate
+    # below a Gaussian baseline; collapse costs millions of nats per point.
+    baseline = stats.multivariate_normal.logpdf(held_out, mean=mu, cov=sigma).mean()
+    score = float(result.model.marginal_log_likelihood(held_out))
+    assert np.isfinite(score) and score >= baseline - 5 * d, (
+        f"silent convergence with held-out mean log density {score:g}, Gaussian baseline {baseline:g}")
+
+
+@pytest.mark.xfail(strict=True, reason="NB-07: GH constructor accepts invalid parameters")
+@pytest.mark.parametrize("sigma,a,b", [
+    pytest.param([[1.0, 2.0], [2.0, 1.0]], 2.0, 1.0, id="indefinite-scatter"),
+    pytest.param(np.eye(2), -2.0, 1.0, id="negative-a"),
+    pytest.param(np.eye(2), 2.0, -1.5, id="negative-b"),
+])
+def test_nb07_invalid_gh_parameters(sigma, a, b):
+    """NB-07. The constructor rejects inputs outside the GH parameter domain."""
+    with pytest.raises((ValueError, TypeError, np.linalg.LinAlgError, eqx.EquinoxRuntimeError)):
+        GeneralizedHyperbolic.from_classical(
+            mu=np.zeros(2), gamma=np.zeros(2), sigma=sigma, p=0.3, a=a, b=b)
+
+
+@pytest.mark.xfail(strict=True, reason="NB-08: warm eager Devroye sampling retraces")
+def test_nb08_warm_devroye_draw():
+    """NB-08. A second eager draw of the same shape reuses its trace across seeds."""
+    model = GIG(p=0.7, a=2.0, b=0.8)
+    jax.block_until_ready(model.rvs(64, seed=0, method="devroye"))
+    with jax.no_tracing():
+        jax.block_until_ready(model.rvs(64, seed=1, method="devroye"))
+
+
+@pytest.mark.xfail(strict=True, reason="NB-09: batched log_prob exposes a triangular solve error")
+def test_nb09_batched_log_prob_message():
+    """NB-09. A batched observation elicits guidance on the single-point API."""
+    model = GeneralizedHyperbolic.from_classical(
+        mu=np.zeros(2), gamma=[0.1, 0.0], sigma=np.eye(2), p=0.3, a=2.0, b=1.0)
+    with pytest.raises((ValueError, TypeError), match=r"(?i)vmap|batch"):
+        model.log_prob(jnp.ones((5, 2)))
+
+
+@pytest.mark.xfail(strict=True, reason="NB-10: guide recommends inverse gamma for light tails")
+def test_nb10_light_tail_recommendation():
+    """NB-10. The guide excludes the power-law NInvG from its light-tail recommendation."""
+    guide = (Path(__file__).resolve().parents[1] / "docs/user_guide/distributions.md").read_text()
+    for paragraph in re.split(r"\n\s*\n|\n(?=[*-] )", guide):
+        advice = " ".join(paragraph.split())
+        if re.match(r"^(?:[-*] )?\**light[- ]to[- ]moderate tails\b", advice, re.I):
+            assert "NormalInverseGamma" not in advice.split(".", 1)[0], advice
+
+
+@pytest.mark.xfail(strict=True, reason="NB-11: VG density is floored near its singularity")
+@pytest.mark.parametrize("alpha", [0.5, 1.0], ids=["power", "logarithmic"])
+def test_nb11_vg_near_center(alpha):
+    """NB-11. The finite log density near the VG singularity follows the Bessel formula."""
+    model = VarianceGamma.from_classical(
+        mu=np.zeros(2), gamma=np.zeros(2), sigma=np.eye(2), alpha=alpha, beta=1.0)
+    h = 1e-18
+    order = alpha - 1
+    expected = (-np.log(np.pi) - special.gammaln(alpha)
+                + order / 2 * np.log(h**2 / 2) + np.log(special.kv(order, np.sqrt(2) * h)))
+    np.testing.assert_allclose(model.log_prob(jnp.array([h, 0.0])), expected, atol=1e-6, rtol=0)
+
+
+_hidden_pole = pytest.mark.xfail(strict=True, reason="NB-11: VG hides its infinite density at the center")
+
+
+@pytest.mark.parametrize("alpha", [
+    pytest.param(0.5, marks=_hidden_pole, id="power"),
+    pytest.param(1.0, marks=_hidden_pole, id="logarithmic"),
+    pytest.param(1.5, id="finite"),
+])
+def test_nb11_vg_at_center(alpha):
+    """NB-11. The central VG density is proportional to the inverse moment of its mixing law."""
+    model = VarianceGamma.from_classical(
+        mu=np.zeros(2), gamma=np.zeros(2), sigma=np.eye(2), alpha=alpha, beta=1.0)
+    actual = float(model.log_prob(jnp.zeros(2)))
+    if alpha <= 1:
+        assert np.isposinf(actual), f"expected a VG pole, got log density {actual:g}"
+    else:
+        np.testing.assert_allclose(actual, -np.log(2 * np.pi * (alpha - 1)), atol=1e-6, rtol=0)
