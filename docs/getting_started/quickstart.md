@@ -8,7 +8,7 @@ mystnb:
   execution_timeout: 180
 ---
 
-# Quickstart
+# Quickstart: fit a Generalized Hyperbolic model in JAX
 
 Fit a Generalized Hyperbolic distribution to data and evaluate it — the whole
 loop in a dozen lines.

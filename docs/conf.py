@@ -29,6 +29,8 @@ extensions = [
     'sphinx.ext.intersphinx',
     'sphinx_design',
     'sphinx_togglebutton',
+    'sphinx_sitemap',
+    'sphinxext.opengraph',
 ]
 
 templates_path = ['_templates']
@@ -116,8 +118,11 @@ nb_merge_streams = True
 # -- Options for HTML output -------------------------------------------------
 
 html_theme = 'sphinx_book_theme'
+html_title = 'normix — Generalized Hyperbolic distributions in JAX'
+html_baseurl = 'https://xshi19.github.io/normix/'
 
 html_static_path = ['_static']
+html_extra_path = ['extra']
 
 html_css_files = ['normix.css']
 
@@ -137,6 +142,17 @@ html_context = {
     'github_version': 'master',
     'conf_py_path': '/docs/',
 }
+
+# html_baseurl already ends in `/normix/`. Do not prefix `{lang}` or `{version}`.
+sitemap_url_scheme = '{link}'
+sitemap_locales = [None]
+
+ogp_site_url = 'https://xshi19.github.io/normix/'
+ogp_site_name = 'normix'
+ogp_description_length = 200
+ogp_type = 'website'
+# The docs job installs matplotlib, and opengraph then draws a PNG card per page.
+ogp_social_cards = {'enable': False}
 
 # -- Napoleon settings -------------------------------------------------------
 

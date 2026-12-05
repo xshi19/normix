@@ -1,4 +1,10 @@
-# normix
+---
+myst:
+  html_meta:
+    "description lang=en": "JAX package for generalized hyperbolic, normal-inverse Gaussian, variance-gamma, and GIG distributions, with EM fitting and differentiable CVaR."
+---
+
+# normix: Generalized Hyperbolic distributions in JAX
 
 **normix** is a [JAX](https://docs.jax.dev/en/latest/) package for Generalized
 Hyperbolic distributions and their relatives, implemented as exponential
