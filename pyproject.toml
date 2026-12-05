@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
 authors = [
-    {name = "normix developers"},
+    {name = "Xiang Shi"},
 ]
 keywords = [
     "statistics",
@@ -22,10 +22,14 @@ keywords = [
     "fat-tail",
     "exponential-family",
     "distributions",
+    "jax",
+    "em-algorithm",
+    "gig",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
+    "Intended Audience :: Financial and Insurance Industry",
     "Topic :: Scientific/Engineering :: Mathematics",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -66,6 +70,8 @@ docs = [
     "sphinx-rtd-theme>=3.0",
     "sphinx-design>=0.7",
     "sphinx-togglebutton>=0.4",
+    "sphinx-sitemap>=2.6",
+    "sphinxext-opengraph>=0.9",
     "myst-parser>=4.0",
     "myst-nb>=1.1",
     "pandoc>=2.4",

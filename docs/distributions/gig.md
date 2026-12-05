@@ -6,11 +6,14 @@ kernelspec:
 mystnb:
   execution_mode: cache
   execution_timeout: 180
+myst:
+  html_meta:
+    "description lang=en": "Generalized Inverse Gaussian (GIG) in JAX: Bessel log-partition, exact sampling, and the parent of normix's positive distributions."
 ---
 
-# GIG
+# Generalized Inverse Gaussian (GIG) in JAX
 
-The **Generalized Inverse Gaussian** is the parent of normix's positive
+The **Generalized Inverse Gaussian** (`GIG`) is the parent of normix's positive
 distributions: an exponential family on $(0, \infty)$ whose log-partition is
 Bessel-valued. Its density with parameters $(p, a, b)$ is
 

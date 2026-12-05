@@ -70,7 +70,7 @@ cd asv_bench && uv run asv run --python=same --quick
 | `_asv_install.py` | `install_command`: wheel `[cuda12]` + Linux `jax[cuda12]==0.9.1` when a GPU is present |
 | `benchmarks/__init__.py` | skip cuda series when plugin or NVIDIA device is missing |
 | `benchmarks/bessel.py` | `Bessel`: `log_kv` scalar / batch / grad × regime |
-| `benchmarks/gig.py` | `GIGFromExpectation` (backend × easy/hard η); `Sampling` (`GIG.rvs` Devroye) |
+| `benchmarks/gig.py` | `GIGFromExpectation` (backend × easy/hard η); `Sampling` / `SamplingEager` (`GIG.rvs` Devroye) |
 | `benchmarks/em.py` | `EStep` (dist × backend × N); `EMIteration` (dist, 5 steps) |
 | `benchmarks/compile.py` | `Compile`: `timeraw_from_expectation` GIG Newton / Gamma digamma |
 | `results/` | JSON keyed by (machine, env, commit). `reference-gpu/` + `benchmarks.json` committed |

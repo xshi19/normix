@@ -171,6 +171,11 @@ estimation via the ECM algorithm: A general framework. *Biometrika*, 80(2),
 Measuring portfolio diversification based on optimized uncorrelated factors.
 *SSRN Electronic Journal*.
 
+(michaelschucanyhaas1976)=
+**MichaelSchucanyHaas1976.** Michael, J. R., Schucany, W. R., & Haas, R. W.
+(1976). Generating random variates using transformations with multiple roots.
+*The American Statistician*, 30(2), 88–90. [DOI](https://doi.org/10.1080/00031305.1976.10479147).
+
 (murphy2010)=
 **MurphyIzzeldin2010.** Murphy, A. & Izzeldin, M. (2010). Recovering the
 moments of information flow and the normality of asset returns. *Applied
@@ -211,6 +216,11 @@ Applied Finance*, 11(1), 1–18.
 (shi2016)=
 **Shi2016.** Shi, X. (2016). *Generalized Hyperbolic Distributions and Related
 Topics*. PhD Thesis.
+
+(shuster1968)=
+**Shuster1968.** Shuster, J. (1968). On the inverse Gaussian distribution
+function. *Journal of the American Statistical Association*, 63(324),
+1514–1516. [DOI](https://doi.org/10.1080/01621459.1968.10480942).
 
 (stankyavichyus2026)=
 **Stankyavichyus2026.** Stankyavichyus, A. V. (2026). *Varentropy: Overview,

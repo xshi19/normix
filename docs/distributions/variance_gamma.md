@@ -6,11 +6,15 @@ kernelspec:
 mystnb:
   execution_mode: cache
   execution_timeout: 240
+myst:
+  html_meta:
+    "description lang=en": "Variance-gamma (variance gamma) distribution in Python and JAX: density, sampling, moments, and EM fitting with normix."
 ---
 
-# VarianceGamma
+# Variance-gamma distribution in Python / JAX
 
-The **Variance Gamma** distribution is the normal variance-mean mixture
+The **Variance Gamma** (`VarianceGamma`) distribution is the normal
+variance-mean mixture
 
 $$
 X \mid Y \sim \mathcal{N}(\mu + \gamma Y,\; \Sigma Y), \qquad

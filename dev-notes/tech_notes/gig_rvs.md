@@ -31,6 +31,10 @@ $\ge e^{-1}$ uniformly in $(p,a,b)$ with $a,b>0$.
 proposal via `argmax` on an all-False mask (exhausted columns are NaN).
 `mode()` and the PINV seed share `_gig_log_mode`.
 
+`_gig_rvs_devroye` is `jax.jit` with static `n`. Without that boundary,
+each eager Devroye call retraced the `lax.cond` branches. Cache reuse
+needs the same `n` and the same argument signature.
+
 **Bessel-free:** only the unnormalized log-kernel is evaluated.
 
 ### 2. Numerical Inverse CDF — PINV (`method='pinv'`)
@@ -96,8 +100,9 @@ All 18 parameter × method combinations pass the Kolmogorov-Smirnov test at
 error.
 
 Numbers above are from a one-off Devroye vs PINV vs SciPy sweep. Devroye
-trend tracking is `asv_bench/benchmarks/gig.py` (`Sampling`). Re-run a
-method comparison from the deep-dive layer if these numbers go stale.
+trend tracking is `asv_bench/benchmarks/gig.py` (`Sampling` for the jitted
+kernel, `SamplingEager` for warm eager dispatch). Re-run a method
+comparison from the deep-dive layer if these numbers go stale.
 
 ## Design Decisions
 
