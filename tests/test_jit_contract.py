@@ -9,7 +9,7 @@ When tracing succeeds, float leaves use ``rtol=1e-12`` and ``atol=1e-14``.
 Skipping only the host tail differs from eager ``vmap`` by ``7.77e-16`` in ``mu``.
 Shapes, dtypes, flags, and counts stay exact.
 
-B1 must rewrite these tests against ``fit(..., trim=False)``.
+B2 will rewrite these tests against ``fit(..., trim=False)``.
 Each lane compares the model, ``converged``, ``diverged``, ``solver_failed``,
 ``n_iter``, the tracked log-likelihood, the mask, and the NaN tail.
 The plan is ``docs/design/em_framework.md`` §6.3.
