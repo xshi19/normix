@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.5.0](https://github.com/xshi19/normix/compare/v0.4.5...v0.5.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* GIG.from_natural now raises on positive theta[1] or theta[2] instead of silently clamping to 0. Zero is still allowed.
+
+### Features
+
+* **em:** sample weights for batch EM ([#172](https://github.com/xshi19/normix/issues/172)) ([d2894a1](https://github.com/xshi19/normix/commit/d2894a132406f0dbac34c7824bc0b850224e3f59))
+* **formal:** end-to-end pilot for EF-04-var (Gamma.var) ([#165](https://github.com/xshi19/normix/issues/165)) ([d29f2bf](https://github.com/xshi19/normix/commit/d29f2bf4dba99ae4cc399991d9bd52441448263f))
+
+
+### Bug Fixes
+
+* four audit issues (centering, GH except, posterior floor, solver retry) ([#173](https://github.com/xshi19/normix/issues/173)) ([7c5deac](https://github.com/xshi19/normix/commit/7c5deac890c9d63db7e85137c9cde7753fbcffa7))
+* **gig:** jit Devroye sampling so eager draws hit the XLA cache ([#188](https://github.com/xshi19/normix/issues/188)) ([7f52e85](https://github.com/xshi19/normix/commit/7f52e85d946ab2cc8be4420979e2459e4b92e7b1))
+* route mixing-statistic order through one helper; reject invalid GIG theta ([#162](https://github.com/xshi19/normix/issues/162)) ([d557399](https://github.com/xshi19/normix/commit/d557399905c533b3f15825941be6f04a6e897584))
+* stable inverse Gaussian sampler root (NB-04) with math note ([#187](https://github.com/xshi19/normix/issues/187)) ([7c3f1cc](https://github.com/xshi19/normix/commit/7c3f1cce0a1f55650b5aff66f58ad50e66fdd469))
+
+
+### Performance
+
+* **bessel:** search only the two extreme-tilt window edges in one batched loop ([#156](https://github.com/xshi19/normix/issues/156)) ([05b0785](https://github.com/xshi19/normix/commit/05b07857da0b768d58f03c19abf147b9867e9c64))
+
+
+### Refactoring
+
+* **em:** extract the jittable batch EM core (B1) ([#189](https://github.com/xshi19/normix/issues/189)) ([7e09e6a](https://github.com/xshi19/normix/commit/7e09e6af530f66f73a45dffabdb49aeb6b2b6b97))
+
+
+### Documentation
+
+* add repository review guidance ([#180](https://github.com/xshi19/normix/issues/180)) ([b4b1796](https://github.com/xshi19/normix/commit/b4b179631bbb1dd44221be502b9096ab0af48f36))
+* add sitemap, robots, and page metadata ([#186](https://github.com/xshi19/normix/issues/186)) ([63fb89b](https://github.com/xshi19/normix/commit/63fb89bed1ef9f0f3da27d6cb61793a7f386dc06))
+* **dev-notes:** archive finished plans and refresh stale notes ([#153](https://github.com/xshi19/normix/issues/153)) ([51e053c](https://github.com/xshi19/normix/commit/51e053c57237a29c71b56d3a2a86988277477bd9))
+* **dev-notes:** formal verification research reports ([#155](https://github.com/xshi19/normix/issues/155)) ([aa58435](https://github.com/xshi19/normix/commit/aa58435eeafafa63a367e9ec5ee0af3bd4350622))
+* **finance:** distinguish the exact-return curve from the efficient frontier ([#183](https://github.com/xshi19/normix/issues/183)) ([a991bfc](https://github.com/xshi19/normix/commit/a991bfc089d941db0003ad492a20f595c16e8153))
+* flag test weakening in review guidance ([#181](https://github.com/xshi19/normix/issues/181)) ([c3b47c6](https://github.com/xshi19/normix/commit/c3b47c630077ed837a10ced50890645536003d37))
+* GPU performance guide (XLA command buffers) and rejected window-search options ([#136](https://github.com/xshi19/normix/issues/136)) ([#157](https://github.com/xshi19/normix/issues/157)) ([91a642b](https://github.com/xshi19/normix/commit/91a642bbe5dc592087058ad97844bfd7321c0c86))
+* rewrite README with badges, docs link, and a runnable quickstart ([#182](https://github.com/xshi19/normix/issues/182)) ([6e07110](https://github.com/xshi19/normix/commit/6e07110918f879095d8fbe8bb52ef7551133ecf9))
+* **skills:** add the Lean formal-verification skill ([#166](https://github.com/xshi19/normix/issues/166)) ([2b9fab5](https://github.com/xshi19/normix/commit/2b9fab5b5b61eb4e156352e48f705f97429ad2aa))
+* **skills:** pin shared skills from xshi-skills ([#168](https://github.com/xshi19/normix/issues/168)) ([3debcfd](https://github.com/xshi19/normix/commit/3debcfd9c10859a5b2df674346b33ffdb2ca0f44))
+* **skills:** sync pstack and ub-mode updates ([#164](https://github.com/xshi19/normix/issues/164)) ([9396423](https://github.com/xshi19/normix/commit/93964233765dff7f0c39270acf948e36ad510dab))
+* **theory:** state EM and online EM as library contracts ([#171](https://github.com/xshi19/normix/issues/171)) ([e51c1a7](https://github.com/xshi19/normix/commit/e51c1a746fe74ee2a5cc5a106372d39d842b79dc))
+* **theory:** state GIG, GH, and varentropy as library contracts ([#170](https://github.com/xshi19/normix/issues/170)) ([666a303](https://github.com/xshi19/normix/commit/666a3037c4c5568492d08d482d9a884dac6bd7c4))
+* update formal verification roadmap after Lean blog review ([#163](https://github.com/xshi19/normix/issues/163)) ([b58da79](https://github.com/xshi19/normix/commit/b58da798046313fd156a539eaacfa8e299062370))
+
 ## [0.4.5](https://github.com/xshi19/normix/compare/v0.4.4...v0.4.5) (2026-10-21)
 
 
