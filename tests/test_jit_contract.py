@@ -1,13 +1,18 @@
-"""Target contract for a traceable ``BatchEMFitter.fit``.
+"""Provisional pins for today's host concretization of the default trimmed fit.
 
-The ``xfail`` tests state that contract. They fail while ``fit`` concretizes
-on the host. ``raises`` names that exception, so a different error is a
-real failure. When tracing succeeds, the body compares the jitted result
-with the eager fit on the same inputs.
+These six strict xfails call ``BatchEMFitter.fit`` with no ``trim`` argument.
+That call stays non-jittable. ``raises`` names the exception, and the message
+must contain ``int`` function or a boolean conversion. A different error is
+a real failure.
 
-History in that comparison is today's trimmed ``fit`` result.
-Padded buffers are the ``trim=False`` plan in
-``docs/design/em_framework.md`` §6.3.
+When tracing succeeds, float leaves use ``rtol=1e-12`` and ``atol=1e-14``.
+Skipping only the host tail differs from eager ``vmap`` by ``7.77e-16`` in ``mu``.
+Shapes, dtypes, flags, and counts stay exact.
+
+B1 must rewrite these tests against ``fit(..., trim=False)``.
+Each lane compares the model, ``converged``, ``diverged``, ``solver_failed``,
+``n_iter``, the tracked log-likelihood, the mask, and the NaN tail.
+The plan is ``docs/design/em_framework.md`` §6.3.
 The CPU test pins the host-backend exception.
 """
 
@@ -65,27 +70,34 @@ def _pack_gh(model):
     return joint.mu, joint.gamma, joint.L_Sigma, joint.p, joint.a, joint.b
 
 
+_FLOAT_RTOL = 1e-12
+_FLOAT_ATOL = 1e-14
+
+
 def _assert_same(got, expected):
     def check(actual, desired):
         actual = np.asarray(actual)
         desired = np.asarray(desired)
         assert actual.shape == desired.shape
+        assert actual.dtype == desired.dtype
         if np.issubdtype(actual.dtype, np.floating):
-            np.testing.assert_allclose(actual, desired, rtol=0, atol=0)
+            np.testing.assert_allclose(
+                actual, desired, rtol=_FLOAT_RTOL, atol=_FLOAT_ATOL,
+            )
         else:
             np.testing.assert_array_equal(actual, desired)
 
     jax.tree.map(check, got, expected)
 
 
-def _jit_call(compiled, arg, exc_type):
+def _jit_call(compiled, arg, exc_type, fragment):
     try:
         return jax.block_until_ready(compiled(arg))
     except Exception as exc:
-        if type(exc) is exc_type:
+        if type(exc) is exc_type and fragment in str(exc):
             raise
         raise AssertionError(
-            f"{type(exc).__name__} is not {exc_type.__name__}"
+            f"{type(exc).__name__} does not match {exc_type.__name__} ({fragment!r})"
         ) from exc
 
 
@@ -94,6 +106,8 @@ _SCAN_TAIL = (
     "the tail also calls bool() on the flags"
 )
 _LOOP_BOOL = "the Python loop calls bool() on a traced flag"
+_INT_FRAGMENT = "`int` function"
+_BOOL_FRAGMENT = "Attempted boolean conversion"
 
 
 @pytest.mark.contract
@@ -108,7 +122,9 @@ def test_jit_jax_backend_fit_returns_finite_params():
     def run(X):
         return _pack_vg(_vg_fit(X))
 
-    got = _jit_call(jax.jit(run), X, jax.errors.ConcretizationTypeError)
+    got = _jit_call(
+        jax.jit(run), X, jax.errors.ConcretizationTypeError, _INT_FRAGMENT,
+    )
     _assert_same(got, _pack_vg(_vg_fit(X)))
 
 
@@ -124,7 +140,9 @@ def test_jit_vmap_over_seeds_returns_finite_params():
         return _pack_vg(_vg_fit(X))
 
     seeds = jnp.arange(3, dtype=jnp.uint32)
-    got = _jit_call(jax.jit(jax.vmap(run)), seeds, jax.errors.ConcretizationTypeError)
+    got = _jit_call(
+        jax.jit(jax.vmap(run)), seeds, jax.errors.ConcretizationTypeError, _INT_FRAGMENT,
+    )
     eager = jax.tree.map(lambda *cols: jnp.stack(cols), *(run(seed) for seed in seeds))
     _assert_same(got, eager)
 
@@ -141,7 +159,9 @@ def test_jit_mcecm_returns_finite_params():
     def run(X):
         return _pack_vg(_vg_fit(X, algorithm="mcecm"))
 
-    got = _jit_call(jax.jit(run), X, jax.errors.TracerBoolConversionError)
+    got = _jit_call(
+        jax.jit(run), X, jax.errors.TracerBoolConversionError, _BOOL_FRAGMENT,
+    )
     _assert_same(got, _pack_vg(_vg_fit(X, algorithm="mcecm")))
 
 
@@ -159,7 +179,9 @@ def test_jit_eta_update_returns_finite_params(kind):
         rule = EWMAUpdate(w=0.5) if kind == "ewma" else RobbinsMonroUpdate(tau0=10.0)
         return _pack_vg(_vg_fit(X, eta_update=rule))
 
-    got = _jit_call(jax.jit(run), X, jax.errors.TracerBoolConversionError)
+    got = _jit_call(
+        jax.jit(run), X, jax.errors.TracerBoolConversionError, _BOOL_FRAGMENT,
+    )
     rule = EWMAUpdate(w=0.5) if kind == "ewma" else RobbinsMonroUpdate(tau0=10.0)
     _assert_same(got, _pack_vg(_vg_fit(X, eta_update=rule)))
 
@@ -179,7 +201,9 @@ def test_jit_gh_default_init_returns_finite_params():
     def run(X):
         return _pack_gh(GeneralizedHyperbolic.default_init(X))
 
-    got = _jit_call(jax.jit(run), X, jax.errors.ConcretizationTypeError)
+    got = _jit_call(
+        jax.jit(run), X, jax.errors.ConcretizationTypeError, _INT_FRAGMENT,
+    )
     _assert_same(got, _pack_gh(GeneralizedHyperbolic.default_init(X)))
 
 

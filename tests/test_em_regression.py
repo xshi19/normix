@@ -945,11 +945,14 @@ class TestEMFitHistoryContract:
 
     @pytest.mark.parametrize("path", ["scan", "loop"])
     def test_history_quirk_nonfinite_mixing_ll(self, path, monkeypatch):
+        """The scan entry is the initial model's marginal log-likelihood.
+
+        The bound is ``1e-12``. On this sample the gap is about ``2e-16``.
+        """
         from normix.mixtures.marginal import NormalMixture
 
         init, X = _short_vg(16, seed=3)
-        attempted = _attempt_objectives(path, init, X, 1)
-        assert np.isfinite(attempted).all()
+        direct = np.asarray(init.marginal_log_likelihood(X))
         original = NormalMixture.m_step
 
         def nan_mixing(self, eta, **kwargs):
@@ -964,7 +967,9 @@ class TestEMFitHistoryContract:
         assert result.n_iter == 1
         assert np.isfinite(np.asarray(result.param_changes)).all()
         if path == "scan":
-            np.testing.assert_array_equal(np.asarray(result.log_likelihoods), attempted)
+            ll = np.asarray(result.log_likelihoods)
+            assert ll.shape == (1,)
+            np.testing.assert_allclose(ll, direct, rtol=0, atol=1e-12)
         else:
             assert result.log_likelihoods is None
 
