@@ -234,6 +234,7 @@
 <ul class="nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../theory/index.html">Mathematical Background</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../theory/gig.html">The Generalized Inverse Gaussian Distribution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../theory/inverse_gaussian_sampling.html">Sampling the inverse Gaussian</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../theory/gh.html">The Generalized Hyperbolic Distribution</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../theory/varentropy.html">Entropy, Varentropy, and Rényi Entropy</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../theory/em_algorithm.html">EM Algorithm for Generalized Hyperbolic Distributions</a></li>
@@ -567,7 +568,7 @@ replacing <span class="math notranslate nohighlight">\(p_0\)</span> with <span c
   Regularize   : det_sigma_one
   Tolerance    : 1.0e-02 nats/obs (Aitken remaining)
   Max iters    : 200
-  Converged after 3 iterations (2.98s), E-step LL=5.764211
+  Converged after 3 iterations (3.56s), E-step LL=5.764211
 
 Base model parameters:
   p = -0.7252,  a = 2568.3107,  b = 0.0002
@@ -639,92 +640,92 @@ Base model parameters:
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>p = -10
-[EM: 3 iters, 1.2s]
-[MCECM: 3 iters, 0.9s]
+[EM: 3 iters, 1.7s]
+[MCECM: 3 iters, 1.6s]
 
 p =  -9
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.9s]
+[EM: 3 iters, 1.0s]
+[MCECM: 3 iters, 1.6s]
 
 p =  -8
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p =  -7
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p =  -6
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p =  -5
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.9s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p =  -4
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p =  -3
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.5s]
 
 p =  -2
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.5s]
 
 p =  -1
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.8s]
+[MCECM: 3 iters, 1.5s]
 
 p =  +0
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.8s]
+[MCECM: 3 iters, 1.5s]
 
 p =  +1
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.8s]
+[MCECM: 3 iters, 1.5s]
 
 p =  +2
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.8s]
+[MCECM: 3 iters, 1.5s]
 
 p =  +3
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.5s]
 
 p =  +4
-[EM: 3 iters, 0.4s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.8s]
+[MCECM: 3 iters, 1.5s]
 
 p =  +5
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p =  +6
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p =  +7
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 0.9s]
+[EM: 3 iters, 1.1s]
+[MCECM: 3 iters, 1.7s]
 
 p =  +8
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 0.9s]
+[EM: 3 iters, 1.0s]
+[MCECM: 3 iters, 1.7s]
 
 p =  +9
-[EM: 3 iters, 0.5s]
-[MCECM: 3 iters, 0.8s]
+[EM: 3 iters, 0.9s]
+[MCECM: 3 iters, 1.6s]
 
 p = +10
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 0.9s]
+[EM: 3 iters, 1.1s]
+[MCECM: 3 iters, 1.8s]
 
 
-Total EM time:    10.7s
-Total MCECM time: 17.3s
+Total EM time:    19.8s
+Total MCECM time: 33.6s
 </pre></div>
 </div>
 </div>

@@ -225,6 +225,7 @@
 <ul class="nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../theory/index.html">Mathematical Background</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/gig.html">The Generalized Inverse Gaussian Distribution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../theory/inverse_gaussian_sampling.html">Sampling the inverse Gaussian</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/gh.html">The Generalized Hyperbolic Distribution</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/varentropy.html">Entropy, Varentropy, and Rényi Entropy</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/em_algorithm.html">EM Algorithm for Generalized Hyperbolic Distributions</a></li>
@@ -679,28 +680,29 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">rvs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">seed</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">42</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Sample *n* observations from :math:`\mathrm{InvGaussian}(\mu, \lambda)` via JAX PRNG.</span>
 
-<span class="sd">        Uses the algorithm from Michael, Schucany &amp; Haas (1976):</span>
+<span class="sd">        1. Draw :math:`\nu \sim \mathcal{N}(0,1)` and set</span>
+<span class="sd">           :math:`t=\mu\nu^2/(2\lambda)`.</span>
+<span class="sd">        2. Compute the small root :math:`x_1=\mu/(1+t+\sqrt{t(t+2)})`</span>
+<span class="sd">           in square-root coordinates.</span>
+<span class="sd">        3. Draw an independent :math:`z \sim \mathrm{Uniform}(0,1)`. Return</span>
+<span class="sd">           :math:`x_1` if :math:`z \le 1/(1+x_1/\mu)`, otherwise :math:`\mu^2/x_1`.</span>
 
-<span class="sd">        1. :math:`\nu \sim \mathcal{N}(0,1)`, :math:`y = \nu^2`</span>
-<span class="sd">        2. :math:`x = \mu + \frac{\mu^2 y}{2\lambda}</span>
-<span class="sd">           - \frac{\mu}{2\lambda}\sqrt{4\mu\lambda y + \mu^2 y^2}`</span>
-<span class="sd">        3. :math:`z \sim \mathrm{Uniform}(0,1)`; return :math:`x` if</span>
-<span class="sd">           :math:`z \le \mu/(\mu+x)`, else :math:`\mu^2/x`</span>
-
-<span class="sd">        Uses ``jnp.where`` for vectorized branching over the full sample array.</span>
+<span class="sd">        See :doc:`/theory/inverse_gaussian_sampling` for the Michael–Schucany–Haas derivation.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="n">key</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">PRNGKey</span><span class="p">(</span><span class="n">seed</span><span class="p">)</span>
         <span class="n">key1</span><span class="p">,</span> <span class="n">key2</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
 
         <span class="n">nu</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">key1</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">n</span><span class="p">,),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="n">y</span> <span class="o">=</span> <span class="n">nu</span> <span class="o">*</span> <span class="n">nu</span>
-
-        <span class="n">mu</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">mu</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">lam</span>
-        <span class="n">x</span> <span class="o">=</span> <span class="n">mu</span> <span class="o">+</span> <span class="p">(</span><span class="n">mu</span> <span class="o">*</span> <span class="n">mu</span> <span class="o">*</span> <span class="n">y</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">lam</span><span class="p">)</span> \
-            <span class="o">-</span> <span class="p">(</span><span class="n">mu</span> <span class="o">/</span> <span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">lam</span><span class="p">))</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">4.0</span> <span class="o">*</span> <span class="n">mu</span> <span class="o">*</span> <span class="n">lam</span> <span class="o">*</span> <span class="n">y</span> <span class="o">+</span> <span class="n">mu</span> <span class="o">*</span> <span class="n">mu</span> <span class="o">*</span> <span class="n">y</span> <span class="o">*</span> <span class="n">y</span><span class="p">)</span>
+        <span class="n">sqrt_mu</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">mu</span><span class="p">)</span>
+        <span class="n">half_normal</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">nu</span><span class="p">)</span> <span class="o">/</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">lam</span><span class="p">)</span>
+        <span class="c1"># Scaled root identity from docs/theory/inverse_gaussian_sampling.md.</span>
+        <span class="n">inv_sqrt_x1</span> <span class="o">=</span> <span class="n">half_normal</span> <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">half_normal</span><span class="p">,</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">sqrt_mu</span><span class="p">)</span>
+        <span class="n">sqrt_x1</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">inv_sqrt_x1</span>
 
         <span class="n">z</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="n">key2</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">n</span><span class="p">,),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">z</span> <span class="o">&lt;=</span> <span class="n">mu</span> <span class="o">/</span> <span class="p">(</span><span class="n">mu</span> <span class="o">+</span> <span class="n">x</span><span class="p">),</span> <span class="n">x</span><span class="p">,</span> <span class="n">mu</span> <span class="o">*</span> <span class="n">mu</span> <span class="o">/</span> <span class="n">x</span><span class="p">)</span></div>
+        <span class="n">take_small</span> <span class="o">=</span> <span class="n">z</span> <span class="o">&lt;=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="p">(</span><span class="n">sqrt_x1</span> <span class="o">/</span> <span class="n">sqrt_mu</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+        <span class="n">sqrt_x</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">take_small</span><span class="p">,</span> <span class="n">sqrt_x1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mu</span><span class="p">)</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">take_small</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">inv_sqrt_x1</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">sqrt_x</span> <span class="o">**</span> <span class="mi">2</span></div>
 
 
     <span class="c1"># ------------------------------------------------------------------</span>
