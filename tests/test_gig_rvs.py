@@ -44,6 +44,18 @@ class TestGIGReviewSampling:
         assert np.all(np.isfinite(draws))
         assert np.all(draws > 0.0)
 
+    def test_devroye_warm_eager_call_does_not_retrace(self):
+        """Second eager call, new seed and new parameters, must reuse the compiled sampler."""
+        jax.block_until_ready(
+            GIG(p=0.7, a=2.0, b=0.8).rvs(16, seed=0, method="devroye")
+        )
+        with jax.no_tracing():
+            draws = GIG(p=1.1, a=0.5, b=1.4).rvs(16, seed=1, method="devroye")
+            jax.block_until_ready(draws)
+        draws = np.asarray(draws, dtype=np.float64)
+        assert draws.shape == (16,)
+        assert np.all(np.isfinite(draws) & (draws > 0.0))
+
     def test_no_impossible_tail(self):
         draws = np.asarray(
             GIG(0.0, 1e-4, 1e-4).rvs(10000, seed=42), dtype=np.float64,

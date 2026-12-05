@@ -120,3 +120,32 @@ class Sampling:
 
     def time_gig_rvs(self) -> None:
         self._rvs().block_until_ready()
+
+
+class SamplingEager:
+    """Eager Devroye ``GIG.rvs`` after one warmup, n=10_000.
+
+    ``setup`` pays the trace. The timed call uses another seed and must
+    hit the cache inside ``_gig_rvs_devroye``.
+    """
+
+    timeout = 180.0
+    warmup_time = 0.0
+    rounds = 1
+    repeat = _REPEAT
+
+    def setup(self) -> None:
+        require_requested_device()
+        self.gig = GIG(
+            p=jnp.asarray(0.5, dtype=jnp.float64),
+            a=jnp.asarray(1.0, dtype=jnp.float64),
+            b=jnp.asarray(1.0, dtype=jnp.float64),
+        )
+        jax.block_until_ready(
+            self.gig.rvs(_RVS_N, seed=_RVS_SEED, method="devroye")
+        )
+
+    def time_gig_rvs_eager(self) -> None:
+        jax.block_until_ready(
+            self.gig.rvs(_RVS_N, seed=_RVS_SEED + 1, method="devroye")
+        )

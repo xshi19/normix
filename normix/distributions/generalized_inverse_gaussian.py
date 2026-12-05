@@ -303,6 +303,7 @@ def _gig_rvs_tdr(key: jax.Array, p, a, b, n: int) -> jax.Array:
     return jnp.exp(env["w0"] + u)
 
 
+@partial(jax.jit, static_argnames=("n",))
 def _gig_rvs_devroye(key: jax.Array, p, a, b, n: int) -> jax.Array:
     r"""Sample *n* :math:`\mathrm{GIG}(p, a, b)` variates via TDR on :math:`w=\log x`.
 
@@ -310,6 +311,8 @@ def _gig_rvs_devroye(key: jax.Array, p, a, b, n: int) -> jax.Array:
     :math:`e^{-1}`). Exact :math:`a=0` or :math:`b=0` dispatches to
     :math:`\mathrm{Gamma}(p,a/2)` / :math:`\mathrm{InvGamma}(-p,b/2)`
     (or NaN off :math:`\Theta`).
+
+    ``n`` is static so a later eager call reuses this compiled loop.
     """
     p = jnp.asarray(p, dtype=jnp.float64)
     a = jnp.asarray(a, dtype=jnp.float64)
