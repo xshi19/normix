@@ -16,12 +16,17 @@ from normix import InverseGaussian, NormalInverseGaussian
     pytest.param(1e-10, id="tiny-shape"),
 ])
 def test_nb04_inverse_gaussian_sample(lam):
-    """NB-04. Inverse Gaussian draws have positive support and the expected median."""
+    """NB-04. Inverse Gaussian draws have positive support and the expected median.
+
+    At n=4096 the relative standard error of the sample median is about
+    0.036 for the tiny shape and about 0.017 for unit shape. The tolerance
+    0.10 is about 2.8 tiny-shape standard errors.
+    """
     draws = np.asarray(InverseGaussian(mu=1.0, lam=lam).rvs(4096, seed=917))
     invalid = np.count_nonzero(~np.isfinite(draws) | (draws <= 0))
     assert invalid == 0, f"{invalid} invalid inverse Gaussian draws"
     median = stats.invgauss.ppf(0.5, mu=1 / lam, scale=lam)
-    np.testing.assert_allclose(np.median(draws), median, rtol=0.15, atol=0)
+    np.testing.assert_allclose(np.median(draws), median, rtol=0.10, atol=0)
 
 
 @pytest.mark.parametrize("lam", [1e-10, 1e-5])
