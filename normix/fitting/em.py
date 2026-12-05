@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, replace
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 import equinox as eqx
 import jax
@@ -128,6 +128,10 @@ class EMResult:
     or ``ValueError`` sets the same flag.
     Exhausting ``max_iter`` leaves all three false. They are not
     opposites.
+
+    On the batch scan path, ``elapsed_time`` measures wall-clock seconds
+    from the core call until all its outputs are ready. It includes
+    compilation on a cache miss.
     """
     model: Any                              # fitted distribution (eqx.Module)
     log_likelihoods: Optional[jax.Array]    # (n_iter,) conjugacy mean LL, or None
@@ -209,8 +213,9 @@ class BatchEMFitter:
     track_ll : bool
         When ``True``, record the per-iteration conjugacy mean
         log-likelihood (the Aitken sequence) in
-        :attr:`EMResult.log_likelihoods` without requiring
-        ``verbose >= 1``. These are :math:`\\ell_n(\\theta_t)` at the
+        :attr:`EMResult.log_likelihoods`. A failed attempt records NaN.
+        With tracking disabled the field is ``None`` at every verbosity.
+        The accepted values are :math:`\\ell_n(\\theta_t)` at the
         E-step parameters, not a second Bessel pass through
         :meth:`~normix.mixtures.marginal.MarginalMixture.marginal_log_likelihood`.
     m_step_kwargs : dict or None
@@ -465,114 +470,46 @@ class BatchEMFitter:
             return True
         return self._map_penalty_applies(model)
 
-    # ------------------------------------------------------------------
-    # lax.scan path (both backends 'jax'; the host tail is not traceable)
-    # ------------------------------------------------------------------
-
-    def _fit_scan(self, model, X, target_log_det, sample_weight=None) -> EMResult:
-        """EM loop via :func:`~jax.lax.scan` (host tail is not traceable).
-
-        The scan accepts the converging model. A non-finite mixing update
-        sets ``solver_failed``. A non-finite change or objective with finite
-        mixing parameters sets ``diverged``. Both failures keep the previous
-        model. Any of the three flags freezes the carry on later iterations.
-        """
-        t0 = time.perf_counter()
-        track_ll = self.track_ll
-
-        def body(carry, _):
-            mdl, converged, diverged, solver_failed, n, ll_prev, ll_prev2 = carry
-            mdl_new, max_change, _, obj = self._step(
-                mdl, X, target_log_det=target_log_det, sample_weight=sample_weight)
-            step_no = n + 1
-            force_at = self._force_nonfinite_at_step
-            if force_at is not None:
-                max_change = jnp.where(step_no == force_at, jnp.nan, max_change)
-            mix_ok = _mixing_finite(mdl_new)
-            iterate_ok = jnp.isfinite(max_change) & jnp.isfinite(obj)
-            finite = iterate_ok & mix_ok
-            done = converged | diverged | solver_failed
-            remaining = _aitken_remaining(obj, ll_prev, ll_prev2)
-            ready = step_no >= 3
-            # Freeze flags after a prior stop so scan padding cannot
-            # flip converged↔diverged on an already-accepted model.
-            conv_new = ~done & finite & ready & (remaining < self.tol)
-            solver_new = solver_failed | (~mix_ok & ~done)
-            diverged_new = diverged | (~iterate_ok & mix_ok & ~done)
-            keep_old = done | ~finite
-            mdl_out = jax.tree.map(
-                lambda new, old: jnp.where(keep_old, old, new), mdl_new, mdl)
-            change_out = jnp.where(done, 0.0, max_change)
-            n_out = n + jnp.where(done, 0, 1)
-            ll_prev2_out = jnp.where(keep_old, ll_prev2, ll_prev)
-            # Accepted objective, or the 0 initializer before any acceptance.
-            ll_prev_out = jnp.where(keep_old, ll_prev, obj)
-            # Attempted objective. A frozen step repeats the last accepted value.
-            obj_out = jnp.where(done, ll_prev, obj)
-            carry_out = (
-                mdl_out, converged | conv_new, diverged_new, solver_new, n_out,
-                ll_prev_out, ll_prev2_out,
-            )
-            if track_ll:
-                return carry_out, (change_out, obj_out)
-            return carry_out, change_out
-
-        init = (
-            model, jnp.bool_(False), jnp.bool_(False), jnp.bool_(False),
-            jnp.int32(0),
-            jnp.asarray(0.0, dtype=jnp.float64),
-            jnp.asarray(0.0, dtype=jnp.float64),
+    def _fit_scan(
+        self, model: Any, X: jax.Array, target_log_det: jax.Array | None,
+        sample_weight: jax.Array | None = None,
+    ) -> EMResult:
+        """Time the compiled scan and trim the result on the host."""
+        config = dict(
+            algorithm=self.algorithm, max_iter=self.max_iter, track_ll=self.track_ll,
+            regularization=self.regularization, e_step_backend=self.e_step_backend,
+            m_step_backend=self.m_step_backend, m_step_method=self.m_step_method,
+            m_step_kwargs=self.m_step_kwargs,
         )
-        if track_ll:
-            (
-                (final_model, converged, diverged, solver_failed, n_iter, last_ll, _),
-                (param_changes, lls),
-            ) = jax.lax.scan(body, init, None, length=self.max_iter)
-            log_likelihoods = lls
-        else:
-            (
-                (final_model, converged, diverged, solver_failed, n_iter, last_ll, _),
-                param_changes,
-            ) = jax.lax.scan(body, init, None, length=self.max_iter)
-            log_likelihoods = None
+        # filter_jit treats NumPy scalars as arrays, even for the scan length.
+        config, force_at = jax.tree.map(
+            lambda x: x.item() if eqx.is_array(x) and x.ndim == 0 else x,
+            (config, self._force_nonfinite_at_step),
+        )
+        tol = jnp.asarray(self.tol, dtype=jnp.float64)
+        start = time.perf_counter()
+        run = _em_core(
+            model, X, sample_weight, target_log_det, tol,
+            config=config, force_at=force_at,
+        )
+        jax.block_until_ready(run)
+        elapsed = time.perf_counter() - start
 
-        n_keep = int(n_iter)
-        param_changes = param_changes[:n_keep]
-        if log_likelihoods is not None:
-            log_likelihoods = log_likelihoods[:n_keep]
-
-        elapsed = time.perf_counter() - t0
-
-        if self.verbose >= 1:
-            if log_likelihoods is None:
-                log_likelihoods = jnp.array([last_ll])
-            ll = float(last_ll)
-            if solver_failed:
-                status = (
-                    "Inner solver failed (non-finite mixing parameters; "
-                    "kept last finite model)"
-                )
-            elif diverged:
-                status = "Diverged (non-finite iterate; kept last finite model)"
-            elif converged:
-                status = "Converged"
-            else:
-                status = "NOT converged"
-            print(
-                f"  {status} after {int(n_iter)} iterations "
-                f"({elapsed:.2f}s), E-step LL={ll:.6f}"
-            )
-
-        return EMResult(
-            model=final_model,
-            log_likelihoods=log_likelihoods,
-            param_changes=param_changes,
-            n_iter=int(n_iter),
-            converged=bool(converged),
+        n_iter = int(run.n_iter)
+        result = EMResult(
+            model=run.model,
+            log_likelihoods=None if run.log_likelihoods is None else run.log_likelihoods[:n_iter],
+            param_changes=run.param_changes[:n_iter],
+            n_iter=n_iter,
+            converged=bool(run.converged),
             elapsed_time=elapsed,
-            diverged=bool(diverged),
-            solver_failed=bool(solver_failed),
+            diverged=bool(run.diverged),
+            solver_failed=bool(run.solver_failed),
         )
+        if self.verbose >= 1:
+            failed_attempts = int(result.diverged or result.solver_failed)
+            _print_summary(result, run.last_ll if n_iter > failed_attempts else None)
+        return result
 
     # ------------------------------------------------------------------
     # Python loop path (works with any backend, supports verbose >= 2)
@@ -647,7 +584,7 @@ class BatchEMFitter:
             if n_iter >= 3:
                 remaining = _aitken_remaining(obj, ll_prev, ll_prev2)
 
-            if self.track_ll or self.verbose >= 1:
+            if self.track_ll:
                 lls.append(obj)
 
             if (
@@ -689,27 +626,11 @@ class BatchEMFitter:
             and bool(remaining < self.tol)
         )
 
-        if self.verbose >= 2:
-            self._print_footer(n_iter, converged, elapsed,
-                               float(lls[-1]) if lls else None,
-                               float(changes[-1]),
-                               float(remaining) if n_iter >= 3 else None)
-        elif self.verbose == 1:
-            if solver_failed:
-                status = (
-                    "Inner solver failed (non-finite mixing parameters; "
-                    "kept last finite model)"
-                )
-            elif diverged:
-                status = "Diverged (non-finite iterate; kept last finite model)"
-            else:
-                status = "Converged" if converged else "NOT converged"
-            ll_str = f", E-step LL={float(lls[-1]):.6f}" if lls else ""
-            print(f"  {status} after {n_iter} iterations ({elapsed:.2f}s){ll_str}")
-
-        return EMResult(
+        if self.track_ll and (solver_failed or diverged):
+            lls.append(jnp.nan)
+        result = EMResult(
             model=model,
-            log_likelihoods=jnp.array(lls) if lls else None,
+            log_likelihoods=jnp.asarray(lls) if self.track_ll else None,
             param_changes=jnp.array(changes),
             n_iter=n_iter,
             converged=converged,
@@ -717,6 +638,13 @@ class BatchEMFitter:
             diverged=diverged,
             solver_failed=solver_failed,
         )
+        if self.verbose >= 2:
+            self._print_footer(n_iter, converged, elapsed, ll_prev,
+                               changes[-1] if changes else None,
+                               float(remaining) if n_iter >= 3 else None)
+        elif self.verbose == 1:
+            _print_summary(result, ll_prev)
+        return result
 
     # ------------------------------------------------------------------
     # Helpers
@@ -773,8 +701,90 @@ class BatchEMFitter:
             print(f"  Final log-likelihood : {final_ll:.6f}")
         if remaining is not None:
             print(f"  Aitken remaining     : {remaining:.4e}")
-        print(f"  Final |Δparams|      : {final_change:.4e}")
+        if final_change is not None:
+            print(f"  Final |Δparams|      : {final_change:.4e}")
         print(sep)
+
+
+def _print_summary(result: EMResult, last_ll: jax.Array | None) -> None:
+    if result.solver_failed:
+        status = "Inner solver failed (non-finite mixing parameters; kept last finite model)"
+    elif result.diverged:
+        status = "Diverged (non-finite iterate; kept last finite model)"
+    else:
+        status = "Converged" if result.converged else "NOT converged"
+    ll_str = f", E-step LL={float(last_ll):.6f}" if last_ll is not None else ""
+    print(f"  {status} after {result.n_iter} iterations ({result.elapsed_time:.2f}s){ll_str}")
+
+
+class _EMCoreResult(NamedTuple):
+    model: Any
+    converged: jax.Array
+    diverged: jax.Array
+    solver_failed: jax.Array
+    n_iter: jax.Array
+    last_ll: jax.Array
+    param_changes: jax.Array
+    log_likelihoods: jax.Array | None
+
+
+@eqx.filter_jit
+def _em_core(
+    model: Any, X: jax.Array, sample_weight: jax.Array | None,
+    target_log_det: jax.Array | None, tol: jax.Array, *,
+    config: dict[str, Any], force_at: int | None,
+) -> _EMCoreResult:
+    """Run fixed-length EM on centered data and return one slot per scan step.
+
+    Accept the converging model. A non-finite mixing update sets
+    ``solver_failed``. A non-finite change or objective with finite mixing
+    parameters sets ``diverged``. Both failures keep the previous model.
+    After a stop the carry freezes and subsequent history slots contain NaN.
+    """
+    fitter = BatchEMFitter(**config)
+
+    def body(carry, _):
+        mdl, converged, diverged, solver_failed, n, ll_prev, ll_prev2 = carry
+        mdl_new, max_change, _, obj = fitter._step(
+            mdl, X, target_log_det=target_log_det, sample_weight=sample_weight)
+        step_no = n + 1
+        if force_at is not None:
+            max_change = jnp.where(step_no == force_at, jnp.nan, max_change)
+        mix_ok = _mixing_finite(mdl_new)
+        iterate_ok = jnp.isfinite(max_change) & jnp.isfinite(obj)
+        finite = iterate_ok & mix_ok
+        done = converged | diverged | solver_failed
+        remaining = _aitken_remaining(obj, ll_prev, ll_prev2)
+        ready = step_no >= 3
+        # Freeze flags after a prior stop so scan padding cannot
+        # flip converged↔diverged on an already-accepted model.
+        conv_new = ~done & finite & ready & (remaining < tol)
+        solver_new = solver_failed | (~mix_ok & ~done)
+        diverged_new = diverged | (~iterate_ok & mix_ok & ~done)
+        keep_old = done | ~finite
+        mdl_out = jax.tree.map(
+            lambda new, old: jnp.where(keep_old, old, new), mdl_new, mdl)
+        change_out = jnp.where(done, jnp.nan, max_change)
+        n_out = n + jnp.where(done, 0, 1)
+        ll_prev2_out = jnp.where(keep_old, ll_prev2, ll_prev)
+        # Accepted objective, or the 0 initializer before any acceptance.
+        ll_prev_out = jnp.where(keep_old, ll_prev, obj)
+        carry_out = (
+            mdl_out, converged | conv_new, diverged_new, solver_new, n_out,
+            ll_prev_out, ll_prev2_out,
+        )
+        obj_out = jnp.where(keep_old, jnp.nan, obj) if fitter.track_ll else None
+        return carry_out, (change_out, obj_out)
+
+    init = (
+        model, jnp.bool_(False), jnp.bool_(False), jnp.bool_(False),
+        jnp.int32(0),
+        jnp.asarray(0.0, dtype=jnp.float64),
+        jnp.asarray(0.0, dtype=jnp.float64),
+    )
+    carry, (changes, lls) = jax.lax.scan(body, init, None, length=fitter.max_iter)
+    model, converged, diverged, solver_failed, n_iter, last_ll, _ = carry
+    return _EMCoreResult(model, converged, diverged, solver_failed, n_iter, last_ll, changes, lls)
 
 
 # ---------------------------------------------------------------------------

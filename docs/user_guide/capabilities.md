@@ -67,15 +67,10 @@ The scan tail calls `int` on the iteration count and `bool` on the flags.
 MCECM and any `eta_update` use the Python loop.
 {py:meth}`~normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.default_init` calls that fit on the host.
 
-`param_changes` has length `n_iter` when `fit` returns.
-On a failed step the Python loop omits that step's log-likelihood.
-The scan stores that attempt's objective, and a NaN attempt stays NaN.
-`track_ll=False` and `verbose=1` return the successful steps from the Python loop.
-The scan summary is the last accepted objective, or 0 before any acceptance.
-
-With no iterations, `track_ll=True` gives an empty scan array and `None` from the loop.
-The scan summary at that budget is the array `[0.0]`.
-`verbose >= 2` with `max_iter=0` raises `IndexError` on the Python loop.
+Both paths record one parameter change per attempted step.
+With `track_ll=True`, the log-likelihood history has the same length.
+A failed step records NaN. A zero iteration budget gives two empty histories.
+With `track_ll=False`, `log_likelihoods` is `None` at every verbosity.
 A raised `SolverDidNotConverge` leaves the scan and is caught on the loop.
 
 Planned: a jittable `fit`.
@@ -88,10 +83,6 @@ Planned: a jittable `fit`.
 `differentiable=False` stops with `lax.while_loop`.
 `differentiable=True` uses `lax.scan`, so reverse mode sees the whole fit.
 A custom eta rule must be traceable when `trim=False`.
-
-Each attempted step will store one change and one log-likelihood.
-A failed step will store a NaN log-likelihood.
-`log_likelihoods` will be set only by `track_ll`.
 
 Details are in {ref}`Tracing limits <em-fit-tracing>`.
 

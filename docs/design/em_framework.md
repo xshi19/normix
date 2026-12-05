@@ -31,7 +31,7 @@ Both return `EMResult`:
 | `param_changes` | yes | hybrid-RMS diagnostic on `em_convergence_params()` (not the stop) |
 | `n_iter` | yes | iterations actually run |
 | `converged` | yes (Batch) / `None` (Incremental) | Aitken remaining gap $<$ `tol` for batch; incremental is fixed-budget |
-| `log_likelihoods` | optional (`track_ll` / verbose ≥ 1) | conjugacy mean $\ell_n$; the length depends on the path (§6.2) |
+| `log_likelihoods` | optional | batch `track_ll` records one objective per attempted step (§6.2). Incremental `verbose >= 1` records interval diagnostics. |
 | `elapsed_time` | yes | wall clock |
 
 ---
@@ -447,10 +447,12 @@ use_scan = (
 )
 ```
 
-Otherwise → Python `for` loop (CPU backends, verbose tables, or any
-`eta_update`).
+MCECM, CPU backends, eta update rules, and per-iteration tables use the Python loop.
 
-That scan branch still returns through host code (§6.1).
+The scan runs inside a module-level `eqx.filter_jit` function.
+Calls with the same model structure, array shapes, dtypes, and static settings reuse the compiled core across fitter instances.
+The iteration budget, algorithm, backends, regularization, M-step options, failure-injection step, and `track_ll` are static.
+The model parameters, centered sample, weights, tolerance, and determinant target are array inputs.
 
 `IncrementalEMFitter` runs `lax.scan` over minibatch steps when both
 backends are `'jax'` and `verbose == 0`; `inner_iter > 1` nests
@@ -472,9 +474,11 @@ It runs on the device that holds the input arrays.
 The scan body uses this backend.
 
 `BatchEMFitter.fit` still returns on the host.
-The tail calls `int` on the iteration count and `bool` on the flags.
-It also reads the clock and builds a plain `EMResult`.
-`verbose >= 1` prints from that same tail.
+On the scan path, `elapsed_time` starts just before the core call and ends after
+`jax.block_until_ready` synchronizes its outputs. It includes compilation on a cache miss.
+The host converts the iteration count to `int` and the flags to `bool`, trims the
+history buffers to `n_iter`, and prints the requested summary.
+Both paths restore the sample mean to the final location once.
 
 `fit` replaces `self.eta_update` for the call and writes the saved rule back.
 
@@ -488,36 +492,21 @@ Traced weights keep their runtime check.
 
 ### 6.2 History lengths
 
-`param_changes` has length `n_iter` when `fit` returns.
-`log_likelihoods` follows the path below.
+`n_iter` counts attempted steps, including a final failed attempt.
+Both paths return `param_changes` with shape `(n_iter,)`.
 
-| Situation | Scan | Python loop |
-|---|---|---|
-| Successful steps, `track_ll=True` | length `n_iter` | length `n_iter` |
-| Failed step, `track_ll=True` | length `n_iter`, that attempt's objective, including NaN | length `n_iter - 1`, or `None` when no step succeeded |
-| `track_ll=False`, `verbose=0` | `None` | `None` |
-| `track_ll=False`, `verbose=1`, normal stop | shape `(1,)`, last objective | shape `(n_iter,)`, full history |
-| `track_ll=False`, `verbose=1`, failed step | shape `(1,)`, last accepted objective, or `0` before any acceptance | successful steps only, or `None` when none succeeded |
-| `max_iter=0`, `track_ll=True` | shape `(0,)` | `None` |
-| `max_iter=0`, `verbose=1`, `track_ll=False` | shape `(1,)`, value `0` | `None` |
+| Situation | `log_likelihoods` on both paths |
+|---|---|
+| `track_ll=True` | Shape `(n_iter,)`. Each accepted row holds the objective evaluated before its update. |
+| Failed step with `track_ll=True` | The final row holds NaN. Earlier rows keep their accepted objectives. |
+| `max_iter=0` with `track_ll=True` | Empty array with shape `(0,)`. |
+| `track_ll=False`, at any verbosity | `None`. The summary can still print the last accepted objective. |
 
-On a failed step the scan stores that attempt's objective.
-A NaN attempt is stored as NaN.
-The loop omits that step and returns `None` when no step succeeded.
-With `track_ll=False` and `verbose=1`, the scan stores the last accepted objective.
-Before any acceptance that stored value is 0.
+A failed update keeps the previous model and records the attempted parameter change,
+including a finite change for a non-finite mixing update, or `inf` or NaN for a non-finite change.
+If the Python loop catches `SolverDidNotConverge` or `ValueError`, it records NaN for the
+unavailable change. The scan propagates these exceptions.
 
-A failed step increments `n_iter` and appends one `param_changes` entry.
-That entry keeps the recorded change.
-A `+inf` change is stored as `[inf]` on both paths.
-A NaN change is stored as NaN.
-
-A non-finite mixing update stores the finite normal-block change.
-`SolverDidNotConverge` and `ValueError` are caught on the Python loop only.
-The loop then stores NaN and omits the log-likelihood.
-The scan lets those exceptions leave `fit`.
-
-`verbose >= 2` and `max_iter=0` raise `IndexError` in the loop footer.
 With `algorithm='em'` and both backends `'jax'`, `verbose=2` prints `lax.scan` and runs the Python loop.
 The same backends with `algorithm='mcecm'` print `Python loop`.
 
@@ -537,7 +526,7 @@ Callers keep `fit` and the `trim` argument.
 
 The tests in `tests/test_jit_contract.py` pin today's host concretization.
 They call the default trimmed `fit`, which stays non-jittable.
-B1 must rewrite them against `fit(..., trim=False)`.
+B2 introduces `trim=False` and rewrites the tracing tests against `fit(..., trim=False)`.
 Each lane compares the model, `converged`, `diverged`, `solver_failed`, `n_iter`, the tracked log-likelihood, the mask, and the NaN tail.
 
 `differentiable=False` is the default.
@@ -545,11 +534,6 @@ It stops with `lax.while_loop`.
 `differentiable=True` uses `lax.scan`, so reverse mode sees the whole fit.
 
 A custom eta rule must be traceable when `trim=False`.
-
-History lengths will be unified.
-Each attempted step stores one parameter change and one log-likelihood.
-A failed step stores a NaN log-likelihood.
-`log_likelihoods` is set only when `track_ll` is true.
 
 ---
 

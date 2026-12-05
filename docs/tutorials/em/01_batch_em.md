@@ -52,7 +52,7 @@ X = true.rvs(5000, seed=0)
 
 init = NormalInverseGaussian.default_init(X)
 fitter = BatchEMFitter(
-    max_iter=150, tol=1e-4, verbose=1,
+    max_iter=150, tol=1e-4, verbose=1, track_ll=True,
     e_step_backend="cpu", m_step_backend="cpu", m_step_method="newton")
 result = fitter.fit(init, X)
 
@@ -71,9 +71,8 @@ print("true   γ:", np.asarray(true.gamma))
 
 ## Convergence diagnostics
 
-With `verbose >= 1` the result carries the per-iteration log-likelihood history
-and the maximum relative parameter change. Both should improve monotonically and
-flatten at convergence:
+With `track_ll=True`, the result records the objective for each attempted step.
+The two panels show the log-likelihood and the corresponding parameter change.
 
 ```{code-cell} python
 import matplotlib.pyplot as plt
@@ -159,8 +158,8 @@ print("same fit:", bool(jnp.allclose(result2.model.gamma, result.model.gamma, at
 
 - EM alternates an E-step (conditional moments $\mathbb{E}[t(Y) \mid X]$) with an
   M-step (`from_expectation`); `BatchEMFitter.fit` returns an `EMResult`.
-- `verbose >= 1` records the log-likelihood and parameter-change histories for
-  diagnostics; the likelihood ascends monotonically.
+- `param_changes` records each attempted step. Set `track_ll=True` to retain
+  the log-likelihood history too.
 - `regularization` fixes the scale gauge; `e_step_backend` / `m_step_backend` /
   `m_step_method` tune performance without changing the optimum.
 

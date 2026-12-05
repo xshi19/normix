@@ -312,7 +312,7 @@ class TestInverseMomentSingularityVG:
         # Guarantee a near-mode observation is present throughout EM.
         X = jnp.concatenate([jnp.mean(X, axis=0, keepdims=True), X], axis=0)
         res = VarianceGamma.default_init(X).fit(
-            X, max_iter=100, tol=1e-4, e_step_backend=backend, verbose=1)
+            X, max_iter=100, tol=1e-4, e_step_backend=backend, verbose=1, track_ll=True)
         assert res.log_likelihoods is not None
         assert jnp.all(jnp.isfinite(res.log_likelihoods))
         j = res.model._joint
@@ -346,7 +346,7 @@ class TestInverseMomentSingularityVG:
         init = VarianceGamma.default_init(X)
         ll_init = float(init.marginal_log_likelihood(X))
         res = init.fit(X, max_iter=80, tol=1e-4,
-                       e_step_backend=backend, verbose=1)
+                       e_step_backend=backend, verbose=1, track_ll=True)
         assert res.log_likelihoods is not None
         assert jnp.all(jnp.isfinite(res.log_likelihoods))
         j = res.model._joint
@@ -363,7 +363,7 @@ class TestInverseMomentSingularityVG:
         init = VarianceGamma.default_init(X)
         ll_init = float(init.marginal_log_likelihood(X))
         res = init.fit(X, max_iter=60, tol=1e-4,
-                       e_step_backend=backend, verbose=1)
+                       e_step_backend=backend, verbose=1, track_ll=True)
         assert res.log_likelihoods is not None
         assert jnp.all(jnp.isfinite(res.log_likelihoods))
         j = res.model._joint
@@ -389,7 +389,7 @@ class TestInverseMomentSingularityVG:
         res = VarianceGamma.default_init(X).fit(
             X, algorithm='mcecm', max_iter=50, tol=1e-4,
             e_step_backend=backend, m_step_backend=backend,
-            regularization='none', verbose=1)
+            regularization='none', verbose=1, track_ll=True)
         assert res.log_likelihoods is not None
         assert jnp.all(jnp.isfinite(res.log_likelihoods))
         j = res.model._joint
