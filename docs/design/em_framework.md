@@ -31,7 +31,7 @@ Both return `EMResult`:
 | `param_changes` | yes | hybrid-RMS diagnostic on `em_convergence_params()` (not the stop) |
 | `n_iter` | yes | iterations actually run |
 | `converged` | yes (Batch) / `None` (Incremental) | Aitken remaining gap $<$ `tol` for batch; incremental is fixed-budget |
-| `log_likelihoods` | optional (`track_ll` / verbose ≥ 1) | conjugacy mean $\ell_n$ per iteration (the Aitken sequence) |
+| `log_likelihoods` | optional (`track_ll` / verbose ≥ 1) | conjugacy mean $\ell_n$; the length depends on the path (§6.2) |
 | `elapsed_time` | yes | wall clock |
 
 ---
@@ -97,8 +97,10 @@ prior $\psi$ is a scalar). The same $\ell_n$ is
 valid for every regularisation (`none` / `det_sigma_one` /
 `det_sigma_x` / `a_eq_b`): they reparametrise along the $Y\to sY$ orbit
 and leave the density unchanged. MCECM uses $\ell_n$ from the first
-E-step of the cycle. `EMResult.log_likelihoods` is that E-step sequence
-of length `n_iter` (the returned model is one M-step ahead).
+E-step of the cycle. `EMResult.log_likelihoods` stores that sequence
+when the fitter records it.
+Section 6.2 lists the length on each path.
+The fitted model is one M-step ahead of the last stored value.
 
 The previous stop — hybrid-RMS on `em_convergence_params()` =
 $(\mu,\gamma,L_\Sigma)$, subordinator excluded — reported
@@ -205,10 +207,10 @@ for step in range(...):
 
 Pure rules round-trip an empty `state = {}` at zero cost. Every JAX-array
 leaf of an `eqx.Module` is automatically a parameter visible to
-`jax.grad` / `optax`. The architecture leaves the door open for
-meta-learning step-size schedules end-to-end (the `lax.scan` fast path
-satisfies the no-Python-branches requirement); meta-learning is **not**
-a goal of any current implementation phase.
+`jax.grad` / `optax`. The scan body is array code.
+`BatchEMFitter.fit` concretizes its result on the host, so a gradient
+cannot pass through `fit`.
+Meta-learning of those step sizes is not a current goal.
 
 ---
 
@@ -288,10 +290,10 @@ with no behaviour lost.
 The current `ShrinkageUpdate` class was removed (pre-1.0 rename); users
 now construct `Shrinkage(IdentityUpdate(), eta0, tau)` explicitly.
 
-When `eta_update` is set, `BatchEMFitter` switches off its `lax.scan`
-fast path and uses the Python-loop path. The combinator wraps an
-arbitrary base rule so we cannot make blanket JIT-friendliness
-assumptions at the fitter level.
+Any `eta_update` selects the Python loop.
+`EWMAUpdate` and `RobbinsMonroUpdate` take that path.
+The loop calls `bool` on traced flags, so `fit` stops tracing there.
+The wrapped rule can be any callable, so the fitter does not treat that loop as traceable.
 
 ### 4.5 Shrinkage targets
 
@@ -448,9 +450,84 @@ use_scan = (
 Otherwise → Python `for` loop (CPU backends, verbose tables, or any
 `eta_update`).
 
+That scan branch still returns through host code (§6.1).
+
 `IncrementalEMFitter` runs `lax.scan` over minibatch steps when both
 backends are `'jax'` and `verbose == 0`; `inner_iter > 1` nests
 `lax.fori_loop`. RNG keys are pre-stacked (`_materialize_incremental_subkeys`).
+
+(em-fit-tracing)=
+### 6.1 Backends
+
+`e_step_backend` and `m_step_backend` are `'jax'` or `'cpu'`.
+
+`'cpu'` calls host NumPy and SciPy.
+That path is eager.
+A traced call raises before the step returns.
+
+`'jax'` is array code.
+It runs on the device that holds the input arrays.
+The scan body uses this backend.
+
+`BatchEMFitter.fit` still returns on the host.
+The tail calls `int` on the iteration count and `bool` on the flags.
+It also reads the clock and builds a plain `EMResult`.
+`verbose >= 1` prints from that same tail.
+
+`fit` replaces `self.eta_update` for the call and writes the saved rule back.
+
+`BatchEMFitter` defaults to an E-step of `'jax'` and an M-step of `'cpu'`.
+`VarianceGamma.fit`, `NormalInverseGamma.fit`, and `GeneralizedHyperbolic.fit` set the E-step to `'cpu'`.
+`GeneralizedHyperbolic.fit` also sets `regularization='det_sigma_one'`.
+`NormalInverseGaussian.fit` keeps the fitter defaults.
+
+A traced sample skips the empty and non-finite check in `fit`.
+Traced weights keep their runtime check.
+
+### 6.2 History lengths
+
+`param_changes` has length `n_iter` when `fit` returns.
+`log_likelihoods` follows the path below.
+
+| Situation | Scan | Python loop |
+|---|---|---|
+| Successful steps, `track_ll=True` | length `n_iter` | length `n_iter` |
+| Failed step, `track_ll=True` | length `n_iter`, attempted finite value | length `n_iter - 1`, or `None` when no step succeeded |
+| `track_ll=False`, `verbose=0` | `None` | `None` |
+| `track_ll=False`, `verbose=1`, normal stop | shape `(1,)`, last objective | shape `(n_iter,)`, full history |
+| `max_iter=0`, `track_ll=True` | shape `(0,)` | `None` |
+| `max_iter=0`, `verbose=1`, `track_ll=False` | shape `(1,)`, value `0` | `None` |
+
+A failed step increments `n_iter` and appends one `param_changes` entry.
+A non-finite parameter change stores NaN in that entry.
+A non-finite mixing update stores the finite normal-block change.
+`SolverDidNotConverge` and `ValueError` are caught on the Python loop only.
+The loop then stores NaN and omits the log-likelihood.
+The scan lets those exceptions leave `fit`.
+
+`verbose >= 2` and `max_iter=0` raise `IndexError` in the loop footer.
+The printed header names the loop from the backends alone.
+`verbose=2` with both backends `'jax'` prints `lax.scan` and runs the Python loop.
+
+### 6.3 Planned: jittable fit
+
+`EMResult` becomes one `eqx.Module`.
+The field `padded` is static.
+
+`fit(..., trim=True)` stays the default.
+The result is trimmed to the attempts that ran.
+`trim=False` returns NaN-padded buffers of shape `(max_iter,)` and a `mask`.
+
+`differentiable=False` is the default.
+It stops with `lax.while_loop`.
+`differentiable=True` uses `lax.scan`, so reverse mode sees the whole fit.
+
+A custom eta rule must be traceable when `trim=False`.
+
+History lengths will be unified.
+Each attempted step stores one parameter change and one log-likelihood.
+A failed step stores a NaN log-likelihood.
+`log_likelihoods` is set only when `track_ll` is true.
 
 ---
 

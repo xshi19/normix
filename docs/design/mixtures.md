@@ -227,7 +227,10 @@ Mirrors the standard `GeneralizedHyperbolic.default_init`: short EM
 on `FactorNIG`, `FactorVG`, `FactorNInvG` (each converted into the
 GIG embedding), plus a moment-based fallback `(p=1, a=1, b=1)`. Picks
 the candidate with the highest marginal log-likelihood.
-JAX-native: no `try/except`, no Python branching on data values.
+Ranking has no data-dependent Python branch.
+Each candidate calls `BatchEMFitter.fit` on the host.
+`default_init` is not traceable.
+See {doc}`em_framework`.
 
 ### 6.5 Why not a `DispersionModel` ABC yet
 

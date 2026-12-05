@@ -466,11 +466,11 @@ class BatchEMFitter:
         return self._map_penalty_applies(model)
 
     # ------------------------------------------------------------------
-    # lax.scan path (JIT-able, requires backend='jax')
+    # lax.scan path (both backends 'jax'; the host tail is not traceable)
     # ------------------------------------------------------------------
 
     def _fit_scan(self, model, X, target_log_det, sample_weight=None) -> EMResult:
-        """JIT-able EM loop via :func:`~jax.lax.scan`.
+        """EM loop via :func:`~jax.lax.scan` (host tail is not traceable).
 
         The scan accepts the converging model. A non-finite mixing update
         sets ``solver_failed``. A non-finite change or objective with finite

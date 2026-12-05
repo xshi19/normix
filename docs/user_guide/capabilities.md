@@ -43,6 +43,54 @@ The marginal class has no `renyi` method.
 `entropy` and `varentropy` also differentiate in the parameters.
 
 Gamma `fit` and GIG `fit` are the moment map plus `from_expectation`.
-Variance-gamma `fit` runs EM and checks the sample on the host.
+Variance-gamma `fit` runs batch EM.
+A traced sample skips the empty and non-finite check.
+The fit itself is not traceable.
+
+## Batch EM
+
+{py:class}`~normix.fitting.em.BatchEMFitter` takes `e_step_backend` and `m_step_backend`.
+Each value is `'jax'` or `'cpu'`.
+
+`'cpu'` calls host NumPy and SciPy.
+That path is eager.
+`'jax'` is array code and runs on the device of the input arrays.
+The fitter default is an E-step of `'jax'` and an M-step of `'cpu'`.
+
+`VarianceGamma.fit`, `NormalInverseGamma.fit`, and `GeneralizedHyperbolic.fit` set the E-step to `'cpu'`.
+`GeneralizedHyperbolic.fit` also sets `regularization='det_sigma_one'`.
+`NormalInverseGaussian.fit` keeps the fitter defaults.
+
+Both backends `'jax'` still return through host code.
+The scan tail calls `int` on the iteration count and `bool` on the flags.
+{py:class}`~normix.fitting.em.EMResult` is a frozen dataclass, so it is not a pytree.
+MCECM and any `eta_update` use the Python loop.
+{py:meth}`~normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.default_init` calls that fit on the host.
+
+`param_changes` has length `n_iter` when `fit` returns.
+On a failed step the Python loop omits that step's log-likelihood.
+The scan stores the attempted log-likelihood.
+`track_ll=False` and `verbose=1` return the full history from the Python loop.
+The scan then returns a length-1 array holding the last objective.
+
+With no iterations, `track_ll=True` gives an empty scan array and `None` from the loop.
+The scan summary at that budget is the array `[0.0]`.
+`verbose >= 2` with `max_iter=0` raises `IndexError` on the Python loop.
+A raised `SolverDidNotConverge` leaves the scan and is caught on the loop.
+
+Planned: a jittable `fit`.
+`EMResult` becomes one `eqx.Module` with a static `padded` field.
+`fit(..., trim=True)` stays the default and returns a trimmed result.
+`trim=False` returns NaN-padded `(max_iter,)` buffers and a `mask`.
+
+`differentiable=False` stops with `lax.while_loop`.
+`differentiable=True` uses `lax.scan`, so reverse mode sees the whole fit.
+A custom eta rule must be traceable when `trim=False`.
+
+Each attempted step will store one change and one log-likelihood.
+A failed step will store a NaN log-likelihood.
+`log_likelihoods` will be set only by `track_ll`.
+
+Details are in {ref}`Tracing limits <em-fit-tracing>`.
 
 `cdf` and `ppf` accuracy, including the derivative of the approximation, is in {doc}`cdf_ppf`.
