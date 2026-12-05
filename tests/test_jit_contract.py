@@ -1,11 +1,19 @@
 """Target contract for a traceable ``BatchEMFitter.fit``.
 
 The ``xfail`` tests state that contract. They fail while ``fit`` concretizes
-on the host. The CPU test pins the host-backend exception.
+on the host. ``raises`` names that exception, so a different error is a
+real failure. When tracing succeeds, the body compares the jitted result
+with the eager fit on the same inputs.
+
+History in that comparison is today's trimmed ``fit`` result.
+Padded buffers are the ``trim=False`` plan in
+``docs/design/em_framework.md`` §6.3.
+The CPU test pins the host-backend exception.
 """
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from normix.distributions.generalized_hyperbolic import GeneralizedHyperbolic
@@ -27,116 +35,169 @@ def _vg():
     )
 
 
-def _vg_leaves(model):
+def _vg_fit(X, **kwargs):
+    return BatchEMFitter(
+        max_iter=3, tol=1e-6, verbose=0,
+        e_step_backend="jax", m_step_backend="jax",
+        **kwargs,
+    ).fit(_vg(), X)
+
+
+def _history(result):
+    ll = result.log_likelihoods
+    if ll is None:
+        ll = jnp.empty((0,), dtype=jnp.float64)
+    return jnp.asarray(result.param_changes), jnp.asarray(ll)
+
+
+def _pack_vg(result):
+    joint = result.model._joint
+    return (
+        joint.mu, joint.gamma, joint.L_Sigma, joint.alpha, joint.beta,
+        jnp.asarray(result.converged),
+        jnp.asarray(result.n_iter, dtype=jnp.int32),
+        *_history(result),
+    )
+
+
+def _pack_gh(model):
     joint = model._joint
-    return joint.mu, joint.gamma, joint.L_Sigma, joint.alpha, joint.beta
+    return joint.mu, joint.gamma, joint.L_Sigma, joint.p, joint.a, joint.b
 
 
-def _assert_finite(tree):
-    flat = jnp.concatenate([jnp.ravel(leaf) for leaf in jax.tree.leaves(tree)])
-    assert bool(jnp.all(jnp.isfinite(flat)))
+def _assert_same(got, expected):
+    def check(actual, desired):
+        actual = np.asarray(actual)
+        desired = np.asarray(desired)
+        assert actual.shape == desired.shape
+        if np.issubdtype(actual.dtype, np.floating):
+            np.testing.assert_allclose(actual, desired, rtol=0, atol=0)
+        else:
+            np.testing.assert_array_equal(actual, desired)
+
+    jax.tree.map(check, got, expected)
+
+
+def _jit_call(compiled, arg, exc_type):
+    try:
+        return jax.block_until_ready(compiled(arg))
+    except Exception as exc:
+        if type(exc) is exc_type:
+            raise
+        raise AssertionError(
+            f"{type(exc).__name__} is not {exc_type.__name__}"
+        ) from exc
 
 
 _SCAN_TAIL = (
     "int(n_iter) in BatchEMFitter._fit_scan concretizes the scan carry; "
     "the tail also calls bool() on the flags"
 )
-
-
-@pytest.mark.contract
-@pytest.mark.xfail(strict=True, reason=_SCAN_TAIL)
-def test_jit_jax_backend_fit_returns_finite_params():
-    def run(X):
-        result = BatchEMFitter(
-            max_iter=3, tol=1e-6, verbose=0,
-            e_step_backend="jax", m_step_backend="jax",
-        ).fit(_vg(), X)
-        return _vg_leaves(result.model)
-
-    _assert_finite(jax.block_until_ready(jax.jit(run)(_data())))
+_LOOP_BOOL = "the Python loop calls bool() on a traced flag"
 
 
 @pytest.mark.contract
 @pytest.mark.xfail(
     strict=True,
+    raises=jax.errors.ConcretizationTypeError,
+    reason=_SCAN_TAIL,
+)
+def test_jit_jax_backend_fit_returns_finite_params():
+    X = _data()
+
+    def run(X):
+        return _pack_vg(_vg_fit(X))
+
+    got = _jit_call(jax.jit(run), X, jax.errors.ConcretizationTypeError)
+    _assert_same(got, _pack_vg(_vg_fit(X)))
+
+
+@pytest.mark.contract
+@pytest.mark.xfail(
+    strict=True,
+    raises=jax.errors.ConcretizationTypeError,
     reason="jax.vmap over seeds hits int(n_iter) in BatchEMFitter._fit_scan",
 )
 def test_jit_vmap_over_seeds_returns_finite_params():
     def run(seed):
         X = jax.random.normal(jax.random.fold_in(jax.random.key(0), seed), (8, 1))
-        result = BatchEMFitter(
-            max_iter=3, tol=1e-6, verbose=0,
-            e_step_backend="jax", m_step_backend="jax",
-        ).fit(_vg(), X)
-        return _vg_leaves(result.model)
+        return _pack_vg(_vg_fit(X))
 
     seeds = jnp.arange(3, dtype=jnp.uint32)
-    _assert_finite(jax.block_until_ready(jax.jit(jax.vmap(run))(seeds)))
+    got = _jit_call(jax.jit(jax.vmap(run)), seeds, jax.errors.ConcretizationTypeError)
+    eager = jax.tree.map(lambda *cols: jnp.stack(cols), *(run(seed) for seed in seeds))
+    _assert_same(got, eager)
 
 
 @pytest.mark.contract
 @pytest.mark.xfail(
     strict=True,
-    reason="algorithm='mcecm' forces the Python loop, which calls bool() on a traced flag",
+    raises=jax.errors.TracerBoolConversionError,
+    reason=f"algorithm='mcecm' forces the Python loop; {_LOOP_BOOL}",
 )
 def test_jit_mcecm_returns_finite_params():
-    def run(X):
-        result = BatchEMFitter(
-            algorithm="mcecm", max_iter=3, tol=1e-6, verbose=0,
-            e_step_backend="jax", m_step_backend="jax",
-        ).fit(_vg(), X)
-        return _vg_leaves(result.model)
+    X = _data()
 
-    _assert_finite(jax.block_until_ready(jax.jit(run)(_data())))
+    def run(X):
+        return _pack_vg(_vg_fit(X, algorithm="mcecm"))
+
+    got = _jit_call(jax.jit(run), X, jax.errors.TracerBoolConversionError)
+    _assert_same(got, _pack_vg(_vg_fit(X, algorithm="mcecm")))
 
 
 @pytest.mark.contract
 @pytest.mark.parametrize("kind", ["ewma", "robbins_monro"])
 @pytest.mark.xfail(
     strict=True,
-    reason="eta_update forces the Python loop, which calls bool() on a traced flag",
+    raises=jax.errors.TracerBoolConversionError,
+    reason=f"eta_update forces the Python loop; {_LOOP_BOOL}",
 )
 def test_jit_eta_update_returns_finite_params(kind):
+    X = _data()
+
     def run(X):
         rule = EWMAUpdate(w=0.5) if kind == "ewma" else RobbinsMonroUpdate(tau0=10.0)
-        result = BatchEMFitter(
-            max_iter=3, tol=1e-6, verbose=0,
-            e_step_backend="jax", m_step_backend="jax",
-            eta_update=rule,
-        ).fit(_vg(), X)
-        return _vg_leaves(result.model)
+        return _pack_vg(_vg_fit(X, eta_update=rule))
 
-    _assert_finite(jax.block_until_ready(jax.jit(run)(_data())))
+    got = _jit_call(jax.jit(run), X, jax.errors.TracerBoolConversionError)
+    rule = EWMAUpdate(w=0.5) if kind == "ewma" else RobbinsMonroUpdate(tau0=10.0)
+    _assert_same(got, _pack_vg(_vg_fit(X, eta_update=rule)))
 
 
 @pytest.mark.contract
 @pytest.mark.xfail(
     strict=True,
+    raises=jax.errors.ConcretizationTypeError,
     reason=(
         "GeneralizedHyperbolic.default_init calls BatchEMFitter.fit, "
         "which concretizes n_iter with int()"
     ),
 )
 def test_jit_gh_default_init_returns_finite_params():
-    def run(X):
-        model = GeneralizedHyperbolic.default_init(X)
-        joint = model._joint
-        return joint.mu, joint.gamma, joint.L_Sigma, joint.p, joint.a, joint.b
+    X = _data()
 
-    _assert_finite(jax.block_until_ready(jax.jit(run)(_data())))
+    def run(X):
+        return _pack_gh(GeneralizedHyperbolic.default_init(X))
+
+    got = _jit_call(jax.jit(run), X, jax.errors.ConcretizationTypeError)
+    _assert_same(got, _pack_gh(GeneralizedHyperbolic.default_init(X)))
 
 
 @pytest.mark.contract
 @pytest.mark.parametrize(
-    ("e_backend", "m_backend", "exc"),
+    ("e_backend", "m_backend", "exc", "fragment"),
     [
-        ("jax", "cpu", jax.errors.ConcretizationTypeError),
-        ("cpu", "jax", jax.errors.TracerArrayConversionError),
-        ("cpu", "cpu", jax.errors.TracerArrayConversionError),
+        ("jax", "cpu", jax.errors.ConcretizationTypeError, r"`float` function"),
+        ("cpu", "jax", jax.errors.TracerArrayConversionError, r"__array__\(\)"),
+        ("cpu", "cpu", jax.errors.TracerArrayConversionError, r"__array__\(\)"),
     ],
 )
-def test_cpu_backend_under_jit_raises(e_backend, m_backend, exc):
-    """Pin the host-backend exception for a later clear error."""
+def test_cpu_backend_under_jit_raises(e_backend, m_backend, exc, fragment):
+    """Pin the host-backend exception for a later clear error.
+
+    The JAX E-step with a CPU M-step hits ``float(target)`` in the Gamma solver.
+    A CPU E-step hits ``__array__`` in the host conversion.
+    """
 
     def run(X):
         result = BatchEMFitter(
@@ -145,6 +206,6 @@ def test_cpu_backend_under_jit_raises(e_backend, m_backend, exc):
         ).fit(_vg(), X)
         return result.model.mu
 
-    with pytest.raises(exc) as caught:
+    with pytest.raises(exc, match=fragment) as caught:
         jax.jit(run)(_data())
     assert type(caught.value) is exc

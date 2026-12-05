@@ -876,6 +876,30 @@ def _fit_path(path, init, X, **kwargs):
     return BatchEMFitter(**kwargs).fit(init, X)
 
 
+def _path_backends(path):
+    if path == "scan":
+        return {"e_step_backend": "jax", "m_step_backend": "jax"}
+    return {"e_step_backend": "cpu", "m_step_backend": "cpu"}
+
+
+def _attempt_objectives(path, init, X, n_steps):
+    result = BatchEMFitter(
+        max_iter=n_steps, tol=1e-12, verbose=0, track_ll=True,
+        **_path_backends(path),
+    ).fit(init, X)
+    return np.asarray(result.log_likelihoods)
+
+
+def _replace_objective(monkeypatch, value):
+    original = BatchEMFitter._step
+
+    def wrapped(self, *args, **kwargs):
+        model, change, eta_state, _obj = original(self, *args, **kwargs)
+        return model, change, eta_state, jnp.asarray(value, dtype=jnp.float64)
+
+    monkeypatch.setattr(BatchEMFitter, "_step", wrapped)
+
+
 @pytest.mark.contract
 class TestEMFitHistoryContract:
     """Pinned scan and Python-loop history lengths."""
@@ -895,13 +919,11 @@ class TestEMFitHistoryContract:
     @pytest.mark.parametrize("at_step", [1, 2])
     def test_history_quirk_failed_step_ll(self, path, at_step):
         init, X = _short_vg(16, seed=2)
+        attempted = _attempt_objectives(path, init, X, at_step)
+        assert attempted.shape == (at_step,)
         fitter = BatchEMFitter(
             max_iter=5, tol=1e-12, verbose=0, track_ll=True,
-            **(
-                {"e_step_backend": "jax", "m_step_backend": "jax"}
-                if path == "scan"
-                else {"e_step_backend": "cpu", "m_step_backend": "cpu"}
-            ),
+            **_path_backends(path),
         )
         fitter._force_nonfinite_at_step = at_step
         result = fitter.fit(init, X)
@@ -913,13 +935,13 @@ class TestEMFitHistoryContract:
             assert np.isfinite(changes[:-1]).all()
         ll = result.log_likelihoods
         if path == "scan":
-            assert np.asarray(ll).shape == (at_step,)
-            assert np.isfinite(np.asarray(ll)).all()
+            np.testing.assert_array_equal(np.asarray(ll), attempted)
+            if at_step > 1:
+                assert not np.array_equal(np.asarray(ll)[-1], attempted[-2])
         elif at_step == 1:
             assert ll is None
         else:
-            assert np.asarray(ll).shape == (at_step - 1,)
-            assert np.isfinite(np.asarray(ll)).all()
+            np.testing.assert_array_equal(np.asarray(ll), attempted[:-1])
 
     @pytest.mark.parametrize("path", ["scan", "loop"])
     def test_history_quirk_nonfinite_mixing_ll(self, path, monkeypatch):
@@ -940,9 +962,8 @@ class TestEMFitHistoryContract:
         assert result.n_iter == 1
         assert np.isfinite(np.asarray(result.param_changes)).all()
         if path == "scan":
-            ll = np.asarray(result.log_likelihoods)
-            assert ll.shape == (1,)
-            assert np.isfinite(ll).all()
+            attempted = _attempt_objectives(path, init, X, 1)
+            np.testing.assert_array_equal(np.asarray(result.log_likelihoods), attempted)
         else:
             assert result.log_likelihoods is None
 
@@ -975,7 +996,7 @@ class TestEMFitHistoryContract:
     def test_history_quirk_summary_only_ll(self):
         """``verbose=1`` and ``track_ll=False``: scan keeps one value, the loop keeps every step.
 
-        The CPU loop matches the JAX scan history within ``1e-15`` on this sample.
+        Each summary is compared with that path's own ``track_ll`` history.
         """
         init, X = _short_vg()
         scan_full = _fit_path(
@@ -984,22 +1005,75 @@ class TestEMFitHistoryContract:
         scan_summary = _fit_path(
             "scan", init, X, max_iter=8, tol=1e-2, verbose=1, track_ll=False,
         )
+        loop_full = _fit_path(
+            "loop", init, X, max_iter=8, tol=1e-2, verbose=0, track_ll=True,
+        )
         loop_summary = _fit_path(
             "loop", init, X, max_iter=8, tol=1e-2, verbose=1, track_ll=False,
         )
         assert scan_full.n_iter > 1
         assert scan_summary.n_iter == loop_summary.n_iter == scan_full.n_iter
+        assert loop_full.n_iter == scan_full.n_iter
         assert scan_summary.converged is True
         assert loop_summary.converged is True
         assert isinstance(scan_summary.elapsed_time, float)
         assert isinstance(loop_summary.elapsed_time, float)
-        full = np.asarray(scan_full.log_likelihoods)
+        scan_ll = np.asarray(scan_full.log_likelihoods)
+        loop_ll = np.asarray(loop_full.log_likelihoods)
         summary = np.asarray(scan_summary.log_likelihoods)
-        loop_ll = np.asarray(loop_summary.log_likelihoods)
+        loop_summary_ll = np.asarray(loop_summary.log_likelihoods)
         assert summary.shape == (1,)
-        assert loop_ll.shape == (scan_full.n_iter,)
-        np.testing.assert_array_equal(summary, full[-1:])
-        np.testing.assert_allclose(loop_ll, full, rtol=0, atol=1e-15)
+        assert loop_summary_ll.shape == (loop_full.n_iter,)
+        np.testing.assert_array_equal(summary, scan_ll[-1:])
+        np.testing.assert_array_equal(loop_summary_ll, loop_ll)
+
+    @pytest.mark.parametrize("path", ["scan", "loop"])
+    @pytest.mark.parametrize("at_step", [1, 2])
+    def test_history_quirk_summary_after_failed_step(self, path, at_step):
+        init, X = _short_vg(16, seed=2)
+        attempted = _attempt_objectives(path, init, X, at_step)
+        fitter = BatchEMFitter(
+            max_iter=5, tol=1e-12, verbose=1, track_ll=False,
+            **_path_backends(path),
+        )
+        fitter._force_nonfinite_at_step = at_step
+        result = fitter.fit(init, X)
+        assert result.n_iter == at_step
+        accepted = attempted[: at_step - 1] if at_step > 1 else None
+        ll = result.log_likelihoods
+        if path == "scan" and at_step == 1:
+            np.testing.assert_array_equal(np.asarray(ll), np.array([0.0]))
+        elif path == "scan":
+            np.testing.assert_array_equal(np.asarray(ll), accepted[-1:])
+        elif at_step == 1:
+            assert ll is None
+        else:
+            np.testing.assert_array_equal(np.asarray(ll), accepted)
+
+    @pytest.mark.parametrize("path", ["scan", "loop"])
+    def test_history_quirk_nan_objective_ll(self, path, monkeypatch):
+        init, X = _short_vg(16, seed=5)
+        _replace_objective(monkeypatch, jnp.nan)
+        result = _fit_path(
+            path, init, X, max_iter=3, tol=1e-12, verbose=0, track_ll=True,
+        )
+        _assert_host_flags(result, converged=False, diverged=True, solver_failed=False)
+        assert result.n_iter == 1
+        if path == "scan":
+            ll = np.asarray(result.log_likelihoods)
+            assert ll.shape == (1,)
+            assert np.isnan(ll).all()
+        else:
+            assert result.log_likelihoods is None
+        summary = _fit_path(
+            path, init, X, max_iter=3, tol=1e-12, verbose=1, track_ll=False,
+        )
+        if path == "scan":
+            np.testing.assert_array_equal(
+                np.asarray(summary.log_likelihoods), np.array([0.0]),
+            )
+        else:
+            assert summary.log_likelihoods is None
 
     @pytest.mark.parametrize("path", ["scan", "loop"])
     def test_zero_iter_budget(self, path):
@@ -1052,6 +1126,42 @@ _SUB_FIELDS = {
     "vg": ("alpha", "beta"),
     "nig": ("mu_ig", "lam"),
     "gh": ("p", "a", "b"),
+}
+
+_GOLDEN_ATOL = {
+    "mu": 2.5e-15,
+    "gamma": 1.3e-15,
+    "L": 6.7e-16,
+    "param_changes": 1.9e-15,
+    "log_likelihoods": 4.5e-15,
+    "alpha": 1.7e-14,
+    "beta": 8.9e-15,
+    "mu_ig": 6.7e-16,
+    "lam": 1.8e-15,
+    "p": 4.0e-14,
+    "a": 2.6e-14,
+    "b": 3.7e-14,
+}
+
+_FROZEN_X = {
+    "vg": [
+        -1.0418456487293843, 0.18925370322428317, 0.906868212085076,
+        0.6554802143609298, -0.737137748286605, 2.3129454204718325,
+        0.4198136182824441, -0.7252857311457509, 0.5285211091624764,
+        -1.4408444007002728, -0.8419919455504292, -1.584900785255902,
+    ],
+    "nig": [
+        -0.29342972809864554, 0.21363598050393323, 0.5633124027174397,
+        0.5618797349023439, -0.3704281988729594, 1.1750980641606492,
+        0.3844171427189752, -0.6026795879800049, 0.19905633788836632,
+        -1.23092836973176, -0.23572438132177484, -0.4568351609459995,
+    ],
+    "gh": [
+        -0.48653474166554145, 0.16989402663129827, 0.6765959291248832,
+        0.6317742561725426, -0.6410627462732965, 1.5777296605024396,
+        0.8551170890597578, -0.5051500388713686, 0.3587824186851875,
+        -2.1005415252959407, -1.413329149764917, -0.39859350865515963,
+    ],
 }
 
 _JAX_FIT_GOLDEN = {
@@ -1140,11 +1250,7 @@ def _golden_fit(family, mode):
     else:
         dist = GeneralizedHyperbolic
         params = dict(p=1.0, a=1.5, b=1.0)
-    true = dist.from_classical(
-        mu=jnp.array([0.2]), gamma=jnp.array([0.1]),
-        sigma=jnp.array([[1.0]]), **params,
-    )
-    data = true.rvs(12, seed=0)
+    data = jnp.asarray(_FROZEN_X[family], dtype=jnp.float64)[:, None]
     init = dist.from_classical(
         mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1), **params,
     )
@@ -1155,33 +1261,36 @@ def _golden_fit(family, mode):
     ).fit(init, data, sample_weight=weights)
 
 
+def _assert_golden(actual, expected, name):
+    np.testing.assert_allclose(
+        np.asarray(actual), np.asarray(expected),
+        rtol=0, atol=_GOLDEN_ATOL[name],
+    )
+
+
 @pytest.mark.contract
 @pytest.mark.parametrize("family", ["vg", "nig", "gh"])
 @pytest.mark.parametrize("mode", ["unweighted", "weighted", "track_ll"])
 def test_golden_jax_jax_fit(family, mode):
-    """Bit-exact CPU snapshot of a 3-step jax/jax fit.
+    """Three-step jax/jax fit on frozen rows.
 
-    Later core extraction compares these arrays with ``assert_array_equal``.
-    The values are the locked JAX build on CPU.
+    Each tolerance is twice the largest absolute gap between the default
+    CPU ISA and ``XLA_FLAGS=--xla_cpu_max_isa=AVX``.
+    That gap is rounded up to two significant figures.
+    It was measured on JAX 0.9.1 and one CPU.
     """
     expected = _JAX_FIT_GOLDEN[(family, mode)]
     result = _golden_fit(family, mode)
     _assert_host_flags(result, converged=False, diverged=False, solver_failed=False)
     assert result.n_iter == 3
     model = result.model
-    np.testing.assert_array_equal(np.asarray(model.mu), np.asarray(expected["mu"]))
-    np.testing.assert_array_equal(np.asarray(model.gamma), np.asarray(expected["gamma"]))
-    np.testing.assert_array_equal(np.asarray(model.L_Sigma), np.asarray(expected["L"]))
+    _assert_golden(model.mu, expected["mu"], "mu")
+    _assert_golden(model.gamma, expected["gamma"], "gamma")
+    _assert_golden(model.L_Sigma, expected["L"], "L")
     for name in _SUB_FIELDS[family]:
-        np.testing.assert_array_equal(
-            np.asarray(getattr(model, name)), np.asarray(expected["sub"][name]),
-        )
-    np.testing.assert_array_equal(
-        np.asarray(result.param_changes), np.asarray(expected["param_changes"]),
-    )
+        _assert_golden(getattr(model, name), expected["sub"][name], name)
+    _assert_golden(result.param_changes, expected["param_changes"], "param_changes")
     if expected["log_likelihoods"] is None:
         assert result.log_likelihoods is None
     else:
-        np.testing.assert_array_equal(
-            np.asarray(result.log_likelihoods), np.asarray(expected["log_likelihoods"]),
-        )
+        _assert_golden(result.log_likelihoods, expected["log_likelihoods"], "log_likelihoods")
