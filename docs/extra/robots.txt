@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://xshi19.github.io/normix/sitemap.xml

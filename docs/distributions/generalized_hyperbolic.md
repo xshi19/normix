@@ -6,12 +6,15 @@ kernelspec:
 mystnb:
   execution_mode: cache
   execution_timeout: 300
+myst:
+  html_meta:
+    "description lang=en": "Fit and evaluate the generalized hyperbolic (GH) distribution in JAX with normix: density, moments, sampling, and EM."
 ---
 
-# GeneralizedHyperbolic
+# Generalized Hyperbolic distribution in JAX
 
-The **Generalized Hyperbolic** (GH) distribution is the most general member of
-the family — the normal variance-mean mixture
+The **Generalized Hyperbolic** (`GeneralizedHyperbolic`, GH) distribution is
+the most general member of the family — the normal variance-mean mixture
 
 $$
 X \mid Y \sim \mathcal{N}(\mu + \gamma Y,\; \Sigma Y), \qquad

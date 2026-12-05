@@ -6,12 +6,15 @@ kernelspec:
 mystnb:
   execution_mode: cache
   execution_timeout: 240
+myst:
+  html_meta:
+    "description lang=en": "Normal-inverse Gaussian (NIG) in JAX: semi-heavy tails, EM fitting, univariate CDF/PPF, and factor models in normix."
 ---
 
-# NormalInverseGaussian
+# Normal Inverse Gaussian (NIG) in JAX
 
-The **Normal-Inverse Gaussian** (NIG) distribution is the normal variance-mean
-mixture
+The **Normal-Inverse Gaussian** (`NormalInverseGaussian`, NIG) distribution is
+the normal variance-mean mixture
 
 $$
 X \mid Y \sim \mathcal{N}(\mu + \gamma Y,\; \Sigma Y), \qquad
