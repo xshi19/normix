@@ -505,7 +505,9 @@ class BatchEMFitter:
             change_out = jnp.where(done, 0.0, max_change)
             n_out = n + jnp.where(done, 0, 1)
             ll_prev2_out = jnp.where(keep_old, ll_prev2, ll_prev)
+            # Accepted objective, or the 0 initializer before any acceptance.
             ll_prev_out = jnp.where(keep_old, ll_prev, obj)
+            # Attempted objective. A frozen step repeats the last accepted value.
             obj_out = jnp.where(done, ll_prev, obj)
             carry_out = (
                 mdl_out, converged | conv_new, diverged_new, solver_new, n_out,

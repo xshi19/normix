@@ -496,7 +496,8 @@ class GeneralizedHyperbolic(NormalMixture):
         initialization, EM updates, and likelihood ranking.
 
         Ranking has no data-dependent Python branch.
-        Each candidate calls :class:`~normix.fitting.em.BatchEMFitter`.
+        NIG, VG, and NInvG each call :class:`~normix.fitting.em.BatchEMFitter`.
+        The moment candidate does not.
         That fit is not traceable.
         """
         from normix.distributions.normal_inverse_gaussian import NormalInverseGaussian
@@ -771,7 +772,8 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
         initialization, EM updates, and likelihood ranking.
 
         Ranking has no data-dependent Python branch.
-        Each candidate calls :class:`~normix.fitting.em.BatchEMFitter`.
+        FactorNIG, FactorVG, and FactorNInvG each call :class:`~normix.fitting.em.BatchEMFitter`.
+        The moment candidate does not.
         That fit is not traceable.
         """
         from normix.distributions.normal_inverse_gaussian import FactorNormalInverseGaussian

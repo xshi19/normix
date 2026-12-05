@@ -208,8 +208,8 @@ for step in range(...):
 Pure rules round-trip an empty `state = {}` at zero cost. Every JAX-array
 leaf of an `eqx.Module` is automatically a parameter visible to
 `jax.grad` / `optax`. The scan body is array code.
-`BatchEMFitter.fit` concretizes its result on the host, so a gradient
-cannot pass through `fit`.
+Eager `jax.grad` through an EWMA weight in `fit` matches a central difference.
+An outer `jax.jit` of `fit` concretizes the host result, so that gradient stops.
 Meta-learning of those step sizes is not a current goal.
 
 ---
@@ -463,7 +463,9 @@ backends are `'jax'` and `verbose == 0`; `inner_iter > 1` nests
 
 `'cpu'` calls host NumPy and SciPy.
 That path is eager.
-A traced call raises before the step returns.
+A traced host conversion or `float` cast raises inside the step.
+The normal-inverse-Gaussian CPU M-step is closed form and can finish.
+Tracing then fails at the Python loop's `bool` check.
 
 `'jax'` is array code.
 It runs on the device that holds the input arrays.
@@ -492,11 +494,18 @@ Traced weights keep their runtime check.
 | Situation | Scan | Python loop |
 |---|---|---|
 | Successful steps, `track_ll=True` | length `n_iter` | length `n_iter` |
-| Failed step, `track_ll=True` | length `n_iter`, attempted finite value | length `n_iter - 1`, or `None` when no step succeeded |
+| Failed step, `track_ll=True` | length `n_iter`, that attempt's objective, including NaN | length `n_iter - 1`, or `None` when no step succeeded |
 | `track_ll=False`, `verbose=0` | `None` | `None` |
 | `track_ll=False`, `verbose=1`, normal stop | shape `(1,)`, last objective | shape `(n_iter,)`, full history |
+| `track_ll=False`, `verbose=1`, failed step | shape `(1,)`, last accepted objective, or `0` before any acceptance | successful steps only, or `None` when none succeeded |
 | `max_iter=0`, `track_ll=True` | shape `(0,)` | `None` |
 | `max_iter=0`, `verbose=1`, `track_ll=False` | shape `(1,)`, value `0` | `None` |
+
+On a failed step the scan stores that attempt's objective.
+A NaN attempt is stored as NaN.
+The loop omits that step and returns `None` when no step succeeded.
+With `track_ll=False` and `verbose=1`, the scan stores the last accepted objective.
+Before any acceptance that stored value is 0.
 
 A failed step increments `n_iter` and appends one `param_changes` entry.
 A non-finite parameter change stores NaN in that entry.
@@ -517,6 +526,11 @@ The field `padded` is static.
 `fit(..., trim=True)` stays the default.
 The result is trimmed to the attempts that ran.
 `trim=False` returns NaN-padded buffers of shape `(max_iter,)` and a `mask`.
+
+`trim=False` requires `e_step_backend='jax'` and `m_step_backend='jax'`.
+`verbose >= 2` with `trim=False` raises, because that setting prints a Python table.
+A separate `run` or `EMRun` entry point was rejected.
+Callers keep `fit` and the `trim` argument.
 
 `differentiable=False` is the default.
 It stops with `lax.while_loop`.

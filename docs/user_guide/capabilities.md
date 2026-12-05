@@ -69,9 +69,9 @@ MCECM and any `eta_update` use the Python loop.
 
 `param_changes` has length `n_iter` when `fit` returns.
 On a failed step the Python loop omits that step's log-likelihood.
-The scan stores the attempted log-likelihood.
-`track_ll=False` and `verbose=1` return the full history from the Python loop.
-The scan then returns a length-1 array holding the last objective.
+The scan stores that attempt's objective, and a NaN attempt stays NaN.
+`track_ll=False` and `verbose=1` return the successful steps from the Python loop.
+The scan summary is the last accepted objective, or 0 before any acceptance.
 
 With no iterations, `track_ll=True` gives an empty scan array and `None` from the loop.
 The scan summary at that budget is the array `[0.0]`.
@@ -82,6 +82,8 @@ Planned: a jittable `fit`.
 `EMResult` becomes one `eqx.Module` with a static `padded` field.
 `fit(..., trim=True)` stays the default and returns a trimmed result.
 `trim=False` returns NaN-padded `(max_iter,)` buffers and a `mask`.
+`trim=False` requires both backends `'jax'`.
+`verbose >= 2` with `trim=False` raises.
 
 `differentiable=False` stops with `lax.while_loop`.
 `differentiable=True` uses `lax.scan`, so reverse mode sees the whole fit.

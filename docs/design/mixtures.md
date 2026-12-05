@@ -228,7 +228,8 @@ on `FactorNIG`, `FactorVG`, `FactorNInvG` (each converted into the
 GIG embedding), plus a moment-based fallback `(p=1, a=1, b=1)`. Picks
 the candidate with the highest marginal log-likelihood.
 Ranking has no data-dependent Python branch.
-Each candidate calls `BatchEMFitter.fit` on the host.
+Three candidates call `BatchEMFitter.fit` on the host.
+The moment candidate does not.
 `default_init` is not traceable.
 See {doc}`em_framework`.
 
