@@ -218,28 +218,29 @@ class InverseGaussian(ExponentialFamily):
     def rvs(self, n: int, seed: int = 42) -> jax.Array:
         r"""Sample *n* observations from :math:`\mathrm{InvGaussian}(\mu, \lambda)` via JAX PRNG.
 
-        Uses the algorithm from Michael, Schucany & Haas (1976):
+        1. Draw :math:`\nu \sim \mathcal{N}(0,1)` and set
+           :math:`t=\mu\nu^2/(2\lambda)`.
+        2. Compute the small root :math:`x_1=\mu/(1+t+\sqrt{t(t+2)})`
+           in square-root coordinates.
+        3. Draw an independent :math:`z \sim \mathrm{Uniform}(0,1)`. Return
+           :math:`x_1` if :math:`z \le 1/(1+x_1/\mu)`, otherwise :math:`\mu^2/x_1`.
 
-        1. :math:`\nu \sim \mathcal{N}(0,1)`, :math:`y = \nu^2`
-        2. :math:`x = \mu + \frac{\mu^2 y}{2\lambda}
-           - \frac{\mu}{2\lambda}\sqrt{4\mu\lambda y + \mu^2 y^2}`
-        3. :math:`z \sim \mathrm{Uniform}(0,1)`; return :math:`x` if
-           :math:`z \le \mu/(\mu+x)`, else :math:`\mu^2/x`
-
-        Uses ``jnp.where`` for vectorized branching over the full sample array.
+        See :doc:`/theory/inverse_gaussian_sampling` for the Michael–Schucany–Haas derivation.
         """
         key = jax.random.PRNGKey(seed)
         key1, key2 = jax.random.split(key)
 
         nu = jax.random.normal(key1, shape=(n,), dtype=jnp.float64)
-        y = nu * nu
-
-        mu, lam = self.mu, self.lam
-        x = mu + (mu * mu * y) / (2.0 * lam) \
-            - (mu / (2.0 * lam)) * jnp.sqrt(4.0 * mu * lam * y + mu * mu * y * y)
+        sqrt_mu = jnp.sqrt(self.mu)
+        half_normal = 0.5 * jnp.abs(nu) / jnp.sqrt(self.lam)
+        # Scaled root identity from docs/theory/inverse_gaussian_sampling.md.
+        inv_sqrt_x1 = half_normal + jnp.hypot(half_normal, 1.0 / sqrt_mu)
+        sqrt_x1 = 1.0 / inv_sqrt_x1
 
         z = jax.random.uniform(key2, shape=(n,), dtype=jnp.float64)
-        return jnp.where(z <= mu / (mu + x), x, mu * mu / x)
+        take_small = z <= 1.0 / (1.0 + (sqrt_x1 / sqrt_mu) ** 2)
+        sqrt_x = jnp.where(take_small, sqrt_x1, self.mu) * jnp.where(take_small, 1.0, inv_sqrt_x1)
+        return sqrt_x ** 2
 
     # ------------------------------------------------------------------
     # Constructors

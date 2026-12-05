@@ -69,6 +69,8 @@ $\lambda = 1/(\eta_2 - 1/\eta_1)$.
 
 ## Quick usage
 
+For the two roots and their selection probabilities, see {doc}`../theory/inverse_gaussian_sampling`.
+
 ```{code-cell} python
 ig = InverseGaussian(mu=jnp.array(1.0), lam=jnp.array(2.0))
 
