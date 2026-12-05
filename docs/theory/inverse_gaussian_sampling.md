@@ -41,9 +41,10 @@ $$
 =\frac{\mu}{\mu+x}\,\frac{e^{-y/2}}{\sqrt{2\pi y}}.
 $$
 
-The weights sum to one because $\mu/(\mu+x_2)=x_1/(\mu+x_1)$. Their sum
-therefore leaves the $\chi^2_1$ density. Dividing the first branch's
-contribution by that density gives $P(X=x_1\mid Y=y)=\mu/(\mu+x_1)$.
+The weights sum to one because $\mu/(\mu+x_2)=x_1/(\mu+x_1)$. The branch
+contributions therefore sum to the $\chi^2_1$ density. Dividing the first
+branch's contribution by that density gives
+$P(X=x_1\mid Y=y)=\mu/(\mu+x_1)$.
 
 ## Where subtraction loses the small root
 
