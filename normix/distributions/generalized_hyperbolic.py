@@ -495,7 +495,10 @@ class GeneralizedHyperbolic(NormalMixture):
         ``sample_weight`` follows :meth:`fit` and weights candidate
         initialization, EM updates, and likelihood ranking.
 
-        Fully JAX-native: no try/except, no Python branching on data values.
+        Ranking has no data-dependent Python branch.
+        NIG, VG, and NInvG each call :class:`~normix.fitting.em.BatchEMFitter`.
+        The moment candidate does not.
+        That fit is not traceable.
         """
         from normix.distributions.normal_inverse_gaussian import NormalInverseGaussian
         from normix.distributions.variance_gamma import VarianceGamma
@@ -768,7 +771,10 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
         ``sample_weight`` follows :meth:`fit` and weights candidate
         initialization, EM updates, and likelihood ranking.
 
-        Fully JAX-native: no try/except, no Python branching on data values.
+        Ranking has no data-dependent Python branch.
+        FactorNIG, FactorVG, and FactorNInvG each call :class:`~normix.fitting.em.BatchEMFitter`.
+        The moment candidate does not.
+        That fit is not traceable.
         """
         from normix.distributions.normal_inverse_gaussian import FactorNormalInverseGaussian
         from normix.distributions.variance_gamma import FactorVarianceGamma
