@@ -508,15 +508,18 @@ With `track_ll=False` and `verbose=1`, the scan stores the last accepted objecti
 Before any acceptance that stored value is 0.
 
 A failed step increments `n_iter` and appends one `param_changes` entry.
-A non-finite parameter change stores NaN in that entry.
+That entry keeps the recorded change.
+A `+inf` change is stored as `[inf]` on both paths.
+A NaN change is stored as NaN.
+
 A non-finite mixing update stores the finite normal-block change.
 `SolverDidNotConverge` and `ValueError` are caught on the Python loop only.
 The loop then stores NaN and omits the log-likelihood.
 The scan lets those exceptions leave `fit`.
 
 `verbose >= 2` and `max_iter=0` raise `IndexError` in the loop footer.
-The printed header names the loop from the backends alone.
-`verbose=2` with both backends `'jax'` prints `lax.scan` and runs the Python loop.
+With `algorithm='em'` and both backends `'jax'`, `verbose=2` prints `lax.scan` and runs the Python loop.
+The same backends with `algorithm='mcecm'` print `Python loop`.
 
 ### 6.3 Planned: jittable fit
 
@@ -531,6 +534,11 @@ The result is trimmed to the attempts that ran.
 `verbose >= 2` with `trim=False` raises, because that setting prints a Python table.
 A separate `run` or `EMRun` entry point was rejected.
 Callers keep `fit` and the `trim` argument.
+
+The tests in `tests/test_jit_contract.py` pin today's host concretization.
+They call the default trimmed `fit`, which stays non-jittable.
+B1 must rewrite them against `fit(..., trim=False)`.
+Each lane compares the model, `converged`, `diverged`, `solver_failed`, `n_iter`, the tracked log-likelihood, the mask, and the NaN tail.
 
 `differentiable=False` is the default.
 It stops with `lax.while_loop`.
