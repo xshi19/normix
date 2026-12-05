@@ -21,6 +21,7 @@ Leave every other theory page as a derivation.
 | File | Topic | Tutorial counterpart |
 |---|---|---|
 | `gig.md` | GIG library contract | `tutorials/distributions/02_gig` |
+| `inverse_gaussian_sampling.md` | Inverse Gaussian sampling and root accuracy | `tutorials/distributions/01_univariate_positive` |
 | `gh.md` | GH library contract | `tutorials/core/02_gh_family_tour` |
 | `varentropy.md` | Entropy library contract | `tutorials/stats/03_varentropy` |
 | `em_algorithm.md` | EM library contract | `tutorials/em/01_batch_em`, `04_em_vs_mcecm` |
