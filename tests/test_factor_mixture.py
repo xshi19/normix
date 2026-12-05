@@ -326,7 +326,7 @@ def test_factor_vg_high_dim_no_overflow(backend):
 
     init = FactorVarianceGamma.default_init(X, r=r)
     ll_init = float(init.marginal_log_likelihood(X))
-    fitter = BatchEMFitter(max_iter=80, tol=1e-4, verbose=1,
+    fitter = BatchEMFitter(max_iter=80, tol=1e-4, verbose=1, track_ll=True,
                            e_step_backend=backend, m_step_backend=backend)
     result = fitter.fit(init, X)
 
