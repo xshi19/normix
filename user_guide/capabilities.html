@@ -635,14 +635,10 @@ The scan tail calls <code class="docutils literal notranslate"><span class="pre"
 <a class="reference internal" href="../api/fitting.html#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult"><code class="xref py py-class docutils literal notranslate"><span class="pre">EMResult</span></code></a> is a frozen dataclass, so it is not a pytree.
 MCECM and any <code class="docutils literal notranslate"><span class="pre">eta_update</span></code> use the Python loop.
 <a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.default_init" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.default_init"><code class="xref py py-meth docutils literal notranslate"><span class="pre">default_init()</span></code></a> calls that fit on the host.</p>
-<p><code class="docutils literal notranslate"><span class="pre">param_changes</span></code> has length <code class="docutils literal notranslate"><span class="pre">n_iter</span></code> when <code class="docutils literal notranslate"><span class="pre">fit</span></code> returns.
-On a failed step the Python loop omits that step’s log-likelihood.
-The scan stores that attempt’s objective, and a NaN attempt stays NaN.
-<code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose=1</span></code> return the successful steps from the Python loop.
-The scan summary is the last accepted objective, or 0 before any acceptance.</p>
-<p>With no iterations, <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code> gives an empty scan array and <code class="docutils literal notranslate"><span class="pre">None</span></code> from the loop.
-The scan summary at that budget is the array <code class="docutils literal notranslate"><span class="pre">[0.0]</span></code>.
-<code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">2</span></code> with <code class="docutils literal notranslate"><span class="pre">max_iter=0</span></code> raises <code class="docutils literal notranslate"><span class="pre">IndexError</span></code> on the Python loop.
+<p>Both paths record one parameter change per attempted step.
+With <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code>, the log-likelihood history has the same length.
+A failed step records NaN. A zero iteration budget gives two empty histories.
+With <code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code>, <code class="docutils literal notranslate"><span class="pre">log_likelihoods</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> at every verbosity.
 A raised <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code> leaves the scan and is caught on the loop.</p>
 <p>Planned: a jittable <code class="docutils literal notranslate"><span class="pre">fit</span></code>.
 <code class="docutils literal notranslate"><span class="pre">EMResult</span></code> becomes one <code class="docutils literal notranslate"><span class="pre">eqx.Module</span></code> with a static <code class="docutils literal notranslate"><span class="pre">padded</span></code> field.
@@ -653,9 +649,6 @@ A raised <code class="docutils literal notranslate"><span class="pre">SolverDidN
 <p><code class="docutils literal notranslate"><span class="pre">differentiable=False</span></code> stops with <code class="docutils literal notranslate"><span class="pre">lax.while_loop</span></code>.
 <code class="docutils literal notranslate"><span class="pre">differentiable=True</span></code> uses <code class="docutils literal notranslate"><span class="pre">lax.scan</span></code>, so reverse mode sees the whole fit.
 A custom eta rule must be traceable when <code class="docutils literal notranslate"><span class="pre">trim=False</span></code>.</p>
-<p>Each attempted step will store one change and one log-likelihood.
-A failed step will store a NaN log-likelihood.
-<code class="docutils literal notranslate"><span class="pre">log_likelihoods</span></code> will be set only by <code class="docutils literal notranslate"><span class="pre">track_ll</span></code>.</p>
 <p>Details are in <a class="reference internal" href="../design/em_framework.html#em-fit-tracing"><span class="std std-ref">Tracing limits</span></a>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">cdf</span></code> and <code class="docutils literal notranslate"><span class="pre">ppf</span></code> accuracy, including the derivative of the approximation, is in <a class="reference internal" href="cdf_ppf.html"><span class="doc">CDF and PPF accuracy</span></a>.</p>
 </section>

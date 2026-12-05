@@ -31,8 +31,9 @@ fitted = result.model
 ```
 
 `fit` returns an `EMResult` with fields `model`, `converged`, `n_iter`,
-`log_likelihoods`, `param_changes`, and `elapsed_time`. The likelihood is
-guaranteed non-decreasing across iterations — a handy invariant when debugging.
+`log_likelihoods`, `param_changes`, and `elapsed_time`. Set `track_ll=True` to
+record the likelihood history. In ordinary EM the likelihood should be
+non-decreasing over accepted steps. A failed attempt records NaN.
 
 `solver_failed` and `diverged` are separate flags on that result.
 A non-finite mixing distribution sets `solver_failed`.
@@ -52,7 +53,7 @@ For full control, build a `BatchEMFitter` directly:
 from normix.fitting.em import BatchEMFitter
 
 fitter = BatchEMFitter(
-    max_iter=200, tol=1e-3, verbose=1,
+    max_iter=200, tol=1e-3, verbose=1, track_ll=True,
     regularization="det_sigma_one",
     e_step_backend="cpu", m_step_backend="cpu", m_step_method="newton")
 result = fitter.fit(model, X)

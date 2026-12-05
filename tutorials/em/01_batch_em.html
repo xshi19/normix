@@ -534,7 +534,7 @@ returns an <code class="docutils literal notranslate"><span class="pre">EMResult
 
 <span class="n">init</span> <span class="o">=</span> <span class="n">NormalInverseGaussian</span><span class="o">.</span><span class="n">default_init</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
 <span class="n">fitter</span> <span class="o">=</span> <span class="n">BatchEMFitter</span><span class="p">(</span>
-    <span class="n">max_iter</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">max_iter</span><span class="o">=</span><span class="mi">150</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">track_ll</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">e_step_backend</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">m_step_backend</span><span class="o">=</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="n">m_step_method</span><span class="o">=</span><span class="s2">&quot;newton&quot;</span><span class="p">)</span>
 <span class="n">result</span> <span class="o">=</span> <span class="n">fitter</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">init</span><span class="p">,</span> <span class="n">X</span><span class="p">)</span>
 
@@ -555,10 +555,10 @@ returns an <code class="docutils literal notranslate"><span class="pre">EMResult
   Regularize   : none
   Tolerance    : 1.0e-04 nats/obs (Aitken remaining)
   Max iters    : 150
-  Converged after 14 iterations (5.28s), E-step LL=-4.129337
+  Converged after 14 iterations (5.26s), E-step LL=-4.129337
 converged : True
 iterations: 14
-elapsed   : 5.28s
+elapsed   : 5.26s
 </pre></div>
 </div>
 </div>
@@ -583,9 +583,8 @@ true   γ: [ 0.4 -0.3  0.1]
 </section>
 <section id="convergence-diagnostics">
 <h2>Convergence diagnostics<a class="headerlink" href="#convergence-diagnostics" title="Link to this heading">#</a></h2>
-<p>With <code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code> the result carries the per-iteration log-likelihood history
-and the maximum relative parameter change. Both should improve monotonically and
-flatten at convergence:</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code>, the result records the objective for each attempted step.
+The two panels show the log-likelihood and the corresponding parameter change.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
@@ -717,8 +716,8 @@ Reach for <code class="docutils literal notranslate"><span class="pre">BatchEMFi
 <ul class="simple">
 <li><p>EM alternates an E-step (conditional moments <span class="math notranslate nohighlight">\(\mathbb{E}[t(Y) \mid X]\)</span>) with an
 M-step (<code class="docutils literal notranslate"><span class="pre">from_expectation</span></code>); <code class="docutils literal notranslate"><span class="pre">BatchEMFitter.fit</span></code> returns an <code class="docutils literal notranslate"><span class="pre">EMResult</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code> records the log-likelihood and parameter-change histories for
-diagnostics; the likelihood ascends monotonically.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">param_changes</span></code> records each attempted step. Set <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code> to retain
+the log-likelihood history too.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">regularization</span></code> fixes the scale gauge; <code class="docutils literal notranslate"><span class="pre">e_step_backend</span></code> / <code class="docutils literal notranslate"><span class="pre">m_step_backend</span></code> /
 <code class="docutils literal notranslate"><span class="pre">m_step_method</span></code> tune performance without changing the optimum.</p></li>
 </ul>

@@ -565,8 +565,8 @@ and make their attributes traceable).</p>
 <td><p>Aitken remaining gap <span class="math notranslate nohighlight">\(&lt;\)</span> <code class="docutils literal notranslate"><span class="pre">tol</span></code> for batch; incremental is fixed-budget</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">log_likelihoods</span></code></p></td>
-<td><p>optional (<code class="docutils literal notranslate"><span class="pre">track_ll</span></code> / verbose ≥ 1)</p></td>
-<td><p>conjugacy mean <span class="math notranslate nohighlight">\(\ell_n\)</span>; the length depends on the path (§6.2)</p></td>
+<td><p>optional</p></td>
+<td><p>batch <code class="docutils literal notranslate"><span class="pre">track_ll</span></code> records one objective per attempted step (§6.2). Incremental <code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code> records interval diagnostics.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elapsed_time</span></code></p></td>
 <td><p>yes</p></td>
@@ -1122,9 +1122,11 @@ subordinator-side is delegated to a per-subclass <code class="docutils literal n
 <span class="p">)</span>
 </pre></div>
 </div>
-<p>Otherwise → Python <code class="docutils literal notranslate"><span class="pre">for</span></code> loop (CPU backends, verbose tables, or any
-<code class="docutils literal notranslate"><span class="pre">eta_update</span></code>).</p>
-<p>That scan branch still returns through host code (§6.1).</p>
+<p>MCECM, CPU backends, eta update rules, and per-iteration tables use the Python loop.</p>
+<p>The scan runs inside a module-level <code class="docutils literal notranslate"><span class="pre">eqx.filter_jit</span></code> function.
+Calls with the same model structure, array shapes, dtypes, and static settings reuse the compiled core across fitter instances.
+The iteration budget, algorithm, backends, regularization, M-step options, failure-injection step, and <code class="docutils literal notranslate"><span class="pre">track_ll</span></code> are static.
+The model parameters, centered sample, weights, tolerance, and determinant target are array inputs.</p>
 <p><code class="docutils literal notranslate"><span class="pre">IncrementalEMFitter</span></code> runs <code class="docutils literal notranslate"><span class="pre">lax.scan</span></code> over minibatch steps when both
 backends are <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">==</span> <span class="pre">0</span></code>; <code class="docutils literal notranslate"><span class="pre">inner_iter</span> <span class="pre">&gt;</span> <span class="pre">1</span></code> nests
 <code class="docutils literal notranslate"><span class="pre">lax.fori_loop</span></code>. RNG keys are pre-stacked (<code class="docutils literal notranslate"><span class="pre">_materialize_incremental_subkeys</span></code>).</p>
@@ -1140,9 +1142,11 @@ Tracing then fails at the Python loop’s <code class="docutils literal notransl
 It runs on the device that holds the input arrays.
 The scan body uses this backend.</p>
 <p><code class="docutils literal notranslate"><span class="pre">BatchEMFitter.fit</span></code> still returns on the host.
-The tail calls <code class="docutils literal notranslate"><span class="pre">int</span></code> on the iteration count and <code class="docutils literal notranslate"><span class="pre">bool</span></code> on the flags.
-It also reads the clock and builds a plain <code class="docutils literal notranslate"><span class="pre">EMResult</span></code>.
-<code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code> prints from that same tail.</p>
+On the scan path, <code class="docutils literal notranslate"><span class="pre">elapsed_time</span></code> starts just before the core call and ends after
+<code class="docutils literal notranslate"><span class="pre">jax.block_until_ready</span></code> synchronizes its outputs. It includes compilation on a cache miss.
+The host converts the iteration count to <code class="docutils literal notranslate"><span class="pre">int</span></code> and the flags to <code class="docutils literal notranslate"><span class="pre">bool</span></code>, trims the
+history buffers to <code class="docutils literal notranslate"><span class="pre">n_iter</span></code>, and prints the requested summary.
+Both paths restore the sample mean to the final location once.</p>
 <p><code class="docutils literal notranslate"><span class="pre">fit</span></code> replaces <code class="docutils literal notranslate"><span class="pre">self.eta_update</span></code> for the call and writes the saved rule back.</p>
 <p><code class="docutils literal notranslate"><span class="pre">BatchEMFitter</span></code> defaults to an E-step of <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> and an M-step of <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>.
 <code class="docutils literal notranslate"><span class="pre">VarianceGamma.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">NormalInverseGamma.fit</span></code>, and <code class="docutils literal notranslate"><span class="pre">GeneralizedHyperbolic.fit</span></code> set the E-step to <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>.
@@ -1153,62 +1157,35 @@ Traced weights keep their runtime check.</p>
 </section>
 <section id="history-lengths">
 <h3>6.2 History lengths<a class="headerlink" href="#history-lengths" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">param_changes</span></code> has length <code class="docutils literal notranslate"><span class="pre">n_iter</span></code> when <code class="docutils literal notranslate"><span class="pre">fit</span></code> returns.
-<code class="docutils literal notranslate"><span class="pre">log_likelihoods</span></code> follows the path below.</p>
+<p><code class="docutils literal notranslate"><span class="pre">n_iter</span></code> counts attempted steps, including a final failed attempt.
+Both paths return <code class="docutils literal notranslate"><span class="pre">param_changes</span></code> with shape <code class="docutils literal notranslate"><span class="pre">(n_iter,)</span></code>.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Situation</p></th>
-<th class="head"><p>Scan</p></th>
-<th class="head"><p>Python loop</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">log_likelihoods</span></code> on both paths</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>Successful steps, <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code></p></td>
-<td><p>length <code class="docutils literal notranslate"><span class="pre">n_iter</span></code></p></td>
-<td><p>length <code class="docutils literal notranslate"><span class="pre">n_iter</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code></p></td>
+<td><p>Shape <code class="docutils literal notranslate"><span class="pre">(n_iter,)</span></code>. Each accepted row holds the objective evaluated before its update.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Failed step, <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code></p></td>
-<td><p>length <code class="docutils literal notranslate"><span class="pre">n_iter</span></code>, that attempt’s objective, including NaN</p></td>
-<td><p>length <code class="docutils literal notranslate"><span class="pre">n_iter</span> <span class="pre">-</span> <span class="pre">1</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when no step succeeded</p></td>
+<tr class="row-odd"><td><p>Failed step with <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code></p></td>
+<td><p>The final row holds NaN. Earlier rows keep their accepted objectives.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose=0</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_iter=0</span></code> with <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code></p></td>
+<td><p>Empty array with shape <code class="docutils literal notranslate"><span class="pre">(0,)</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose=1</span></code>, normal stop</p></td>
-<td><p>shape <code class="docutils literal notranslate"><span class="pre">(1,)</span></code>, last objective</p></td>
-<td><p>shape <code class="docutils literal notranslate"><span class="pre">(n_iter,)</span></code>, full history</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose=1</span></code>, failed step</p></td>
-<td><p>shape <code class="docutils literal notranslate"><span class="pre">(1,)</span></code>, last accepted objective, or <code class="docutils literal notranslate"><span class="pre">0</span></code> before any acceptance</p></td>
-<td><p>successful steps only, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when none succeeded</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">max_iter=0</span></code>, <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code></p></td>
-<td><p>shape <code class="docutils literal notranslate"><span class="pre">(0,)</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_iter=0</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose=1</span></code>, <code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code></p></td>
-<td><p>shape <code class="docutils literal notranslate"><span class="pre">(1,)</span></code>, value <code class="docutils literal notranslate"><span class="pre">0</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code>, at any verbosity</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code>. The summary can still print the last accepted objective.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>On a failed step the scan stores that attempt’s objective.
-A NaN attempt is stored as NaN.
-The loop omits that step and returns <code class="docutils literal notranslate"><span class="pre">None</span></code> when no step succeeded.
-With <code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose=1</span></code>, the scan stores the last accepted objective.
-Before any acceptance that stored value is 0.</p>
-<p>A failed step increments <code class="docutils literal notranslate"><span class="pre">n_iter</span></code> and appends one <code class="docutils literal notranslate"><span class="pre">param_changes</span></code> entry.
-That entry keeps the recorded change.
-A <code class="docutils literal notranslate"><span class="pre">+inf</span></code> change is stored as <code class="docutils literal notranslate"><span class="pre">[inf]</span></code> on both paths.
-A NaN change is stored as NaN.</p>
-<p>A non-finite mixing update stores the finite normal-block change.
-<code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code> and <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> are caught on the Python loop only.
-The loop then stores NaN and omits the log-likelihood.
-The scan lets those exceptions leave <code class="docutils literal notranslate"><span class="pre">fit</span></code>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">2</span></code> and <code class="docutils literal notranslate"><span class="pre">max_iter=0</span></code> raise <code class="docutils literal notranslate"><span class="pre">IndexError</span></code> in the loop footer.
-With <code class="docutils literal notranslate"><span class="pre">algorithm='em'</span></code> and both backends <code class="docutils literal notranslate"><span class="pre">'jax'</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose=2</span></code> prints <code class="docutils literal notranslate"><span class="pre">lax.scan</span></code> and runs the Python loop.
+<p>A failed update keeps the previous model and records the attempted parameter change,
+including a finite change for a non-finite mixing update, or <code class="docutils literal notranslate"><span class="pre">inf</span></code> or NaN for a non-finite change.
+If the Python loop catches <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code> or <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, it records NaN for the
+unavailable change. The scan propagates these exceptions.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">algorithm='em'</span></code> and both backends <code class="docutils literal notranslate"><span class="pre">'jax'</span></code>, <code class="docutils literal notranslate"><span class="pre">verbose=2</span></code> prints <code class="docutils literal notranslate"><span class="pre">lax.scan</span></code> and runs the Python loop.
 The same backends with <code class="docutils literal notranslate"><span class="pre">algorithm='mcecm'</span></code> print <code class="docutils literal notranslate"><span class="pre">Python</span> <span class="pre">loop</span></code>.</p>
 </section>
 <section id="planned-jittable-fit">
@@ -1224,16 +1201,12 @@ A separate <code class="docutils literal notranslate"><span class="pre">run</spa
 Callers keep <code class="docutils literal notranslate"><span class="pre">fit</span></code> and the <code class="docutils literal notranslate"><span class="pre">trim</span></code> argument.</p>
 <p>The tests in <code class="docutils literal notranslate"><span class="pre">tests/test_jit_contract.py</span></code> pin today’s host concretization.
 They call the default trimmed <code class="docutils literal notranslate"><span class="pre">fit</span></code>, which stays non-jittable.
-B1 must rewrite them against <code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">trim=False)</span></code>.
+B2 introduces <code class="docutils literal notranslate"><span class="pre">trim=False</span></code> and rewrites the tracing tests against <code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">trim=False)</span></code>.
 Each lane compares the model, <code class="docutils literal notranslate"><span class="pre">converged</span></code>, <code class="docutils literal notranslate"><span class="pre">diverged</span></code>, <code class="docutils literal notranslate"><span class="pre">solver_failed</span></code>, <code class="docutils literal notranslate"><span class="pre">n_iter</span></code>, the tracked log-likelihood, the mask, and the NaN tail.</p>
 <p><code class="docutils literal notranslate"><span class="pre">differentiable=False</span></code> is the default.
 It stops with <code class="docutils literal notranslate"><span class="pre">lax.while_loop</span></code>.
 <code class="docutils literal notranslate"><span class="pre">differentiable=True</span></code> uses <code class="docutils literal notranslate"><span class="pre">lax.scan</span></code>, so reverse mode sees the whole fit.</p>
 <p>A custom eta rule must be traceable when <code class="docutils literal notranslate"><span class="pre">trim=False</span></code>.</p>
-<p>History lengths will be unified.
-Each attempted step stores one parameter change and one log-likelihood.
-A failed step stores a NaN log-likelihood.
-<code class="docutils literal notranslate"><span class="pre">log_likelihoods</span></code> is set only when <code class="docutils literal notranslate"><span class="pre">track_ll</span></code> is true.</p>
 </section>
 </section>
 <hr class="docutils" />

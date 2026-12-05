@@ -430,7 +430,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">NamedTuple</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">equinox</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">eqx</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
@@ -549,6 +549,10 @@
 <span class="sd">    or ``ValueError`` sets the same flag.</span>
 <span class="sd">    Exhausting ``max_iter`` leaves all three false. They are not</span>
 <span class="sd">    opposites.</span>
+
+<span class="sd">    On the batch scan path, ``elapsed_time`` measures wall-clock seconds</span>
+<span class="sd">    from the core call until all its outputs are ready. It includes</span>
+<span class="sd">    compilation on a cache miss.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">model</span><span class="p">:</span> <span class="n">Any</span>                              <span class="c1"># fitted distribution (eqx.Module)</span>
     <span class="n">log_likelihoods</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">]</span>    <span class="c1"># (n_iter,) conjugacy mean LL, or None</span>
@@ -633,8 +637,9 @@
 <span class="sd">    track_ll : bool</span>
 <span class="sd">        When ``True``, record the per-iteration conjugacy mean</span>
 <span class="sd">        log-likelihood (the Aitken sequence) in</span>
-<span class="sd">        :attr:`EMResult.log_likelihoods` without requiring</span>
-<span class="sd">        ``verbose &gt;= 1``. These are :math:`\\ell_n(\\theta_t)` at the</span>
+<span class="sd">        :attr:`EMResult.log_likelihoods`. A failed attempt records NaN.</span>
+<span class="sd">        With tracking disabled the field is ``None`` at every verbosity.</span>
+<span class="sd">        The accepted values are :math:`\\ell_n(\\theta_t)` at the</span>
 <span class="sd">        E-step parameters, not a second Bessel pass through</span>
 <span class="sd">        :meth:`~normix.mixtures.marginal.MarginalMixture.marginal_log_likelihood`.</span>
 <span class="sd">    m_step_kwargs : dict or None</span>
@@ -892,114 +897,46 @@
             <span class="k">return</span> <span class="kc">True</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_map_penalty_applies</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
 
-    <span class="c1"># ------------------------------------------------------------------</span>
-    <span class="c1"># lax.scan path (both backends &#39;jax&#39;; the host tail is not traceable)</span>
-    <span class="c1"># ------------------------------------------------------------------</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">_fit_scan</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">target_log_det</span><span class="p">,</span> <span class="n">sample_weight</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EMResult</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;EM loop via :func:`~jax.lax.scan` (host tail is not traceable).</span>
-
-<span class="sd">        The scan accepts the converging model. A non-finite mixing update</span>
-<span class="sd">        sets ``solver_failed``. A non-finite change or objective with finite</span>
-<span class="sd">        mixing parameters sets ``diverged``. Both failures keep the previous</span>
-<span class="sd">        model. Any of the three flags freezes the carry on later iterations.</span>
-<span class="sd">        &quot;&quot;&quot;</span>
-        <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
-        <span class="n">track_ll</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">track_ll</span>
-
-        <span class="k">def</span><span class="w"> </span><span class="nf">body</span><span class="p">(</span><span class="n">carry</span><span class="p">,</span> <span class="n">_</span><span class="p">):</span>
-            <span class="n">mdl</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">diverged</span><span class="p">,</span> <span class="n">solver_failed</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">ll_prev2</span> <span class="o">=</span> <span class="n">carry</span>
-            <span class="n">mdl_new</span><span class="p">,</span> <span class="n">max_change</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">obj</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_step</span><span class="p">(</span>
-                <span class="n">mdl</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">target_log_det</span><span class="o">=</span><span class="n">target_log_det</span><span class="p">,</span> <span class="n">sample_weight</span><span class="o">=</span><span class="n">sample_weight</span><span class="p">)</span>
-            <span class="n">step_no</span> <span class="o">=</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span>
-            <span class="n">force_at</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_force_nonfinite_at_step</span>
-            <span class="k">if</span> <span class="n">force_at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">max_change</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">step_no</span> <span class="o">==</span> <span class="n">force_at</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">max_change</span><span class="p">)</span>
-            <span class="n">mix_ok</span> <span class="o">=</span> <span class="n">_mixing_finite</span><span class="p">(</span><span class="n">mdl_new</span><span class="p">)</span>
-            <span class="n">iterate_ok</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">max_change</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
-            <span class="n">finite</span> <span class="o">=</span> <span class="n">iterate_ok</span> <span class="o">&amp;</span> <span class="n">mix_ok</span>
-            <span class="n">done</span> <span class="o">=</span> <span class="n">converged</span> <span class="o">|</span> <span class="n">diverged</span> <span class="o">|</span> <span class="n">solver_failed</span>
-            <span class="n">remaining</span> <span class="o">=</span> <span class="n">_aitken_remaining</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">ll_prev2</span><span class="p">)</span>
-            <span class="n">ready</span> <span class="o">=</span> <span class="n">step_no</span> <span class="o">&gt;=</span> <span class="mi">3</span>
-            <span class="c1"># Freeze flags after a prior stop so scan padding cannot</span>
-            <span class="c1"># flip converged↔diverged on an already-accepted model.</span>
-            <span class="n">conv_new</span> <span class="o">=</span> <span class="o">~</span><span class="n">done</span> <span class="o">&amp;</span> <span class="n">finite</span> <span class="o">&amp;</span> <span class="n">ready</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">remaining</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">tol</span><span class="p">)</span>
-            <span class="n">solver_new</span> <span class="o">=</span> <span class="n">solver_failed</span> <span class="o">|</span> <span class="p">(</span><span class="o">~</span><span class="n">mix_ok</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">done</span><span class="p">)</span>
-            <span class="n">diverged_new</span> <span class="o">=</span> <span class="n">diverged</span> <span class="o">|</span> <span class="p">(</span><span class="o">~</span><span class="n">iterate_ok</span> <span class="o">&amp;</span> <span class="n">mix_ok</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">done</span><span class="p">)</span>
-            <span class="n">keep_old</span> <span class="o">=</span> <span class="n">done</span> <span class="o">|</span> <span class="o">~</span><span class="n">finite</span>
-            <span class="n">mdl_out</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span>
-                <span class="k">lambda</span> <span class="n">new</span><span class="p">,</span> <span class="n">old</span><span class="p">:</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">),</span> <span class="n">mdl_new</span><span class="p">,</span> <span class="n">mdl</span><span class="p">)</span>
-            <span class="n">change_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">max_change</span><span class="p">)</span>
-            <span class="n">n_out</span> <span class="o">=</span> <span class="n">n</span> <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-            <span class="n">ll_prev2_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">ll_prev2</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">)</span>
-            <span class="c1"># Accepted objective, or the 0 initializer before any acceptance.</span>
-            <span class="n">ll_prev_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
-            <span class="c1"># Attempted objective. A frozen step repeats the last accepted value.</span>
-            <span class="n">obj_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
-            <span class="n">carry_out</span> <span class="o">=</span> <span class="p">(</span>
-                <span class="n">mdl_out</span><span class="p">,</span> <span class="n">converged</span> <span class="o">|</span> <span class="n">conv_new</span><span class="p">,</span> <span class="n">diverged_new</span><span class="p">,</span> <span class="n">solver_new</span><span class="p">,</span> <span class="n">n_out</span><span class="p">,</span>
-                <span class="n">ll_prev_out</span><span class="p">,</span> <span class="n">ll_prev2_out</span><span class="p">,</span>
-            <span class="p">)</span>
-            <span class="k">if</span> <span class="n">track_ll</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">carry_out</span><span class="p">,</span> <span class="p">(</span><span class="n">change_out</span><span class="p">,</span> <span class="n">obj_out</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">carry_out</span><span class="p">,</span> <span class="n">change_out</span>
-
-        <span class="n">init</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">model</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">bool_</span><span class="p">(</span><span class="kc">False</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">bool_</span><span class="p">(</span><span class="kc">False</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">bool_</span><span class="p">(</span><span class="kc">False</span><span class="p">),</span>
-            <span class="n">jnp</span><span class="o">.</span><span class="n">int32</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
-            <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
-            <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_fit_scan</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">target_log_det</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">sample_weight</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EMResult</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Time the compiled scan and trim the result on the host.&quot;&quot;&quot;</span>
+        <span class="n">config</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+            <span class="n">algorithm</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">algorithm</span><span class="p">,</span> <span class="n">max_iter</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">max_iter</span><span class="p">,</span> <span class="n">track_ll</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">track_ll</span><span class="p">,</span>
+            <span class="n">regularization</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">regularization</span><span class="p">,</span> <span class="n">e_step_backend</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">e_step_backend</span><span class="p">,</span>
+            <span class="n">m_step_backend</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">m_step_backend</span><span class="p">,</span> <span class="n">m_step_method</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">m_step_method</span><span class="p">,</span>
+            <span class="n">m_step_kwargs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">m_step_kwargs</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="k">if</span> <span class="n">track_ll</span><span class="p">:</span>
-            <span class="p">(</span>
-                <span class="p">(</span><span class="n">final_model</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">diverged</span><span class="p">,</span> <span class="n">solver_failed</span><span class="p">,</span> <span class="n">n_iter</span><span class="p">,</span> <span class="n">last_ll</span><span class="p">,</span> <span class="n">_</span><span class="p">),</span>
-                <span class="p">(</span><span class="n">param_changes</span><span class="p">,</span> <span class="n">lls</span><span class="p">),</span>
-            <span class="p">)</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">lax</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">body</span><span class="p">,</span> <span class="n">init</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">max_iter</span><span class="p">)</span>
-            <span class="n">log_likelihoods</span> <span class="o">=</span> <span class="n">lls</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="p">(</span>
-                <span class="p">(</span><span class="n">final_model</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">diverged</span><span class="p">,</span> <span class="n">solver_failed</span><span class="p">,</span> <span class="n">n_iter</span><span class="p">,</span> <span class="n">last_ll</span><span class="p">,</span> <span class="n">_</span><span class="p">),</span>
-                <span class="n">param_changes</span><span class="p">,</span>
-            <span class="p">)</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">lax</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">body</span><span class="p">,</span> <span class="n">init</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">max_iter</span><span class="p">)</span>
-            <span class="n">log_likelihoods</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1"># filter_jit treats NumPy scalars as arrays, even for the scan length.</span>
+        <span class="n">config</span><span class="p">,</span> <span class="n">force_at</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span>
+            <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="o">.</span><span class="n">item</span><span class="p">()</span> <span class="k">if</span> <span class="n">eqx</span><span class="o">.</span><span class="n">is_array</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="ow">and</span> <span class="n">x</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">x</span><span class="p">,</span>
+            <span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_force_nonfinite_at_step</span><span class="p">),</span>
+        <span class="p">)</span>
+        <span class="n">tol</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tol</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+        <span class="n">run</span> <span class="o">=</span> <span class="n">_em_core</span><span class="p">(</span>
+            <span class="n">model</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">sample_weight</span><span class="p">,</span> <span class="n">target_log_det</span><span class="p">,</span> <span class="n">tol</span><span class="p">,</span>
+            <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">,</span> <span class="n">force_at</span><span class="o">=</span><span class="n">force_at</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">jax</span><span class="o">.</span><span class="n">block_until_ready</span><span class="p">(</span><span class="n">run</span><span class="p">)</span>
+        <span class="n">elapsed</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">start</span>
 
-        <span class="n">n_keep</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">n_iter</span><span class="p">)</span>
-        <span class="n">param_changes</span> <span class="o">=</span> <span class="n">param_changes</span><span class="p">[:</span><span class="n">n_keep</span><span class="p">]</span>
-        <span class="k">if</span> <span class="n">log_likelihoods</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">log_likelihoods</span> <span class="o">=</span> <span class="n">log_likelihoods</span><span class="p">[:</span><span class="n">n_keep</span><span class="p">]</span>
-
-        <span class="n">elapsed</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">t0</span>
-
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">&gt;=</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">log_likelihoods</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">log_likelihoods</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">last_ll</span><span class="p">])</span>
-            <span class="n">ll</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">last_ll</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">solver_failed</span><span class="p">:</span>
-                <span class="n">status</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="s2">&quot;Inner solver failed (non-finite mixing parameters; &quot;</span>
-                    <span class="s2">&quot;kept last finite model)&quot;</span>
-                <span class="p">)</span>
-            <span class="k">elif</span> <span class="n">diverged</span><span class="p">:</span>
-                <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;Diverged (non-finite iterate; kept last finite model)&quot;</span>
-            <span class="k">elif</span> <span class="n">converged</span><span class="p">:</span>
-                <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;Converged&quot;</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;NOT converged&quot;</span>
-            <span class="nb">print</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">&quot;  </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2"> after </span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">n_iter</span><span class="p">)</span><span class="si">}</span><span class="s2"> iterations &quot;</span>
-                <span class="sa">f</span><span class="s2">&quot;(</span><span class="si">{</span><span class="n">elapsed</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">s), E-step LL=</span><span class="si">{</span><span class="n">ll</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">&quot;</span>
-            <span class="p">)</span>
-
-        <span class="k">return</span> <span class="n">EMResult</span><span class="p">(</span>
-            <span class="n">model</span><span class="o">=</span><span class="n">final_model</span><span class="p">,</span>
-            <span class="n">log_likelihoods</span><span class="o">=</span><span class="n">log_likelihoods</span><span class="p">,</span>
-            <span class="n">param_changes</span><span class="o">=</span><span class="n">param_changes</span><span class="p">,</span>
-            <span class="n">n_iter</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">n_iter</span><span class="p">),</span>
-            <span class="n">converged</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">converged</span><span class="p">),</span>
+        <span class="n">n_iter</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">n_iter</span><span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">EMResult</span><span class="p">(</span>
+            <span class="n">model</span><span class="o">=</span><span class="n">run</span><span class="o">.</span><span class="n">model</span><span class="p">,</span>
+            <span class="n">log_likelihoods</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">run</span><span class="o">.</span><span class="n">log_likelihoods</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">run</span><span class="o">.</span><span class="n">log_likelihoods</span><span class="p">[:</span><span class="n">n_iter</span><span class="p">],</span>
+            <span class="n">param_changes</span><span class="o">=</span><span class="n">run</span><span class="o">.</span><span class="n">param_changes</span><span class="p">[:</span><span class="n">n_iter</span><span class="p">],</span>
+            <span class="n">n_iter</span><span class="o">=</span><span class="n">n_iter</span><span class="p">,</span>
+            <span class="n">converged</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">converged</span><span class="p">),</span>
             <span class="n">elapsed_time</span><span class="o">=</span><span class="n">elapsed</span><span class="p">,</span>
-            <span class="n">diverged</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">diverged</span><span class="p">),</span>
-            <span class="n">solver_failed</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">solver_failed</span><span class="p">),</span>
+            <span class="n">diverged</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">diverged</span><span class="p">),</span>
+            <span class="n">solver_failed</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">solver_failed</span><span class="p">),</span>
         <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">&gt;=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">failed_attempts</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">diverged</span> <span class="ow">or</span> <span class="n">result</span><span class="o">.</span><span class="n">solver_failed</span><span class="p">)</span>
+            <span class="n">_print_summary</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">run</span><span class="o">.</span><span class="n">last_ll</span> <span class="k">if</span> <span class="n">n_iter</span> <span class="o">&gt;</span> <span class="n">failed_attempts</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">result</span>
 
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="c1"># Python loop path (works with any backend, supports verbose &gt;= 2)</span>
@@ -1074,7 +1011,7 @@
             <span class="k">if</span> <span class="n">n_iter</span> <span class="o">&gt;=</span> <span class="mi">3</span><span class="p">:</span>
                 <span class="n">remaining</span> <span class="o">=</span> <span class="n">_aitken_remaining</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">ll_prev2</span><span class="p">)</span>
 
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">track_ll</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">&gt;=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">track_ll</span><span class="p">:</span>
                 <span class="n">lls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
 
             <span class="k">if</span> <span class="p">(</span>
@@ -1116,27 +1053,11 @@
             <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">remaining</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">tol</span><span class="p">)</span>
         <span class="p">)</span>
 
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_print_footer</span><span class="p">(</span><span class="n">n_iter</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">elapsed</span><span class="p">,</span>
-                               <span class="nb">float</span><span class="p">(</span><span class="n">lls</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span> <span class="k">if</span> <span class="n">lls</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
-                               <span class="nb">float</span><span class="p">(</span><span class="n">changes</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]),</span>
-                               <span class="nb">float</span><span class="p">(</span><span class="n">remaining</span><span class="p">)</span> <span class="k">if</span> <span class="n">n_iter</span> <span class="o">&gt;=</span> <span class="mi">3</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">solver_failed</span><span class="p">:</span>
-                <span class="n">status</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="s2">&quot;Inner solver failed (non-finite mixing parameters; &quot;</span>
-                    <span class="s2">&quot;kept last finite model)&quot;</span>
-                <span class="p">)</span>
-            <span class="k">elif</span> <span class="n">diverged</span><span class="p">:</span>
-                <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;Diverged (non-finite iterate; kept last finite model)&quot;</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;Converged&quot;</span> <span class="k">if</span> <span class="n">converged</span> <span class="k">else</span> <span class="s2">&quot;NOT converged&quot;</span>
-            <span class="n">ll_str</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;, E-step LL=</span><span class="si">{</span><span class="nb">float</span><span class="p">(</span><span class="n">lls</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">if</span> <span class="n">lls</span> <span class="k">else</span> <span class="s2">&quot;&quot;</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2"> after </span><span class="si">{</span><span class="n">n_iter</span><span class="si">}</span><span class="s2"> iterations (</span><span class="si">{</span><span class="n">elapsed</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">s)</span><span class="si">{</span><span class="n">ll_str</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-
-        <span class="k">return</span> <span class="n">EMResult</span><span class="p">(</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">track_ll</span> <span class="ow">and</span> <span class="p">(</span><span class="n">solver_failed</span> <span class="ow">or</span> <span class="n">diverged</span><span class="p">):</span>
+            <span class="n">lls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">EMResult</span><span class="p">(</span>
             <span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span>
-            <span class="n">log_likelihoods</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">lls</span><span class="p">)</span> <span class="k">if</span> <span class="n">lls</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="n">log_likelihoods</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">lls</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">track_ll</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">param_changes</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">changes</span><span class="p">),</span>
             <span class="n">n_iter</span><span class="o">=</span><span class="n">n_iter</span><span class="p">,</span>
             <span class="n">converged</span><span class="o">=</span><span class="n">converged</span><span class="p">,</span>
@@ -1144,6 +1065,13 @@
             <span class="n">diverged</span><span class="o">=</span><span class="n">diverged</span><span class="p">,</span>
             <span class="n">solver_failed</span><span class="o">=</span><span class="n">solver_failed</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_print_footer</span><span class="p">(</span><span class="n">n_iter</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">elapsed</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span>
+                               <span class="n">changes</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">changes</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                               <span class="nb">float</span><span class="p">(</span><span class="n">remaining</span><span class="p">)</span> <span class="k">if</span> <span class="n">n_iter</span> <span class="o">&gt;=</span> <span class="mi">3</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">verbose</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">_print_summary</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">result</span>
 
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="c1"># Helpers</span>
@@ -1200,9 +1128,91 @@
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  Final log-likelihood : </span><span class="si">{</span><span class="n">final_ll</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">remaining</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  Aitken remaining     : </span><span class="si">{</span><span class="n">remaining</span><span class="si">:</span><span class="s2">.4e</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  Final |Δparams|      : </span><span class="si">{</span><span class="n">final_change</span><span class="si">:</span><span class="s2">.4e</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">final_change</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  Final |Δparams|      : </span><span class="si">{</span><span class="n">final_change</span><span class="si">:</span><span class="s2">.4e</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="n">sep</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_print_summary</span><span class="p">(</span><span class="n">result</span><span class="p">:</span> <span class="n">EMResult</span><span class="p">,</span> <span class="n">last_ll</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">solver_failed</span><span class="p">:</span>
+        <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;Inner solver failed (non-finite mixing parameters; kept last finite model)&quot;</span>
+    <span class="k">elif</span> <span class="n">result</span><span class="o">.</span><span class="n">diverged</span><span class="p">:</span>
+        <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;Diverged (non-finite iterate; kept last finite model)&quot;</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">status</span> <span class="o">=</span> <span class="s2">&quot;Converged&quot;</span> <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">converged</span> <span class="k">else</span> <span class="s2">&quot;NOT converged&quot;</span>
+    <span class="n">ll_str</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;, E-step LL=</span><span class="si">{</span><span class="nb">float</span><span class="p">(</span><span class="n">last_ll</span><span class="p">)</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">if</span> <span class="n">last_ll</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">&quot;&quot;</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  </span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s2"> after </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">n_iter</span><span class="si">}</span><span class="s2"> iterations (</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">elapsed_time</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">s)</span><span class="si">{</span><span class="n">ll_str</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">_EMCoreResult</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">Any</span>
+    <span class="n">converged</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">diverged</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">solver_failed</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">n_iter</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">last_ll</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">param_changes</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">log_likelihoods</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span>
+
+
+<span class="nd">@eqx</span><span class="o">.</span><span class="n">filter_jit</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_em_core</span><span class="p">(</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">sample_weight</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">target_log_det</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">tol</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span>
+    <span class="n">config</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">force_at</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">_EMCoreResult</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Run fixed-length EM on centered data and return one slot per scan step.</span>
+
+<span class="sd">    Accept the converging model. A non-finite mixing update sets</span>
+<span class="sd">    ``solver_failed``. A non-finite change or objective with finite mixing</span>
+<span class="sd">    parameters sets ``diverged``. Both failures keep the previous model.</span>
+<span class="sd">    After a stop the carry freezes and subsequent history slots contain NaN.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">fitter</span> <span class="o">=</span> <span class="n">BatchEMFitter</span><span class="p">(</span><span class="o">**</span><span class="n">config</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">body</span><span class="p">(</span><span class="n">carry</span><span class="p">,</span> <span class="n">_</span><span class="p">):</span>
+        <span class="n">mdl</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">diverged</span><span class="p">,</span> <span class="n">solver_failed</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">ll_prev2</span> <span class="o">=</span> <span class="n">carry</span>
+        <span class="n">mdl_new</span><span class="p">,</span> <span class="n">max_change</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">obj</span> <span class="o">=</span> <span class="n">fitter</span><span class="o">.</span><span class="n">_step</span><span class="p">(</span>
+            <span class="n">mdl</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">target_log_det</span><span class="o">=</span><span class="n">target_log_det</span><span class="p">,</span> <span class="n">sample_weight</span><span class="o">=</span><span class="n">sample_weight</span><span class="p">)</span>
+        <span class="n">step_no</span> <span class="o">=</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">force_at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">max_change</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">step_no</span> <span class="o">==</span> <span class="n">force_at</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">max_change</span><span class="p">)</span>
+        <span class="n">mix_ok</span> <span class="o">=</span> <span class="n">_mixing_finite</span><span class="p">(</span><span class="n">mdl_new</span><span class="p">)</span>
+        <span class="n">iterate_ok</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">max_change</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
+        <span class="n">finite</span> <span class="o">=</span> <span class="n">iterate_ok</span> <span class="o">&amp;</span> <span class="n">mix_ok</span>
+        <span class="n">done</span> <span class="o">=</span> <span class="n">converged</span> <span class="o">|</span> <span class="n">diverged</span> <span class="o">|</span> <span class="n">solver_failed</span>
+        <span class="n">remaining</span> <span class="o">=</span> <span class="n">_aitken_remaining</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">ll_prev2</span><span class="p">)</span>
+        <span class="n">ready</span> <span class="o">=</span> <span class="n">step_no</span> <span class="o">&gt;=</span> <span class="mi">3</span>
+        <span class="c1"># Freeze flags after a prior stop so scan padding cannot</span>
+        <span class="c1"># flip converged↔diverged on an already-accepted model.</span>
+        <span class="n">conv_new</span> <span class="o">=</span> <span class="o">~</span><span class="n">done</span> <span class="o">&amp;</span> <span class="n">finite</span> <span class="o">&amp;</span> <span class="n">ready</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">remaining</span> <span class="o">&lt;</span> <span class="n">tol</span><span class="p">)</span>
+        <span class="n">solver_new</span> <span class="o">=</span> <span class="n">solver_failed</span> <span class="o">|</span> <span class="p">(</span><span class="o">~</span><span class="n">mix_ok</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">done</span><span class="p">)</span>
+        <span class="n">diverged_new</span> <span class="o">=</span> <span class="n">diverged</span> <span class="o">|</span> <span class="p">(</span><span class="o">~</span><span class="n">iterate_ok</span> <span class="o">&amp;</span> <span class="n">mix_ok</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">done</span><span class="p">)</span>
+        <span class="n">keep_old</span> <span class="o">=</span> <span class="n">done</span> <span class="o">|</span> <span class="o">~</span><span class="n">finite</span>
+        <span class="n">mdl_out</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span>
+            <span class="k">lambda</span> <span class="n">new</span><span class="p">,</span> <span class="n">old</span><span class="p">:</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">),</span> <span class="n">mdl_new</span><span class="p">,</span> <span class="n">mdl</span><span class="p">)</span>
+        <span class="n">change_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">max_change</span><span class="p">)</span>
+        <span class="n">n_out</span> <span class="o">=</span> <span class="n">n</span> <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="n">ll_prev2_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">ll_prev2</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">)</span>
+        <span class="c1"># Accepted objective, or the 0 initializer before any acceptance.</span>
+        <span class="n">ll_prev_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
+        <span class="n">carry_out</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">mdl_out</span><span class="p">,</span> <span class="n">converged</span> <span class="o">|</span> <span class="n">conv_new</span><span class="p">,</span> <span class="n">diverged_new</span><span class="p">,</span> <span class="n">solver_new</span><span class="p">,</span> <span class="n">n_out</span><span class="p">,</span>
+            <span class="n">ll_prev_out</span><span class="p">,</span> <span class="n">ll_prev2_out</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">obj_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span> <span class="k">if</span> <span class="n">fitter</span><span class="o">.</span><span class="n">track_ll</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="n">carry_out</span><span class="p">,</span> <span class="p">(</span><span class="n">change_out</span><span class="p">,</span> <span class="n">obj_out</span><span class="p">)</span>
+
+    <span class="n">init</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">model</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">bool_</span><span class="p">(</span><span class="kc">False</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">bool_</span><span class="p">(</span><span class="kc">False</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">bool_</span><span class="p">(</span><span class="kc">False</span><span class="p">),</span>
+        <span class="n">jnp</span><span class="o">.</span><span class="n">int32</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
+        <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
+        <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">carry</span><span class="p">,</span> <span class="p">(</span><span class="n">changes</span><span class="p">,</span> <span class="n">lls</span><span class="p">)</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">lax</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">body</span><span class="p">,</span> <span class="n">init</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="n">fitter</span><span class="o">.</span><span class="n">max_iter</span><span class="p">)</span>
+    <span class="n">model</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">diverged</span><span class="p">,</span> <span class="n">solver_failed</span><span class="p">,</span> <span class="n">n_iter</span><span class="p">,</span> <span class="n">last_ll</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">carry</span>
+    <span class="k">return</span> <span class="n">_EMCoreResult</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span> <span class="n">diverged</span><span class="p">,</span> <span class="n">solver_failed</span><span class="p">,</span> <span class="n">n_iter</span><span class="p">,</span> <span class="n">last_ll</span><span class="p">,</span> <span class="n">changes</span><span class="p">,</span> <span class="n">lls</span><span class="p">)</span>
 
 
 <span class="c1"># ---------------------------------------------------------------------------</span>

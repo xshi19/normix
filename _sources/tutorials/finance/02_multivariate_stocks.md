@@ -54,7 +54,7 @@ market data:
 
 ```{code-cell} python
 init = NormalInverseGaussian.default_init(X_train)
-fitter = BatchEMFitter(max_iter=150, tol=1e-4, verbose=1,
+fitter = BatchEMFitter(max_iter=150, tol=1e-4, verbose=1, track_ll=True,
                        e_step_backend="cpu", m_step_backend="cpu")
 result = fitter.fit(init, X_train)
 model = result.model
