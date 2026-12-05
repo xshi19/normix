@@ -948,6 +948,8 @@ class TestEMFitHistoryContract:
         from normix.mixtures.marginal import NormalMixture
 
         init, X = _short_vg(16, seed=3)
+        attempted = _attempt_objectives(path, init, X, 1)
+        assert np.isfinite(attempted).all()
         original = NormalMixture.m_step
 
         def nan_mixing(self, eta, **kwargs):
@@ -962,7 +964,6 @@ class TestEMFitHistoryContract:
         assert result.n_iter == 1
         assert np.isfinite(np.asarray(result.param_changes)).all()
         if path == "scan":
-            attempted = _attempt_objectives(path, init, X, 1)
             np.testing.assert_array_equal(np.asarray(result.log_likelihoods), attempted)
         else:
             assert result.log_likelihoods is None
