@@ -893,11 +893,11 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_map_penalty_applies</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
 
     <span class="c1"># ------------------------------------------------------------------</span>
-    <span class="c1"># lax.scan path (JIT-able, requires backend=&#39;jax&#39;)</span>
+    <span class="c1"># lax.scan path (both backends &#39;jax&#39;; the host tail is not traceable)</span>
     <span class="c1"># ------------------------------------------------------------------</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_fit_scan</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">target_log_det</span><span class="p">,</span> <span class="n">sample_weight</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EMResult</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;JIT-able EM loop via :func:`~jax.lax.scan`.</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;EM loop via :func:`~jax.lax.scan` (host tail is not traceable).</span>
 
 <span class="sd">        The scan accepts the converging model. A non-finite mixing update</span>
 <span class="sd">        sets ``solver_failed``. A non-finite change or objective with finite</span>
@@ -932,7 +932,9 @@
             <span class="n">change_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">max_change</span><span class="p">)</span>
             <span class="n">n_out</span> <span class="o">=</span> <span class="n">n</span> <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
             <span class="n">ll_prev2_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">ll_prev2</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">)</span>
+            <span class="c1"># Accepted objective, or the 0 initializer before any acceptance.</span>
             <span class="n">ll_prev_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">keep_old</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
+            <span class="c1"># Attempted objective. A frozen step repeats the last accepted value.</span>
             <span class="n">obj_out</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">done</span><span class="p">,</span> <span class="n">ll_prev</span><span class="p">,</span> <span class="n">obj</span><span class="p">)</span>
             <span class="n">carry_out</span> <span class="o">=</span> <span class="p">(</span>
                 <span class="n">mdl_out</span><span class="p">,</span> <span class="n">converged</span> <span class="o">|</span> <span class="n">conv_new</span><span class="p">,</span> <span class="n">diverged_new</span><span class="p">,</span> <span class="n">solver_new</span><span class="p">,</span> <span class="n">n_out</span><span class="p">,</span>

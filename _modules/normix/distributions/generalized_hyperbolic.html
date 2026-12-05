@@ -972,7 +972,10 @@
 <span class="sd">        ``sample_weight`` follows :meth:`fit` and weights candidate</span>
 <span class="sd">        initialization, EM updates, and likelihood ranking.</span>
 
-<span class="sd">        Fully JAX-native: no try/except, no Python branching on data values.</span>
+<span class="sd">        Ranking has no data-dependent Python branch.</span>
+<span class="sd">        NIG, VG, and NInvG each call :class:`~normix.fitting.em.BatchEMFitter`.</span>
+<span class="sd">        The moment candidate does not.</span>
+<span class="sd">        That fit is not traceable.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.normal_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalInverseGaussian</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.variance_gamma</span><span class="w"> </span><span class="kn">import</span> <span class="n">VarianceGamma</span>
@@ -1272,7 +1275,10 @@
 <span class="sd">        ``sample_weight`` follows :meth:`fit` and weights candidate</span>
 <span class="sd">        initialization, EM updates, and likelihood ranking.</span>
 
-<span class="sd">        Fully JAX-native: no try/except, no Python branching on data values.</span>
+<span class="sd">        Ranking has no data-dependent Python branch.</span>
+<span class="sd">        FactorNIG, FactorVG, and FactorNInvG each call :class:`~normix.fitting.em.BatchEMFitter`.</span>
+<span class="sd">        The moment candidate does not.</span>
+<span class="sd">        That fit is not traceable.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.normal_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">FactorNormalInverseGaussian</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.variance_gamma</span><span class="w"> </span><span class="kn">import</span> <span class="n">FactorVarianceGamma</span>

@@ -446,7 +446,9 @@
 <button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
     <i class="fa-solid fa-magnifying-glass fa-lg"></i>
 </button>
-
+<button class="sidebar-toggle secondary-toggle btn btn-sm pst-navbar-icon" title="Toggle secondary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <span class="fa-solid fa-list"></span>
+</button>
 </div></div>
       
     </div>
@@ -462,6 +464,14 @@
     <div id="print-main-content">
         <div id="jb-print-toc">
             
+            <div>
+                <h2> Contents </h2>
+            </div>
+            <nav aria-label="Page">
+                <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#batch-em">Batch EM</a></li>
+</ul>
+            </nav>
         </div>
     </div>
 </div>
@@ -606,8 +616,49 @@ Variance-gamma uses the joint Rényi entropy.
 The marginal class has no <code class="docutils literal notranslate"><span class="pre">renyi</span></code> method.
 <code class="docutils literal notranslate"><span class="pre">entropy</span></code> and <code class="docutils literal notranslate"><span class="pre">varentropy</span></code> also differentiate in the parameters.</p>
 <p>Gamma <code class="docutils literal notranslate"><span class="pre">fit</span></code> and GIG <code class="docutils literal notranslate"><span class="pre">fit</span></code> are the moment map plus <code class="docutils literal notranslate"><span class="pre">from_expectation</span></code>.
-Variance-gamma <code class="docutils literal notranslate"><span class="pre">fit</span></code> runs EM and checks the sample on the host.</p>
+Variance-gamma <code class="docutils literal notranslate"><span class="pre">fit</span></code> runs batch EM.
+A traced sample skips the empty and non-finite check.
+The fit itself is not traceable.</p>
+<section id="batch-em">
+<h2>Batch EM<a class="headerlink" href="#batch-em" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="../api/fitting.html#normix.fitting.em.BatchEMFitter" title="normix.fitting.em.BatchEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a> takes <code class="docutils literal notranslate"><span class="pre">e_step_backend</span></code> and <code class="docutils literal notranslate"><span class="pre">m_step_backend</span></code>.
+Each value is <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> or <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">'cpu'</span></code> calls host NumPy and SciPy.
+That path is eager.
+<code class="docutils literal notranslate"><span class="pre">'jax'</span></code> is array code and runs on the device of the input arrays.
+The fitter default is an E-step of <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> and an M-step of <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">VarianceGamma.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">NormalInverseGamma.fit</span></code>, and <code class="docutils literal notranslate"><span class="pre">GeneralizedHyperbolic.fit</span></code> set the E-step to <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>.
+<code class="docutils literal notranslate"><span class="pre">GeneralizedHyperbolic.fit</span></code> also sets <code class="docutils literal notranslate"><span class="pre">regularization='det_sigma_one'</span></code>.
+<code class="docutils literal notranslate"><span class="pre">NormalInverseGaussian.fit</span></code> keeps the fitter defaults.</p>
+<p>Both backends <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> still return through host code.
+The scan tail calls <code class="docutils literal notranslate"><span class="pre">int</span></code> on the iteration count and <code class="docutils literal notranslate"><span class="pre">bool</span></code> on the flags.
+<a class="reference internal" href="../api/fitting.html#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult"><code class="xref py py-class docutils literal notranslate"><span class="pre">EMResult</span></code></a> is a frozen dataclass, so it is not a pytree.
+MCECM and any <code class="docutils literal notranslate"><span class="pre">eta_update</span></code> use the Python loop.
+<a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.default_init" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.default_init"><code class="xref py py-meth docutils literal notranslate"><span class="pre">default_init()</span></code></a> calls that fit on the host.</p>
+<p><code class="docutils literal notranslate"><span class="pre">param_changes</span></code> has length <code class="docutils literal notranslate"><span class="pre">n_iter</span></code> when <code class="docutils literal notranslate"><span class="pre">fit</span></code> returns.
+On a failed step the Python loop omits that step’s log-likelihood.
+The scan stores that attempt’s objective, and a NaN attempt stays NaN.
+<code class="docutils literal notranslate"><span class="pre">track_ll=False</span></code> and <code class="docutils literal notranslate"><span class="pre">verbose=1</span></code> return the successful steps from the Python loop.
+The scan summary is the last accepted objective, or 0 before any acceptance.</p>
+<p>With no iterations, <code class="docutils literal notranslate"><span class="pre">track_ll=True</span></code> gives an empty scan array and <code class="docutils literal notranslate"><span class="pre">None</span></code> from the loop.
+The scan summary at that budget is the array <code class="docutils literal notranslate"><span class="pre">[0.0]</span></code>.
+<code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">2</span></code> with <code class="docutils literal notranslate"><span class="pre">max_iter=0</span></code> raises <code class="docutils literal notranslate"><span class="pre">IndexError</span></code> on the Python loop.
+A raised <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code> leaves the scan and is caught on the loop.</p>
+<p>Planned: a jittable <code class="docutils literal notranslate"><span class="pre">fit</span></code>.
+<code class="docutils literal notranslate"><span class="pre">EMResult</span></code> becomes one <code class="docutils literal notranslate"><span class="pre">eqx.Module</span></code> with a static <code class="docutils literal notranslate"><span class="pre">padded</span></code> field.
+<code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">trim=True)</span></code> stays the default and returns a trimmed result.
+<code class="docutils literal notranslate"><span class="pre">trim=False</span></code> returns NaN-padded <code class="docutils literal notranslate"><span class="pre">(max_iter,)</span></code> buffers and a <code class="docutils literal notranslate"><span class="pre">mask</span></code>.
+<code class="docutils literal notranslate"><span class="pre">trim=False</span></code> requires both backends <code class="docutils literal notranslate"><span class="pre">'jax'</span></code>.
+<code class="docutils literal notranslate"><span class="pre">verbose</span> <span class="pre">&gt;=</span> <span class="pre">2</span></code> with <code class="docutils literal notranslate"><span class="pre">trim=False</span></code> raises.</p>
+<p><code class="docutils literal notranslate"><span class="pre">differentiable=False</span></code> stops with <code class="docutils literal notranslate"><span class="pre">lax.while_loop</span></code>.
+<code class="docutils literal notranslate"><span class="pre">differentiable=True</span></code> uses <code class="docutils literal notranslate"><span class="pre">lax.scan</span></code>, so reverse mode sees the whole fit.
+A custom eta rule must be traceable when <code class="docutils literal notranslate"><span class="pre">trim=False</span></code>.</p>
+<p>Each attempted step will store one change and one log-likelihood.
+A failed step will store a NaN log-likelihood.
+<code class="docutils literal notranslate"><span class="pre">log_likelihoods</span></code> will be set only by <code class="docutils literal notranslate"><span class="pre">track_ll</span></code>.</p>
+<p>Details are in <a class="reference internal" href="../design/em_framework.html#em-fit-tracing"><span class="std std-ref">Tracing limits</span></a>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">cdf</span></code> and <code class="docutils literal notranslate"><span class="pre">ppf</span></code> accuracy, including the derivative of the approximation, is in <a class="reference internal" href="cdf_ppf.html"><span class="doc">CDF and PPF accuracy</span></a>.</p>
+</section>
 </section>
 
 
@@ -645,6 +696,23 @@ Variance-gamma <code class="docutils literal notranslate"><span class="pre">fit<
             </div>
             
             
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item"><div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> Contents
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#batch-em">Batch EM</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
               
             
           </div>

@@ -742,7 +742,11 @@ rotation. Stopping is the Aitken remaining gap of <span class="math notranslate 
 on <code class="docutils literal notranslate"><span class="pre">FactorNIG</span></code>, <code class="docutils literal notranslate"><span class="pre">FactorVG</span></code>, <code class="docutils literal notranslate"><span class="pre">FactorNInvG</span></code> (each converted into the
 GIG embedding), plus a moment-based fallback <code class="docutils literal notranslate"><span class="pre">(p=1,</span> <span class="pre">a=1,</span> <span class="pre">b=1)</span></code>. Picks
 the candidate with the highest marginal log-likelihood.
-JAX-native: no <code class="docutils literal notranslate"><span class="pre">try/except</span></code>, no Python branching on data values.</p>
+Ranking has no data-dependent Python branch.
+Three candidates call <code class="docutils literal notranslate"><span class="pre">BatchEMFitter.fit</span></code> on the host.
+The moment candidate does not.
+<code class="docutils literal notranslate"><span class="pre">default_init</span></code> is not traceable.
+See <a class="reference internal" href="em_framework.html"><span class="doc">EM Framework</span></a>.</p>
 </section>
 <section id="why-not-a-dispersionmodel-abc-yet">
 <h3>6.5 Why not a <code class="docutils literal notranslate"><span class="pre">DispersionModel</span></code> ABC yet<a class="headerlink" href="#why-not-a-dispersionmodel-abc-yet" title="Link to this heading">#</a></h3>
