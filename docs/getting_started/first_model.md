@@ -83,7 +83,7 @@ to guess initial parameters. `fit` then runs EM and returns an `EMResult`:
 
 ```{code-cell} python
 init = NormalInverseGaussian.default_init(X)
-result = init.fit(X, max_iter=150, tol=1e-4, verbose=1, e_step_backend="cpu")
+result = init.fit(X, max_iter=150, tol=1e-4, verbose=1, track_ll=True, e_step_backend="cpu")
 fitted = result.model
 
 print(f"converged: {result.converged} in {result.n_iter} iterations")
