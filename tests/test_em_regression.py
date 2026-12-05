@@ -1155,6 +1155,21 @@ _SUB_FIELDS = {
     "gh": ("p", "a", "b"),
 }
 
+_GOLDEN_ATOL = {
+    "mu": 2.5e-15,
+    "gamma": 1.3e-15,
+    "L": 6.7e-16,
+    "param_changes": 1.9e-15,
+    "log_likelihoods": 4.5e-15,
+    "alpha": 1.7e-14,
+    "beta": 8.9e-15,
+    "mu_ig": 6.7e-16,
+    "lam": 1.8e-15,
+    "p": 4.0e-14,
+    "a": 2.6e-14,
+    "b": 3.7e-14,
+}
+
 _FROZEN_X = {
     "vg": [
         -1.0418456487293843, 0.18925370322428317, 0.906868212085076,
@@ -1273,23 +1288,36 @@ def _golden_fit(family, mode):
     ).fit(init, data, sample_weight=weights)
 
 
+def _assert_golden(actual, expected, name):
+    np.testing.assert_allclose(
+        np.asarray(actual), np.asarray(expected),
+        rtol=0, atol=_GOLDEN_ATOL[name],
+    )
+
+
 @pytest.mark.contract
 @pytest.mark.parametrize("family", ["vg", "nig", "gh"])
 @pytest.mark.parametrize("mode", ["unweighted", "weighted", "track_ll"])
 def test_golden_jax_jax_fit(family, mode):
-    """The eager fit reproduces the A1 scan on frozen float64 inputs exactly."""
+    """Three-step jax/jax fit on frozen rows.
+
+    Each tolerance is twice the largest absolute gap between the default
+    CPU ISA and ``XLA_FLAGS=--xla_cpu_max_isa=AVX``.
+    That gap is rounded up to two significant figures.
+    It was measured on JAX 0.9.1 and one CPU.
+    """
     expected = _JAX_FIT_GOLDEN[(family, mode)]
     result = _golden_fit(family, mode)
     _assert_host_flags(result, converged=False, diverged=False, solver_failed=False)
     assert result.n_iter == 3
     model = result.model
-    np.testing.assert_array_equal(model.mu, expected["mu"])
-    np.testing.assert_array_equal(model.gamma, expected["gamma"])
-    np.testing.assert_array_equal(model.L_Sigma, expected["L"])
+    _assert_golden(model.mu, expected["mu"], "mu")
+    _assert_golden(model.gamma, expected["gamma"], "gamma")
+    _assert_golden(model.L_Sigma, expected["L"], "L")
     for name in _SUB_FIELDS[family]:
-        np.testing.assert_array_equal(getattr(model, name), expected["sub"][name])
-    np.testing.assert_array_equal(result.param_changes, expected["param_changes"])
+        _assert_golden(getattr(model, name), expected["sub"][name], name)
+    _assert_golden(result.param_changes, expected["param_changes"], "param_changes")
     if expected["log_likelihoods"] is None:
         assert result.log_likelihoods is None
     else:
-        np.testing.assert_array_equal(result.log_likelihoods, expected["log_likelihoods"])
+        _assert_golden(result.log_likelihoods, expected["log_likelihoods"], "log_likelihoods")
