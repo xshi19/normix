@@ -56,6 +56,18 @@ class TestGIGReviewSampling:
         assert draws.shape == (16,)
         assert np.all(np.isfinite(draws) & (draws > 0.0))
 
+    def test_devroye_scalar_array_n_matches_python_int(self):
+        """0-d integer arrays share the Python-int sample and its compiled cache entry."""
+        gig = GIG(0.5, 0.2, 0.1)
+        expected = gig.rvs(8, seed=0, method="devroye")
+        jax.block_until_ready(expected)
+        expected = np.asarray(expected)
+        for n in (np.array(8), jnp.array(8)):
+            with jax.no_tracing():
+                got = gig.rvs(n, seed=0, method="devroye")
+                jax.block_until_ready(got)
+            assert np.array_equal(expected, np.asarray(got))
+
     def test_no_impossible_tail(self):
         draws = np.asarray(
             GIG(0.0, 1e-4, 1e-4).rvs(10000, seed=42), dtype=np.float64,

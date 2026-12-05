@@ -53,6 +53,7 @@ Solve :math:`\\tilde{\\eta} \\to \\tilde{\\theta}` with symmetric GIG
 """
 from __future__ import annotations
 
+import operator
 from functools import partial
 from typing import Optional, Tuple
 
@@ -312,7 +313,8 @@ def _gig_rvs_devroye(key: jax.Array, p, a, b, n: int) -> jax.Array:
     :math:`\mathrm{Gamma}(p,a/2)` / :math:`\mathrm{InvGamma}(-p,b/2)`
     (or NaN off :math:`\Theta`).
 
-    ``n`` is static so a later eager call reuses this compiled loop.
+    ``n`` is static. An eager call reuses this compiled loop when ``n``
+    and the argument signature match.
     """
     p = jnp.asarray(p, dtype=jnp.float64)
     a = jnp.asarray(a, dtype=jnp.float64)
@@ -909,7 +911,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         """
         if method == "devroye":
             key = jax.random.PRNGKey(seed)
-            return _gig_rvs_devroye(key, self.p, self.a, self.b, n)
+            return _gig_rvs_devroye(key, self.p, self.a, self.b, operator.index(n))
 
         if method == "pinv":
             return self.quantile_table().rvs(n, seed=seed)
