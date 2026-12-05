@@ -31,6 +31,9 @@ $\ge e^{-1}$ uniformly in $(p,a,b)$ with $a,b>0$.
 proposal via `argmax` on an all-False mask (exhausted columns are NaN).
 `mode()` and the PINV seed share `_gig_log_mode`.
 
+`_gig_rvs_devroye` is `jax.jit` with static `n`. Without that boundary,
+each eager `GIG.rvs` rebuilt the `lax.cond` branches.
+
 **Bessel-free:** only the unnormalized log-kernel is evaluated.
 
 ### 2. Numerical Inverse CDF — PINV (`method='pinv'`)
