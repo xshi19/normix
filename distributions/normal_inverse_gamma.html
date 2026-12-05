@@ -7,8 +7,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta property="og:title" content="NormalInverseGamma" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://xshi19.github.io/normix/distributions/normal_inverse_gamma.html" />
+<meta property="og:site_name" content="normix" />
+<meta property="og:description" content="The Normal-Inverse Gamma distribution is the normal variance-mean mixture X \mid Y \sim \mathcal{N}(\mu + \gamma Y,\; \Sigma Y), \qquad Y \sim \mathrm{InvGamma}(\alpha, \beta), with an InverseGamma..." />
+<meta name="description" content="The Normal-Inverse Gamma distribution is the normal variance-mean mixture X \mid Y \sim \mathcal{N}(\mu + \gamma Y,\; \Sigma Y), \qquad Y \sim \mathrm{InvGamma}(\alpha, \beta), with an InverseGamma..." />
 
-    <title>NormalInverseGamma &#8212; normix 0.4.5 documentation</title>
+    <title>NormalInverseGamma &#8212; normix — Generalized Hyperbolic distributions in JAX</title>
   
   
   
@@ -56,10 +62,11 @@
     <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'distributions/normal_inverse_gamma';</script>
+    <link rel="canonical" href="https://xshi19.github.io/normix/distributions/normal_inverse_gamma.html" />
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="NormalInverseGaussian" href="normal_inverse_gaussian.html" />
-    <link rel="prev" title="VarianceGamma" href="variance_gamma.html" />
+    <link rel="next" title="Normal Inverse Gaussian (NIG) in JAX" href="normal_inverse_gaussian.html" />
+    <link rel="prev" title="Variance-gamma distribution in Python / JAX" href="variance_gamma.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="0.4" />
@@ -137,7 +144,7 @@
   
   
   
-    <p class="title logo__title">normix 0.4.5 documentation</p>
+    <p class="title logo__title">normix — Generalized Hyperbolic distributions in JAX</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -153,14 +160,14 @@
         <ul class="nav bd-sidenav bd-sidenav__home-link">
             <li class="toctree-l1">
                 <a class="reference internal" href="../index.html">
-                    normix
+                    normix: Generalized Hyperbolic distributions in JAX
                 </a>
             </li>
         </ul>
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/install.html">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/first_model.html">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -180,15 +187,15 @@
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Distributions</span></p>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Distribution gallery</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
-<li class="toctree-l2"><a class="reference internal" href="gig.html">GIG</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gig.html">Generalized Inverse Gaussian (GIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gamma.html">Gamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="inverse_gamma.html">InverseGamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="inverse_gaussian.html">InverseGaussian</a></li>
 <li class="toctree-l2"><a class="reference internal" href="multivariate_normal.html">MultivariateNormal</a></li>
-<li class="toctree-l2"><a class="reference internal" href="variance_gamma.html">VarianceGamma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">NormalInverseGamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gaussian.html">NormalInverseGaussian</a></li>
-<li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">GeneralizedHyperbolic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="factor_variants.html">Factor variants</a></li>
 </ul>
 </details></li>
@@ -647,7 +654,7 @@ to high dimensions.</p>
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">VarianceGamma</p>
+        <p class="prev-next-title">Variance-gamma distribution in Python / JAX</p>
       </div>
     </a>
     <a class="right-next"
@@ -655,7 +662,7 @@ to high dimensions.</p>
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">NormalInverseGaussian</p>
+        <p class="prev-next-title">Normal Inverse Gaussian (NIG) in JAX</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

@@ -7,8 +7,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta property="og:title" content="Your first model, step by step" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://xshi19.github.io/normix/getting_started/first_model.html" />
+<meta property="og:site_name" content="normix" />
+<meta property="og:description" content="The Quickstart: fit a Generalized Hyperbolic model in JAX showed the whole loop at once. Here we slow down and walk through each stage — constructing a distribution, sampling from it, fitting one b..." />
+<meta name="description" content="The Quickstart: fit a Generalized Hyperbolic model in JAX showed the whole loop at once. Here we slow down and walk through each stage — constructing a distribution, sampling from it, fitting one b..." />
 
-    <title>Your first model, step by step &#8212; normix 0.4.5 documentation</title>
+    <title>Your first model, step by step &#8212; normix — Generalized Hyperbolic distributions in JAX</title>
   
   
   
@@ -56,10 +62,11 @@
     <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'getting_started/first_model';</script>
+    <link rel="canonical" href="https://xshi19.github.io/normix/getting_started/first_model.html" />
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="User guide" href="../user_guide/index.html" />
-    <link rel="prev" title="Quickstart" href="quickstart.html" />
+    <link rel="prev" title="Quickstart: fit a Generalized Hyperbolic model in JAX" href="quickstart.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="0.4" />
@@ -137,7 +144,7 @@
   
   
   
-    <p class="title logo__title">normix 0.4.5 documentation</p>
+    <p class="title logo__title">normix — Generalized Hyperbolic distributions in JAX</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -153,14 +160,14 @@
         <ul class="nav bd-sidenav bd-sidenav__home-link">
             <li class="toctree-l1">
                 <a class="reference internal" href="../index.html">
-                    normix
+                    normix: Generalized Hyperbolic distributions in JAX
                 </a>
             </li>
         </ul>
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="install.html">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
 <li class="toctree-l1 current active"><a class="current reference internal" href="#">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -180,15 +187,15 @@
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Distributions</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../distributions/index.html">Distribution gallery</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/gig.html">GIG</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/gig.html">Generalized Inverse Gaussian (GIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/gamma.html">Gamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/inverse_gamma.html">InverseGamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/inverse_gaussian.html">InverseGaussian</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">MultivariateNormal</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">VarianceGamma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">NormalInverseGamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">NormalInverseGaussian</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">GeneralizedHyperbolic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
 </ul>
 </details></li>
@@ -482,7 +489,7 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="your-first-model-step-by-step">
 <h1>Your first model, step by step<a class="headerlink" href="#your-first-model-step-by-step" title="Link to this heading">#</a></h1>
-<p>The <a class="reference internal" href="quickstart.html"><span class="doc">Quickstart</span></a> showed the whole loop at once. Here we slow down and walk
+<p>The <a class="reference internal" href="quickstart.html"><span class="doc">Quickstart: fit a Generalized Hyperbolic model in JAX</span></a> showed the whole loop at once. Here we slow down and walk
 through each stage — constructing a distribution, sampling from it, fitting one
 back, and checking the result — so the pieces and their shapes are clear.</p>
 <div class="cell docutils container">
@@ -689,7 +696,7 @@ machinery.</p>
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Quickstart</p>
+        <p class="prev-next-title">Quickstart: fit a Generalized Hyperbolic model in JAX</p>
       </div>
     </a>
     <a class="right-next"

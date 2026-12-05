@@ -7,8 +7,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta property="og:title" content="Installation" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://xshi19.github.io/normix/getting_started/install.html" />
+<meta property="og:site_name" content="normix" />
+<meta property="og:description" content="normix requires Python ≥ 3.12 and runs on CPU or GPU through JAX. From PyPI: Optional plotting helpers: The docs site header shows the version of the package used to build these pages. PyPI release..." />
+<meta name="description" content="normix requires Python ≥ 3.12 and runs on CPU or GPU through JAX. From PyPI: Optional plotting helpers: The docs site header shows the version of the package used to build these pages. PyPI release..." />
 
-    <title>Installation &#8212; normix 0.4.5 documentation</title>
+    <title>Installation &#8212; normix — Generalized Hyperbolic distributions in JAX</title>
   
   
   
@@ -56,10 +62,11 @@
     <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'getting_started/install';</script>
+    <link rel="canonical" href="https://xshi19.github.io/normix/getting_started/install.html" />
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Quickstart" href="quickstart.html" />
-    <link rel="prev" title="normix" href="../index.html" />
+    <link rel="next" title="Quickstart: fit a Generalized Hyperbolic model in JAX" href="quickstart.html" />
+    <link rel="prev" title="normix: Generalized Hyperbolic distributions in JAX" href="../index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="0.4" />
@@ -137,7 +144,7 @@
   
   
   
-    <p class="title logo__title">normix 0.4.5 documentation</p>
+    <p class="title logo__title">normix — Generalized Hyperbolic distributions in JAX</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -153,14 +160,14 @@
         <ul class="nav bd-sidenav bd-sidenav__home-link">
             <li class="toctree-l1">
                 <a class="reference internal" href="../index.html">
-                    normix
+                    normix: Generalized Hyperbolic distributions in JAX
                 </a>
             </li>
         </ul>
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active"><a class="current reference internal" href="#">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
 <li class="toctree-l1"><a class="reference internal" href="first_model.html">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -180,15 +187,15 @@
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Distributions</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../distributions/index.html">Distribution gallery</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/gig.html">GIG</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/gig.html">Generalized Inverse Gaussian (GIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/gamma.html">Gamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/inverse_gamma.html">InverseGamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/inverse_gaussian.html">InverseGaussian</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">MultivariateNormal</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">VarianceGamma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">NormalInverseGamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">NormalInverseGaussian</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">GeneralizedHyperbolic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
 </ul>
 </details></li>
@@ -558,7 +565,7 @@ float32. Enable it <strong>before importing</strong> normix:</p>
 </div>
 <p>The <code class="docutils literal notranslate"><span class="pre">docs</span></code> extra builds the Sphinx site; <code class="docutils literal notranslate"><span class="pre">plotting</span></code> adds
 <a class="reference external" href="https://matplotlib.org/stable/">matplotlib</a> helpers used by the tutorials.</p>
-<p>Once installed, head to the <a class="reference internal" href="quickstart.html"><span class="doc">Quickstart</span></a> for a 30-second example, or
+<p>Once installed, head to the <a class="reference internal" href="quickstart.html"><span class="doc">Quickstart: fit a Generalized Hyperbolic model in JAX</span></a> for a 30-second example, or
 <a class="reference internal" href="first_model.html"><span class="doc">Your first model, step by step</span></a> for a guided walkthrough.</p>
 </section>
 </section>
@@ -580,7 +587,7 @@ float32. Enable it <strong>before importing</strong> normix:</p>
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">normix</p>
+        <p class="prev-next-title">normix: Generalized Hyperbolic distributions in JAX</p>
       </div>
     </a>
     <a class="right-next"
@@ -588,7 +595,7 @@ float32. Enable it <strong>before importing</strong> normix:</p>
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Quickstart</p>
+        <p class="prev-next-title">Quickstart: fit a Generalized Hyperbolic model in JAX</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

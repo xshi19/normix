@@ -7,8 +7,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta content="Generalized Inverse Gaussian (GIG) in JAX: Bessel log-partition, exact sampling, and the parent of normix's positive distributions." lang="en" name="description" xml:lang="en" />
+<meta property="og:title" content="Generalized Inverse Gaussian (GIG) in JAX" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://xshi19.github.io/normix/distributions/gig.html" />
+<meta property="og:site_name" content="normix" />
+<meta property="og:description" content="The Generalized Inverse Gaussian( GIG) is the parent of normix’s positive distributions: an exponential family on(0, \infty) whose log-partition is Bessel-valued. Its density with parameters(p, a, ..." />
 
-    <title>GIG &#8212; normix 0.4.5 documentation</title>
+    <title>Generalized Inverse Gaussian (GIG) in JAX &#8212; normix — Generalized Hyperbolic distributions in JAX</title>
   
   
   
@@ -56,6 +62,7 @@
     <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'distributions/gig';</script>
+    <link rel="canonical" href="https://xshi19.github.io/normix/distributions/gig.html" />
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="Gamma" href="gamma.html" />
@@ -137,7 +144,7 @@
   
   
   
-    <p class="title logo__title">normix 0.4.5 documentation</p>
+    <p class="title logo__title">normix — Generalized Hyperbolic distributions in JAX</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -153,14 +160,14 @@
         <ul class="nav bd-sidenav bd-sidenav__home-link">
             <li class="toctree-l1">
                 <a class="reference internal" href="../index.html">
-                    normix
+                    normix: Generalized Hyperbolic distributions in JAX
                 </a>
             </li>
         </ul>
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/install.html">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/first_model.html">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -180,15 +187,15 @@
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Distributions</span></p>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Distribution gallery</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
-<li class="toctree-l2 current active"><a class="current reference internal" href="#">GIG</a></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">Generalized Inverse Gaussian (GIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="gamma.html">Gamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="inverse_gamma.html">InverseGamma</a></li>
 <li class="toctree-l2"><a class="reference internal" href="inverse_gaussian.html">InverseGaussian</a></li>
 <li class="toctree-l2"><a class="reference internal" href="multivariate_normal.html">MultivariateNormal</a></li>
-<li class="toctree-l2"><a class="reference internal" href="variance_gamma.html">VarianceGamma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="normal_inverse_gamma.html">NormalInverseGamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gaussian.html">NormalInverseGaussian</a></li>
-<li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">GeneralizedHyperbolic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="factor_variants.html">Factor variants</a></li>
 </ul>
 </details></li>
@@ -453,7 +460,7 @@
               
 
 <div id="jb-print-docs-body" class="onlyprint">
-    <h1>GIG</h1>
+    <h1>Generalized Inverse Gaussian (GIG) in JAX</h1>
     <!-- Table of contents -->
     <div id="print-main-content">
         <div id="jb-print-toc">
@@ -478,9 +485,9 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section class="tex2jax_ignore mathjax_ignore" id="gig">
-<h1>GIG<a class="headerlink" href="#gig" title="Link to this heading">#</a></h1>
-<p>The <strong>Generalized Inverse Gaussian</strong> is the parent of normix’s positive
+  <section class="tex2jax_ignore mathjax_ignore" id="generalized-inverse-gaussian-gig-in-jax">
+<h1>Generalized Inverse Gaussian (GIG) in JAX<a class="headerlink" href="#generalized-inverse-gaussian-gig-in-jax" title="Link to this heading">#</a></h1>
+<p>The <strong>Generalized Inverse Gaussian</strong> (<code class="docutils literal notranslate"><span class="pre">GIG</span></code>) is the parent of normix’s positive
 distributions: an exponential family on <span class="math notranslate nohighlight">\((0, \infty)\)</span> whose log-partition is
 Bessel-valued. Its density with parameters <span class="math notranslate nohighlight">\((p, a, b)\)</span> is</p>
 <div class="math notranslate nohighlight">
