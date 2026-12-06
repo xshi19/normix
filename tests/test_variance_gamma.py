@@ -321,8 +321,7 @@ class TestInverseMomentSingularityVG:
 
     @staticmethod
     def _high_dim_vg_data(d, n=1500, seed=0):
-        """VG(α=1) data in d dimensions with the sample mean appended as a
-        near-mode observation (drives EM into the α ≤ d/2+1 divergent regime)."""
+        """VG(α=1) data with a point just off the initial mode, inside the E-step floor."""
         rng = np.random.default_rng(seed)
         mu = jnp.asarray(rng.normal(size=d))
         gamma = jnp.asarray(rng.normal(size=d) * 0.2)
@@ -331,7 +330,8 @@ class TestInverseMomentSingularityVG:
         vg = VarianceGamma.from_classical(
             mu=mu, gamma=gamma, sigma=sigma, alpha=1.0, beta=1.0)
         X = vg.rvs(n, seed=seed)
-        return jnp.concatenate([jnp.mean(X, axis=0, keepdims=True), X], axis=0)
+        near_mode = jnp.mean(X, axis=0, keepdims=True).at[0, 0].add(1e-8)
+        return jnp.concatenate([near_mode, X], axis=0)
 
     @pytest.mark.parametrize("backend", ["jax", "cpu"])
     @pytest.mark.parametrize("d", [5, 10])

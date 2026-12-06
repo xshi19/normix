@@ -34,13 +34,13 @@ import jax.numpy as jnp
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
 from normix.fitting.solvers import SolverDidNotConverge
 
-from normix.utils.bessel import log_kv
+from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
 from normix.exponential_family import ExponentialFamily
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
 
-from normix.utils.constants import LOG_EPS, GIG_CLAMP_LO, GIG_CLAMP_HI, GIG_P_MAX
+from normix.utils.constants import GIG_CLAMP_LO, GIG_CLAMP_HI, GIG_P_MAX
 
 if TYPE_CHECKING:
     from normix.distributions.normal_inverse_gamma import JointNormalInverseGamma, NormalInverseGamma
@@ -317,34 +317,16 @@ class GeneralizedHyperbolic(NormalMixture):
 
         where :math:`Q(x) = (x-\mu)^\top\Sigma^{-1}(x-\mu)`,
         :math:`A = a + \gamma^\top\Sigma^{-1}\gamma`.
+
+        On the Gamma face (:math:`b=0`), the log-density at :math:`Q=0`
+        is :math:`+\infty` for :math:`p\le d/2`. In float64, :math:`Q` can
+        underflow to zero when the Mahalanobis norm is below about :math:`10^{-154}`.
         """
         x = jnp.asarray(x, dtype=jnp.float64)
         j = self._joint
-        d = j.d
-
-        # Solve L z = x - μ
-        z, w, z2, w2, zw = j._quad_forms(x)
-        # Q(x) = ‖z‖² = (x-μ)ᵀΣ⁻¹(x-μ)
-        Q = z2
-        # A = a + γᵀΣ⁻¹γ = a + w2
-        A = j.a + w2
-        # Bessel order in posterior: p_post = p - d/2
-        p_post = j.p - d / 2.0
-
-        log_det_sigma = j.log_det_sigma()
-        sqrt_ab = jnp.sqrt(j.a * j.b)
-        sqrt_A_Qb = jnp.sqrt(A * (Q + j.b))
-
-        log_f = (
-            -0.5 * d * jnp.log(2.0 * jnp.pi)
-            - 0.5 * log_det_sigma
-            + 0.5 * j.p * (jnp.log(j.a + LOG_EPS) - jnp.log(j.b + LOG_EPS))
-            - log_kv(j.p, sqrt_ab)
-            + 0.5 * (d / 2.0 - j.p) * jnp.log(A / (Q + j.b + LOG_EPS))
-            + log_kv(p_post, sqrt_A_Qb)
-            + zw                # γᵀΣ⁻¹(x-μ) = wᵀz
-        )
-        return log_f
+        _, _, q, w2, zw = j._quad_forms(x)
+        log_h = -0.5 * (j.d * jnp.log(2.0 * jnp.pi) + j.log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(j.p, j.a, j.b, j.d, q, w2)
 
     # ------------------------------------------------------------------
     # M-step subordinator (GIG requires backend/method/maxiter)
@@ -647,27 +629,9 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
 
     def log_prob(self, x: jax.Array) -> jax.Array:
         x = jnp.asarray(x, dtype=jnp.float64)
-        d = self.d
-        p = self.p
-        a = self.a
-        b = self.b
-
-        z2, w2, zw = self._quad_forms(x)
-        Q = z2
-        A = a + w2
-        p_post = p - d / 2.0
-        log_det_sigma = self._log_det_sigma()
-
-        sqrt_ab = jnp.sqrt(a * b)
-        sqrt_A_Qb = jnp.sqrt(A * (Q + b))
-
-        return (-0.5 * d * jnp.log(2.0 * jnp.pi)
-                - 0.5 * log_det_sigma
-                + 0.5 * p * (jnp.log(a + LOG_EPS) - jnp.log(b + LOG_EPS))
-                - log_kv(p, sqrt_ab)
-                + 0.5 * (d / 2.0 - p) * jnp.log(A / (Q + b + LOG_EPS))
-                + log_kv(p_post, sqrt_A_Qb)
-                + zw)
+        q, w2, zw = self._quad_forms(x)
+        log_h = -0.5 * (self.d * jnp.log(2.0 * jnp.pi) + self._log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(self.p, self.a, self.b, self.d, q, w2)
 
     def _subordinator_expectations(self):
         eta = self._subordinator.expectation_params()

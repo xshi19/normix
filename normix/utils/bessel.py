@@ -284,18 +284,28 @@ def _moments_from_weights(x, log_w, u0, xp):
 
 def _eval_quad(
     v, z, xp, *,
+    scaled: bool = False,
     n_nodes: int = BESSEL_QUAD_NODES,
     log_drop: float = BESSEL_QUAD_LOG_DROP,
     tilt: int = BESSEL_WINDOW_TILT,
     n_iters: int = BESSEL_WINDOW_ITERS,
 ):
-    """Live log-weights on frozen geometry. Returns ``(log_k, u0, x, log_f)``."""
+    r"""Return ``(log_k, u0, x, log_f)`` on frozen geometry.
+
+    With ``scaled=True``, ``log_k`` includes the shift :math:`+z`.
+    """
     v, z = _as_arrays(v, z, xp)
     v0 = _stop_grad(v, xp)
     z0 = _stop_grad(z, xp)
     u0, kappa0, a0, b0, x_lo, x_hi = _geometry(
         v0, z0, xp, log_drop=log_drop, tilt=tilt, n_iters=n_iters,
     )
+    if scaled:
+        root = xp.sqrt(z0)
+        t = tilt / root
+        radius = (t + xp.hypot(t, xp.sqrt(2.0 * log_drop))) / root
+        x_lo = xp.maximum(x_lo, -radius)
+        x_hi = xp.minimum(x_hi, radius)
     x, log_w = _nodes_and_logw(x_lo, x_hi, xp, n_nodes)
     u0 = _stop_grad(u0, xp)
     kappa0 = _stop_grad(kappa0, xp)
@@ -303,13 +313,24 @@ def _eval_quad(
     b0 = _stop_grad(b0, xp)
     x = _stop_grad(x, xp)
     log_w = _stop_grad(log_w, xp)
-    combo = a0[..., None] * xp.expm1(x) + b0[..., None] * xp.expm1(-x)
+    if scaled:
+        half = 0.5 * x
+        combo = (z0[..., None] * xp.sinh(u0[..., None] + half)) * (2.0 * xp.sinh(half))
+        offset = v0 * (v0 / (kappa0 + z0))
+    else:
+        combo = a0[..., None] * xp.expm1(x) + b0[..., None] * xp.expm1(-x)
+        offset = kappa0
     scale = z / z0
     log_f = log_w + v[..., None] * x - scale[..., None] * combo
     log_n = _logsumexp(log_f, xp, axis=-1)
     log_two = xp.asarray(_LOG_TWO, dtype=xp.float64)
-    log_k = v * u0 - scale * kappa0 + log_n - log_two
+    log_k = v * u0 - scale * offset + log_n - log_two
     return log_k, u0, x, log_f
+
+
+def _log_kve(v, z) -> Array:
+    r"""Evaluate :math:`\log(e^z K_\nu(z))` on the frozen quadrature."""
+    return _eval_quad(v, z, jnp, scaled=True)[0]
 
 
 def _moments_xp(v, z, xp, **cfg) -> BesselMoments:

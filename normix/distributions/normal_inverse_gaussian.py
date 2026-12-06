@@ -15,11 +15,11 @@ from typing import Tuple
 import jax
 import jax.numpy as jnp
 
+from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
 from normix.exponential_family import ExponentialFamily
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
-from normix.utils.bessel import log_kv
 from normix.utils.constants import LOG_EPS
 
 
@@ -165,33 +165,10 @@ class NormalInverseGaussian(NormalMixture):
         leaving only one :math:`\log K_\nu` call at order :math:`\nu = -1/2 - d/2`.
         """
         j = self._joint
-        d = j.d
-        p = -0.5
-        a = j.lam / (j.mu_ig ** 2)
-        b = j.lam
-
-        z, w, z2, w2, zw = j._quad_forms(x)
-        Q = z2
-        A = a + w2
-        nu = p - d / 2.0
-
-        log_det_sigma = j.log_det_sigma()
-
-        sqrt_ab = jnp.sqrt(a * b)
-        log_K_p = 0.5 * jnp.log(jnp.pi / (2.0 * sqrt_ab + LOG_EPS)) - sqrt_ab
-
-        sqrt_A_Qb = jnp.sqrt(A * (Q + b))
-
-        log_f = (
-            -0.5 * d * jnp.log(2.0 * jnp.pi)
-            - 0.5 * log_det_sigma
-            + 0.5 * p * (jnp.log(a + LOG_EPS) - jnp.log(b + LOG_EPS))
-            - log_K_p
-            + 0.5 * (d / 2.0 - p) * jnp.log(A / (Q + b + LOG_EPS))
-            + log_kv(nu, sqrt_A_Qb)
-            + zw
-        )
-        return log_f
+        a = j.lam / j.mu_ig ** 2
+        _, _, q, w2, zw = j._quad_forms(x)
+        log_h = -0.5 * (j.d * jnp.log(2.0 * jnp.pi) + j.log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(-0.5, a, j.lam, j.d, q, w2)
 
     def _subordinator_expectations(self) -> Tuple[jax.Array, jax.Array, jax.Array]:
         r"""Prior IG moments: closed-form :math:`E[Y], E[1/Y]`; Bessel for :math:`E[\log Y]`."""
@@ -330,28 +307,10 @@ class FactorNormalInverseGaussian(FactorNormalMixture):
 
     def log_prob(self, x: jax.Array) -> jax.Array:
         x = jnp.asarray(x, dtype=jnp.float64)
-        d = self.d
-        p = -0.5
-        a = self.lam / (self.mu_ig ** 2)
-        b = self.lam
-
-        z2, w2, zw = self._quad_forms(x)
-        Q = z2
-        A = a + w2
-        nu = p - d / 2.0
-        log_det_sigma = self._log_det_sigma()
-
-        sqrt_ab = jnp.sqrt(a * b)
-        log_K_p = 0.5 * jnp.log(jnp.pi / (2.0 * sqrt_ab + LOG_EPS)) - sqrt_ab
-        sqrt_A_Qb = jnp.sqrt(A * (Q + b))
-
-        return (-0.5 * d * jnp.log(2.0 * jnp.pi)
-                - 0.5 * log_det_sigma
-                + 0.5 * p * (jnp.log(a + LOG_EPS) - jnp.log(b + LOG_EPS))
-                - log_K_p
-                + 0.5 * (d / 2.0 - p) * jnp.log(A / (Q + b + LOG_EPS))
-                + log_kv(nu, sqrt_A_Qb)
-                + zw)
+        a = self.lam / self.mu_ig ** 2
+        q, w2, zw = self._quad_forms(x)
+        log_h = -0.5 * (self.d * jnp.log(2.0 * jnp.pi) + self._log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(-0.5, a, self.lam, self.d, q, w2)
 
     def _subordinator_expectations(self):
         r"""Prior IG moments: closed-form :math:`E[Y], E[1/Y]`; Bessel for :math:`E[\log Y]`."""

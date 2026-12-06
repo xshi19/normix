@@ -62,7 +62,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from normix.utils.bessel import log_kv, log_kv_moments, _ab_coeffs, _edge
+from normix.utils.bessel import log_kv, log_kv_moments, _ab_coeffs, _edge, _log_kve
 from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
 from normix.exponential_family import ExponentialFamily, _check_backend
@@ -110,6 +110,48 @@ def _gig_degeneracy_flags(p, a, b, xp):
     use_gamma = use_limit & (p > 0.0) & (a > 0.0)
     use_invg = use_limit & (p < 0.0) & (b > 0.0)
     return use_gamma, use_invg, off_theta, z
+
+
+def _log_gig_partition(p, a, b, *, split_decay=False):
+    r"""Log integral of :math:`w^{p-1}\exp[-(aw+b/w)/2]` over positive :math:`w`.
+
+    With ``split_decay``, return :math:`(\psi+\sqrt{ab},\sqrt a,\sqrt b)`
+    in the interior and :math:`(\psi,0,0)` on a face.
+    """
+    gamma, invg, divergent, _ = _gig_degeneracy_flags(p, a, b, jnp)
+    divergent = divergent | (a < 0) | (b < 0)
+    interior = ~(gamma | invg | divergent)
+    a_safe = jnp.where(interior, a, 1.0)
+    b_safe = jnp.where(interior, b, 1.0)
+    sqrt_a, sqrt_b = jnp.sqrt(a_safe), jnp.sqrt(b_safe)
+    z = sqrt_a * sqrt_b
+    if isinstance(p, float) and p == -0.5:
+        log_k = 0.5 * (np.log(np.pi / 2) - jnp.log(z))
+    else:
+        log_k = _log_kve(jnp.where(interior, p, 0.0), z)
+    scaled = np.log(2.0) + 0.5 * p * (jnp.log(b_safe) - jnp.log(a_safe)) + log_k
+
+    shape = jnp.where(gamma, p, jnp.where(invg, -p, 1.0))
+    rate = jnp.where(gamma, a, jnp.where(invg, b, 1.0))
+    face = jax.scipy.special.gammaln(shape) - shape * (jnp.log(rate) - np.log(2.0))
+    other_rate = jnp.where(gamma, b, a)
+    zero_rate = jnp.where((shape > 1) & (other_rate == 0), other_rate, 0.0)
+    face -= (0.25 * rate) * zero_rate / jnp.where(shape > 1, shape - 1.0, 1.0)
+    face = jnp.where(divergent, jnp.inf, face)
+    if split_decay:
+        return (jnp.where(interior, scaled, face),
+                jnp.where(interior, sqrt_a, 0.0), jnp.where(interior, sqrt_b, 0.0))
+    return jnp.where(interior, scaled - z, face)
+
+
+def _log_gig_partition_ratio(p, a, b, d, q, w2):
+    r""":math:`\psi(p-d/2,a+w^2,b+Q)-\psi(p,a,b)` for a normal mixture."""
+    prior, sa, sb = _log_gig_partition(p, a, b, split_decay=True)
+    post, sA, sB = _log_gig_partition(p - 0.5 * d, a + w2, b + q, split_decay=True)
+    both_interior = (sa > 0) & (sA > 0)
+    dz = (sA * (q / jnp.where(both_interior, sB + sb, 1.0))
+          + sb * (w2 / jnp.where(both_interior, sA + sa, 1.0)))
+    return (post - prior) - jnp.where(both_interior, dz, sA * sB - sa * sb)
 
 
 _GIG_RVS_TINY64 = jnp.finfo(jnp.float64).tiny
