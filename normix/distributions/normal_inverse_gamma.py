@@ -14,12 +14,11 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
+from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
 from normix.exponential_family import ExponentialFamily
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
-from normix.utils.bessel import log_kv
-from normix.utils.constants import LOG_EPS
 
 
 class JointNormalInverseGamma(JointNormalMixture):
@@ -142,8 +141,8 @@ class NormalInverseGamma(NormalMixture):
     Student-t with no special functions. This class is the GH-family
     variance-*mean* mixture (see :class:`JointNormalInverseGamma`):
     :math:`X\mid Y\sim\mathcal N(\mu+\gamma Y,\Sigma Y)`. The extra
-    :math:`\gamma Y` term is why :meth:`log_prob` needs
-    :func:`~normix.utils.bessel.log_kv`: expanding the quadratic form adds a
+    :math:`\gamma Y` term introduces a modified Bessel function into
+    :meth:`log_prob`. Expanding the quadratic form adds a
     term linear in :math:`Y`, turning the :math:`\int_0^\infty dY` integral
     from a Gamma integral into a Generalized Inverse Gaussian one,
     :math:`2(b/a)^{p/2}K_p(\sqrt{ab})` with :math:`a=\gamma^\top\Sigma^{-1}\gamma`.
@@ -164,48 +163,17 @@ class NormalInverseGamma(NormalMixture):
 
     def log_prob(self, x: jax.Array) -> jax.Array:
         r"""
-        Marginal NInvG log-density (own formula, no GH delegation).
+        Marginal NInvG log-density.
 
-        GIG params: :math:`p=-\alpha`, :math:`a=\gamma^\top\Lambda\gamma`,
-        :math:`b=2\beta+Q(x)`.
-        The normalising integral is :math:`2(b/a)^{p/2} K_p(\sqrt{ab})`.
-
-        :math:`a,b` are floored at :data:`~normix.utils.constants.LOG_EPS`
-        *before* forming :math:`\sqrt{ab}`, matching the floor used in the
-        :math:`(b/a)^{p/2}` ratio. Without this, :math:`\gamma=0` (the
-        common no-skew case) sends the true :math:`a=0` into ``log_kv``
-        unfloored while the ratio uses the floored value, breaking the
-        cancellation between the two that is needed for a finite limit.
+        The posterior GIG has order :math:`-\alpha-d/2` and rates
+        :math:`\gamma^\top\Sigma^{-1}\gamma` and
+        :math:`2\beta+(x-\mu)^\top\Sigma^{-1}(x-\mu)`. For
+        :math:`\gamma=0` the posterior is inverse gamma.
         """
         j = self._joint
-        d = j.d
-        alpha = j.alpha
-        beta = j.beta
-
-        z, w, z2, w2, zw = j._quad_forms(x)
-        q = z2
-        a_gig = w2
-        b_gig = 2.0 * beta + q
-        p_gig = -(alpha + d / 2.0)
-        linear = zw
-
-        log_det_sigma = j.log_det_sigma()
-
-        log_C = (-0.5 * d * jnp.log(2.0 * jnp.pi)
-                 - 0.5 * log_det_sigma
-                 - jax.scipy.special.gammaln(alpha)
-                 + alpha * jnp.log(beta))
-
-        a_eff = a_gig + LOG_EPS
-        b_eff = b_gig + LOG_EPS
-        sqrt_ab = jnp.sqrt(a_eff * b_eff)
-        log_bessel = log_kv(p_gig, sqrt_ab)
-        log_integral = (jnp.log(2.0)
-                        + 0.5 * p_gig * jnp.log(b_eff / a_eff)
-                        + log_bessel)
-
-        log_f = log_C + linear + log_integral
-        return log_f
+        _, _, q, w2, zw = j._quad_forms(x)
+        log_h = -0.5 * (j.d * jnp.log(2.0 * jnp.pi) + j.log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(-j.alpha, 0.0, 2.0 * j.beta, j.d, q, w2)
 
     @classmethod
     def _joint_class(cls):
@@ -322,30 +290,9 @@ class FactorNormalInverseGamma(FactorNormalMixture):
 
     def log_prob(self, x: jax.Array) -> jax.Array:
         x = jnp.asarray(x, dtype=jnp.float64)
-        d = self.d
-        alpha = self.alpha
-        beta = self.beta
-
-        z2, w2, zw = self._quad_forms(x)
-        a_gig = w2
-        b_gig = 2.0 * beta + z2
-        p_gig = -(alpha + d / 2.0)
-        log_det_sigma = self._log_det_sigma()
-
-        log_C = (-0.5 * d * jnp.log(2.0 * jnp.pi)
-                 - 0.5 * log_det_sigma
-                 - jax.scipy.special.gammaln(alpha)
-                 + alpha * jnp.log(beta))
-
-        # a, b floored consistently before sqrt(ab) — see NormalInverseGamma.log_prob.
-        a_eff = a_gig + LOG_EPS
-        b_eff = b_gig + LOG_EPS
-        sqrt_ab = jnp.sqrt(a_eff * b_eff)
-        log_bessel = log_kv(p_gig, sqrt_ab)
-        log_integral = (jnp.log(2.0)
-                        + 0.5 * p_gig * jnp.log(b_eff / a_eff)
-                        + log_bessel)
-        return log_C + zw + log_integral
+        q, w2, zw = self._quad_forms(x)
+        log_h = -0.5 * (self.d * jnp.log(2.0 * jnp.pi) + self._log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(-self.alpha, 0.0, 2.0 * self.beta, self.d, q, w2)
 
     @classmethod
     def _subordinator_from_eta(cls, eta, *, theta0=None, **kwargs):

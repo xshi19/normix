@@ -14,12 +14,11 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
+from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
 from normix.exponential_family import ExponentialFamily
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
-from normix.utils.bessel import log_kv
-from normix.utils.constants import LOG_EPS
 
 
 class JointVarianceGamma(JointNormalMixture):
@@ -145,7 +144,7 @@ class VarianceGamma(NormalMixture):
 
     def log_prob(self, x: jax.Array) -> jax.Array:
         r"""
-        Marginal VG log-density (own formula, no GH delegation).
+        Marginal VG log-density.
 
         .. math::
 
@@ -156,43 +155,14 @@ class VarianceGamma(NormalMixture):
         :math:`c = \beta + \tfrac{1}{2}\gamma^\top\Lambda\gamma`,
         :math:`q = (x-\mu)^\top\Lambda(x-\mu)`.
 
-        :math:`q,\,2c` are floored at :data:`~normix.utils.constants.LOG_EPS`
-        *before* forming :math:`\sqrt{2qc}`, matching the floor used in the
-        :math:`(q/2c)^{\nu/2}` ratio — otherwise :math:`x=\mu` sends the true
-        :math:`q=0` into ``log_kv`` unfloored while the ratio uses the
-        floored value, breaking the cancellation needed for a finite limit.
+        At :math:`q=0` the log-density is :math:`+\infty` for
+        :math:`\alpha\le d/2`. In float64, :math:`q` can underflow to zero
+        when the Mahalanobis norm is below about :math:`10^{-154}`.
         """
         j = self._joint
-        d = j.d
-        alpha = j.alpha
-        beta = j.beta
-
-        z, w, z2, w2, zw = j._quad_forms(x)
-        q = z2
-        gamma_quad = w2
-        linear = zw
-
-        c = beta + 0.5 * gamma_quad
-        nu = alpha - d / 2.0
-
-        log_det_sigma = j.log_det_sigma()
-
-        log_C = (jnp.log(2.0)
-                 - 0.5 * d * jnp.log(2.0 * jnp.pi)
-                 - 0.5 * log_det_sigma
-                 - jax.scipy.special.gammaln(alpha)
-                 + alpha * jnp.log(beta))
-
-        q_eff = q + LOG_EPS
-        c2_eff = 2.0 * c + LOG_EPS
-        z_arg = jnp.sqrt(q_eff * c2_eff)
-        log_K = log_kv(nu, z_arg)
-
-        log_f = (log_C
-                 + 0.5 * nu * jnp.log(q_eff / c2_eff)
-                 + log_K
-                 + linear)
-        return log_f
+        _, _, q, w2, zw = j._quad_forms(x)
+        log_h = -0.5 * (j.d * jnp.log(2.0 * jnp.pi) + j.log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(j.alpha, 2.0 * j.beta, 0.0, j.d, q, w2)
 
     @classmethod
     def _joint_class(cls):
@@ -316,31 +286,11 @@ class FactorVarianceGamma(FactorNormalMixture):
         return self._subordinator.beta
 
     def log_prob(self, x: jax.Array) -> jax.Array:
-        r"""Marginal VG log-density evaluated with Woodbury Σ-solve."""
+        r"""Evaluate :meth:`VarianceGamma.log_prob` with a Woodbury solve."""
         x = jnp.asarray(x, dtype=jnp.float64)
-        d = self.d
-        alpha = self.alpha
-        beta = self.beta
-
-        z2, w2, zw = self._quad_forms(x)
-        c = beta + 0.5 * w2
-        nu = alpha - d / 2.0
-        log_det_sigma = self._log_det_sigma()
-
-        log_C = (jnp.log(2.0)
-                 - 0.5 * d * jnp.log(2.0 * jnp.pi)
-                 - 0.5 * log_det_sigma
-                 - jax.scipy.special.gammaln(alpha)
-                 + alpha * jnp.log(beta))
-
-        # q, 2c floored consistently before sqrt(2qc) — see VarianceGamma.log_prob.
-        q_eff = z2 + LOG_EPS
-        c2_eff = 2.0 * c + LOG_EPS
-        z_arg = jnp.sqrt(q_eff * c2_eff)
-        log_K = log_kv(nu, z_arg)
-        return (log_C
-                + 0.5 * nu * jnp.log(q_eff / c2_eff)
-                + log_K + zw)
+        q, w2, zw = self._quad_forms(x)
+        log_h = -0.5 * (self.d * jnp.log(2.0 * jnp.pi) + self._log_det_sigma()) + zw
+        return log_h + _log_gig_partition_ratio(self.alpha, 2.0 * self.beta, 0.0, self.d, q, w2)
 
     @classmethod
     def _subordinator_from_eta(cls, eta, *, theta0=None, **kwargs):

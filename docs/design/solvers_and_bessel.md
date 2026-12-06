@@ -265,6 +265,37 @@ three classmethods are `_log_partition_cpu`, `_grad_log_partition_cpu`,
 Distributions that don't call `log_kv` (Gamma, InverseGamma,
 InverseGaussian) inherit the default wrappers. They pay nothing.
 
+### 3.4 GH marginal densities
+
+Integrating the Gaussian conditional density changes the GIG parameters
+from $(p,a,b)$ to $(p-d/2,A,B)$. Here $A=a+s$, $B=b+Q$,
+$s=\gamma^\top\Sigma^{-1}\gamma$, and $Q=(x-\mu)^\top\Sigma^{-1}(x-\mu)$.
+The mixing contribution to the log density is the difference of the two
+GIG log partitions. At $b=0$ the prior is Gamma for $p>0$. At $a=0$ it is
+inverse Gamma for $p<0$. The same limits apply to the posterior. In
+particular, a VG observation with $Q=0$ has infinite density when
+$p-d/2\leq 0$. An additive floor on $Q$ would hide this singularity.
+When $p>1$, differentiating the Gamma-face integral gives the one-sided
+slope $\partial_b\psi=-E[1/W]/2=-a/[4(p-1)]$. Keeping this slope at
+$b=0$ preserves the curvature of the VG log density at its finite, twice
+differentiable center. The inverse Gamma identity follows by replacing
+$W$ with $1/W$.
+
+For interior parameters the quadrature evaluates $\log(e^z K_\nu(z))$
+using $\sqrt{\nu^2+z^2}-z=\nu^2/(\sqrt{\nu^2+z^2}+z)$ in its exponent.
+The curvature of the log integrand is $-z\cosh u\leq-z$, which bounds the
+panel width even when the peak is narrower than the window search can resolve.
+The two exponential scales can be nearly equal. Their difference is
+
+$$
+\sqrt{AB}-\sqrt{ab}
+=\sqrt A\,\frac{Q}{\sqrt B+\sqrt b}
++\sqrt b\,\frac{s}{\sqrt A+\sqrt a}.
+$$
+
+Both terms on the right are nonnegative and retain the increments $Q$ and
+$s$ even when adding them to the rates rounds them away.
+
 ---
 
 ## 4. CPU/GPU Hybrid Backend

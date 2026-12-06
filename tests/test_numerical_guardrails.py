@@ -13,6 +13,7 @@ from scipy import integrate, special, stats
 
 from normix import (
     GIG,
+    FactorGeneralizedHyperbolic,
     GeneralizedHyperbolic,
     InverseGaussian,
     NormalInverseGamma,
@@ -21,17 +22,16 @@ from normix import (
     UnivariateNormalInverseGamma,
     VarianceGamma,
 )
-
-
-_extreme_gh = pytest.mark.xfail(strict=True, reason="NB-01: small GH rates distort log density")
+from normix.distributions.generalized_inverse_gaussian import _log_gig_partition
+from normix.utils.bessel import _log_kve
 
 
 @pytest.mark.parametrize("d,p,a,b,x,g", [
     pytest.param(2, 0.7, 2.0, 0.8, 0.8, 0.3, id="interior"),
-    pytest.param(2, 0.7, 1e45, 1e-45, 1e-23, 0.0, marks=_extreme_gh, id="imbalanced"),
-    pytest.param(1, 0.7, 1e45, 1e-45, 1e-23, 0.0, marks=_extreme_gh, id="imbalanced-1d"),
-    pytest.param(2, -0.7, 2.0, 1e-45, 0.1, 0.0, marks=_extreme_gh, id="tiny-b"),
-    pytest.param(2, 0.7, 1e-45, 2.0, 0.1, 0.0, marks=_extreme_gh, id="tiny-a"),
+    pytest.param(2, 0.7, 1e45, 1e-45, 1e-23, 0.0, id="imbalanced"),
+    pytest.param(1, 0.7, 1e45, 1e-45, 1e-23, 0.0, id="imbalanced-1d"),
+    pytest.param(2, -0.7, 2.0, 1e-45, 0.1, 0.0, id="tiny-b"),
+    pytest.param(2, 0.7, 1e-45, 2.0, 0.1, 0.0, id="tiny-a"),
 ])
 def test_nb01_gh_log_density(d, p, a, b, x, g):
     """NB-01. GH log density agrees with the normal–GIG mixture integral."""
@@ -54,7 +54,6 @@ def test_nb01_gh_log_density(d, p, a, b, x, g):
     np.testing.assert_allclose(model.log_prob(point), expected, atol=1e-6, rtol=0)
 
 
-@pytest.mark.xfail(strict=True, reason="NB-01: concentrated GH loses precision")
 def test_nb01_concentrated_gh_log_density():
     """NB-01. As the mixing variance vanishes, the GH density approaches a Gaussian."""
     gamma = np.array([0.3, 0.0])
@@ -66,7 +65,13 @@ def test_nb01_concentrated_gh_log_density():
     np.testing.assert_allclose(model.log_prob(x), expected, atol=1e-6, rtol=0)
 
 
-@pytest.mark.xfail(strict=True, reason="NB-02: exact GH embedding loses the boundary density")
+def test_scaled_bessel_half_order_at_large_arguments():
+    z = jnp.array([1e6, 1e15, 1e30])
+    values, slopes = jax.jit(jax.vmap(jax.value_and_grad(lambda z: _log_kve(0.5, z))))(z)
+    np.testing.assert_allclose(values, 0.5 * np.log(np.pi / (2 * z)), atol=1e-12, rtol=0)
+    np.testing.assert_allclose(slopes, -0.5 / z, atol=0, rtol=1e-12)
+
+
 @pytest.mark.parametrize("family,alpha,mixing", [
     pytest.param(VarianceGamma, 2.0, stats.gamma, id="variance-gamma"),
     pytest.param(NormalInverseGamma, 3.0, stats.invgamma, id="inverse-gamma"),
@@ -87,6 +92,54 @@ def test_nb02_exact_embedding(family, alpha, mixing):
     density, _ = integrate.quad(integrand, 0.0, np.inf, epsabs=1e-12, epsrel=1e-12)
     gh = model.to_generalized_hyperbolic(boundary_eps=0.0)
     np.testing.assert_allclose(gh.log_prob(x), np.log(density), atol=1e-7, rtol=0)
+
+
+@pytest.mark.parametrize("family", [VarianceGamma, NormalInverseGamma, NormalInverseGaussian])
+def test_random_subfamily_embeddings(family):
+    rng = np.random.default_rng(732)
+    for _ in range(4):
+        mu, gamma, x = rng.normal(size=(3, 3))
+        F = rng.normal(size=(3, 1))
+        D = rng.uniform(0.4, 2.0, size=3)
+        params = dict(mu=mu, gamma=gamma, sigma=F @ F.T + np.diag(D))
+        shape, rate = np.exp(rng.uniform(-1.5, 1.5, size=2))
+        if family is NormalInverseGaussian:
+            model = family.from_classical(**params, mu_ig=shape, lam=rate)
+            gh = model.to_generalized_hyperbolic()
+        else:
+            model = family.from_classical(**params, alpha=shape, beta=rate)
+            gh = model.to_generalized_hyperbolic(boundary_eps=0.0)
+        factor = FactorGeneralizedHyperbolic.from_classical(
+            mu=mu, gamma=gamma, F=F, D=D, p=gh.p, a=gh.a, b=gh.b)
+        np.testing.assert_allclose(
+            [gh.log_prob(x), factor.log_prob(x)], model.log_prob(x), rtol=0, atol=1e-11)
+
+
+def test_gh_continuity_and_gradients_at_faces():
+    def density(p, a, b, x):
+        model = GeneralizedHyperbolic.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.array([0.3, 0.0]), sigma=jnp.eye(2), p=p, a=a, b=b)
+        return model.log_prob(x)
+
+    evaluate = jax.jit(jax.vmap(jax.value_and_grad(density, argnums=(0, 1, 2, 3)),
+                                in_axes=(None, 0, 0, None)))
+    # Face values from the GIG integral using mpmath loggamma and besselk at 70 digits.
+    for p, a, b, expected in [(2.0, 2.0, 0.0, -2.8921274908690498),
+                              (-3.0, 0.0, 2.0, -3.2416363301979556)]:
+        eps = jnp.array([1e-12, 1e-24, 1e-100, 0.0])
+        rates_a = jnp.where(a == 0.0, eps, a)
+        rates_b = jnp.where(b == 0.0, eps, b)
+        values, gradients = evaluate(p, rates_a, rates_b, jnp.ones(2))
+        np.testing.assert_allclose(values, expected, rtol=0, atol=2e-12)
+        for grad in gradients:
+            assert np.isfinite(grad).all()
+
+
+def test_divergent_gig_partitions():
+    p = jnp.array([-1., 0., 1., 2., -1.])
+    a = jnp.array([1., 1., 0., 1., -0.1])
+    b = jnp.array([0., 0., 1., -0.1, 2.])
+    assert np.isposinf(jax.jit(jax.vmap(_log_gig_partition))(p, a, b)).all()
 
 
 _truncated = pytest.mark.xfail(strict=True, reason="NB-03: PINV truncates tail mass")
@@ -123,8 +176,7 @@ def test_nb03_wide_gh_quantiles():
 
 @pytest.mark.parametrize("lam", [
     pytest.param(1.0, id="unit-shape"),
-    pytest.param(1e-10, id="tiny-shape", marks=pytest.mark.xfail(
-        strict=True, reason="NB-04: inverse Gaussian draws lose strict positivity")),
+    pytest.param(1e-10, id="tiny-shape"),
 ])
 def test_nb04_inverse_gaussian_sample(lam):
     """NB-04. Inverse Gaussian draws have positive support and the expected median."""
@@ -135,7 +187,6 @@ def test_nb04_inverse_gaussian_sample(lam):
     np.testing.assert_allclose(np.median(draws), median, rtol=0.15, atol=0)
 
 
-@pytest.mark.xfail(strict=True, reason="NB-04: invalid mixing draws propagate to NIG samples")
 def test_nb04_finite_nig_sample():
     """NB-04. Every sampled NIG observation has finite coordinates."""
     model = NormalInverseGaussian.from_classical(
@@ -212,7 +263,6 @@ def test_nb07_invalid_gh_parameters(sigma, a, b):
             mu=np.zeros(2), gamma=np.zeros(2), sigma=sigma, p=0.3, a=a, b=b)
 
 
-@pytest.mark.xfail(strict=True, reason="NB-08: warm eager Devroye sampling retraces")
 def test_nb08_warm_devroye_draw():
     """NB-08. A second eager draw of the same shape reuses its trace across seeds."""
     model = GIG(p=0.7, a=2.0, b=0.8)
@@ -240,7 +290,6 @@ def test_nb10_light_tail_recommendation():
             assert "NormalInverseGamma" not in advice.split(".", 1)[0], advice
 
 
-@pytest.mark.xfail(strict=True, reason="NB-11: VG density is floored near its singularity")
 @pytest.mark.parametrize("alpha", [0.5, 1.0], ids=["power", "logarithmic"])
 def test_nb11_vg_near_center(alpha):
     """NB-11. The finite log density near the VG singularity follows the Bessel formula."""
@@ -253,12 +302,9 @@ def test_nb11_vg_near_center(alpha):
     np.testing.assert_allclose(model.log_prob(jnp.array([h, 0.0])), expected, atol=1e-6, rtol=0)
 
 
-_hidden_pole = pytest.mark.xfail(strict=True, reason="NB-11: VG hides its infinite density at the center")
-
-
 @pytest.mark.parametrize("alpha", [
-    pytest.param(0.5, marks=_hidden_pole, id="power"),
-    pytest.param(1.0, marks=_hidden_pole, id="logarithmic"),
+    pytest.param(0.5, id="power"),
+    pytest.param(1.0, id="logarithmic"),
     pytest.param(1.5, id="finite"),
 ])
 def test_nb11_vg_at_center(alpha):
@@ -270,3 +316,10 @@ def test_nb11_vg_at_center(alpha):
         assert np.isposinf(actual), f"expected a VG pole, got log density {actual:g}"
     else:
         np.testing.assert_allclose(actual, -np.log(2 * np.pi * (alpha - 1)), atol=1e-6, rtol=0)
+
+
+def test_vg_curvature_at_finite_center():
+    model = VarianceGamma.from_classical(
+        mu=np.zeros(2), gamma=np.zeros(2), sigma=np.eye(2), alpha=4.0, beta=1.0)
+    np.testing.assert_allclose(jax.hessian(model.log_prob)(jnp.zeros(2)), -np.eye(2) / 2,
+                               rtol=0, atol=1e-12)
