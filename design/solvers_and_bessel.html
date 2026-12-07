@@ -486,6 +486,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-kernel">3.1 The kernel</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#why-backend-is-a-python-level-string">3.2 Why <code class="docutils literal notranslate"><span class="pre">backend</span></code> is a Python-level string</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cpu-triad-for-bessel-dependent-distributions">3.3 CPU triad for Bessel-dependent distributions</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gh-marginal-densities">3.4 GH marginal densities</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cpu-gpu-hybrid-backend">4. CPU/GPU Hybrid Backend</a><ul class="nav section-nav flex-column">
@@ -810,6 +811,35 @@ three classmethods are <code class="docutils literal notranslate"><span class="p
 <p>Distributions that don’t call <code class="docutils literal notranslate"><span class="pre">log_kv</span></code> (Gamma, InverseGamma,
 InverseGaussian) inherit the default wrappers. They pay nothing.</p>
 </section>
+<section id="gh-marginal-densities">
+<h3>3.4 GH marginal densities<a class="headerlink" href="#gh-marginal-densities" title="Link to this heading">#</a></h3>
+<p>Integrating the Gaussian conditional density changes the GIG parameters
+from <span class="math notranslate nohighlight">\((p,a,b)\)</span> to <span class="math notranslate nohighlight">\((p-d/2,A,B)\)</span>. Here <span class="math notranslate nohighlight">\(A=a+s\)</span>, <span class="math notranslate nohighlight">\(B=b+Q\)</span>,
+<span class="math notranslate nohighlight">\(s=\gamma^\top\Sigma^{-1}\gamma\)</span>, and <span class="math notranslate nohighlight">\(Q=(x-\mu)^\top\Sigma^{-1}(x-\mu)\)</span>.
+The mixing contribution to the log density is the difference of the two
+GIG log partitions. At <span class="math notranslate nohighlight">\(b=0\)</span> the prior is Gamma for <span class="math notranslate nohighlight">\(p&gt;0\)</span>. At <span class="math notranslate nohighlight">\(a=0\)</span> it is
+inverse Gamma for <span class="math notranslate nohighlight">\(p&lt;0\)</span>. The same limits apply to the posterior. In
+particular, a VG observation with <span class="math notranslate nohighlight">\(Q=0\)</span> has infinite density when
+<span class="math notranslate nohighlight">\(p-d/2\leq 0\)</span>. An additive floor on <span class="math notranslate nohighlight">\(Q\)</span> would hide this singularity.
+When <span class="math notranslate nohighlight">\(p&gt;1\)</span>, differentiating the Gamma-face integral gives the one-sided
+slope <span class="math notranslate nohighlight">\(\partial_b\psi=-E[1/W]/2=-a/[4(p-1)]\)</span>. Keeping this slope at
+<span class="math notranslate nohighlight">\(b=0\)</span> preserves the curvature of the VG log density at its finite, twice
+differentiable center. The inverse Gamma identity follows by replacing
+<span class="math notranslate nohighlight">\(W\)</span> with <span class="math notranslate nohighlight">\(1/W\)</span>.</p>
+<p>For interior parameters the quadrature evaluates <span class="math notranslate nohighlight">\(\log(e^z K_\nu(z))\)</span>
+using <span class="math notranslate nohighlight">\(\sqrt{\nu^2+z^2}-z=\nu^2/(\sqrt{\nu^2+z^2}+z)\)</span> in its exponent.
+The curvature of the log integrand is <span class="math notranslate nohighlight">\(-z\cosh u\leq-z\)</span>, which bounds the
+panel width even when the peak is narrower than the window search can resolve.
+The two exponential scales can be nearly equal. Their difference is</p>
+<div class="math notranslate nohighlight">
+\[
+\sqrt{AB}-\sqrt{ab}
+=\sqrt A\,\frac{Q}{\sqrt B+\sqrt b}
++\sqrt b\,\frac{s}{\sqrt A+\sqrt a}.
+\]</div>
+<p>Both terms on the right are nonnegative and retain the increments <span class="math notranslate nohighlight">\(Q\)</span> and
+<span class="math notranslate nohighlight">\(s\)</span> even when adding them to the rates rounds them away.</p>
+</section>
 </section>
 <hr class="docutils" />
 <section id="cpu-gpu-hybrid-backend">
@@ -992,6 +1022,7 @@ with <code class="docutils literal notranslate"><span class="pre">log_kernel(w)<
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-kernel">3.1 The kernel</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#why-backend-is-a-python-level-string">3.2 Why <code class="docutils literal notranslate"><span class="pre">backend</span></code> is a Python-level string</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cpu-triad-for-bessel-dependent-distributions">3.3 CPU triad for Bessel-dependent distributions</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gh-marginal-densities">3.4 GH marginal densities</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cpu-gpu-hybrid-backend">4. CPU/GPU Hybrid Backend</a><ul class="nav section-nav flex-column">

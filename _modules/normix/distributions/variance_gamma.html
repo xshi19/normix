@@ -433,12 +433,11 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.generalized_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">_log_gig_partition_ratio</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.exponential_family</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExponentialFamily</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.factor</span><span class="w"> </span><span class="kn">import</span> <span class="n">FactorNormalMixture</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.joint</span><span class="w"> </span><span class="kn">import</span> <span class="n">JointNormalMixture</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span><span class="p">,</span> <span class="n">_UnivariateNormalMixtureMixin</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.bessel</span><span class="w"> </span><span class="kn">import</span> <span class="n">log_kv</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOG_EPS</span>
 
 
 <div class="viewcode-block" id="JointVarianceGamma">
@@ -589,7 +588,7 @@
 <a class="viewcode-back" href="../../../api/distributions.html#normix.distributions.variance_gamma.VarianceGamma.log_prob">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">log_prob</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">        Marginal VG log-density (own formula, no GH delegation).</span>
+<span class="sd">        Marginal VG log-density.</span>
 
 <span class="sd">        .. math::</span>
 
@@ -600,43 +599,14 @@
 <span class="sd">        :math:`c = \beta + \tfrac{1}{2}\gamma^\top\Lambda\gamma`,</span>
 <span class="sd">        :math:`q = (x-\mu)^\top\Lambda(x-\mu)`.</span>
 
-<span class="sd">        :math:`q,\,2c` are floored at :data:`~normix.utils.constants.LOG_EPS`</span>
-<span class="sd">        *before* forming :math:`\sqrt{2qc}`, matching the floor used in the</span>
-<span class="sd">        :math:`(q/2c)^{\nu/2}` ratio — otherwise :math:`x=\mu` sends the true</span>
-<span class="sd">        :math:`q=0` into ``log_kv`` unfloored while the ratio uses the</span>
-<span class="sd">        floored value, breaking the cancellation needed for a finite limit.</span>
+<span class="sd">        At :math:`q=0` the log-density is :math:`+\infty` for</span>
+<span class="sd">        :math:`\alpha\le d/2`. In float64, :math:`q` can underflow to zero</span>
+<span class="sd">        when the Mahalanobis norm is below about :math:`10^{-154}`.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="n">j</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_joint</span>
-        <span class="n">d</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">d</span>
-        <span class="n">alpha</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">alpha</span>
-        <span class="n">beta</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">beta</span>
-
-        <span class="n">z</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">z2</span><span class="p">,</span> <span class="n">w2</span><span class="p">,</span> <span class="n">zw</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">_quad_forms</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-        <span class="n">q</span> <span class="o">=</span> <span class="n">z2</span>
-        <span class="n">gamma_quad</span> <span class="o">=</span> <span class="n">w2</span>
-        <span class="n">linear</span> <span class="o">=</span> <span class="n">zw</span>
-
-        <span class="n">c</span> <span class="o">=</span> <span class="n">beta</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">gamma_quad</span>
-        <span class="n">nu</span> <span class="o">=</span> <span class="n">alpha</span> <span class="o">-</span> <span class="n">d</span> <span class="o">/</span> <span class="mf">2.0</span>
-
-        <span class="n">log_det_sigma</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">log_det_sigma</span><span class="p">()</span>
-
-        <span class="n">log_C</span> <span class="o">=</span> <span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">2.0</span><span class="p">)</span>
-                 <span class="o">-</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">d</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
-                 <span class="o">-</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">log_det_sigma</span>
-                 <span class="o">-</span> <span class="n">jax</span><span class="o">.</span><span class="n">scipy</span><span class="o">.</span><span class="n">special</span><span class="o">.</span><span class="n">gammaln</span><span class="p">(</span><span class="n">alpha</span><span class="p">)</span>
-                 <span class="o">+</span> <span class="n">alpha</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">beta</span><span class="p">))</span>
-
-        <span class="n">q_eff</span> <span class="o">=</span> <span class="n">q</span> <span class="o">+</span> <span class="n">LOG_EPS</span>
-        <span class="n">c2_eff</span> <span class="o">=</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">c</span> <span class="o">+</span> <span class="n">LOG_EPS</span>
-        <span class="n">z_arg</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">q_eff</span> <span class="o">*</span> <span class="n">c2_eff</span><span class="p">)</span>
-        <span class="n">log_K</span> <span class="o">=</span> <span class="n">log_kv</span><span class="p">(</span><span class="n">nu</span><span class="p">,</span> <span class="n">z_arg</span><span class="p">)</span>
-
-        <span class="n">log_f</span> <span class="o">=</span> <span class="p">(</span><span class="n">log_C</span>
-                 <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">nu</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">q_eff</span> <span class="o">/</span> <span class="n">c2_eff</span><span class="p">)</span>
-                 <span class="o">+</span> <span class="n">log_K</span>
-                 <span class="o">+</span> <span class="n">linear</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">log_f</span></div>
+        <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">w2</span><span class="p">,</span> <span class="n">zw</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">_quad_forms</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+        <span class="n">log_h</span> <span class="o">=</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">j</span><span class="o">.</span><span class="n">d</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span> <span class="o">+</span> <span class="n">j</span><span class="o">.</span><span class="n">log_det_sigma</span><span class="p">())</span> <span class="o">+</span> <span class="n">zw</span>
+        <span class="k">return</span> <span class="n">log_h</span> <span class="o">+</span> <span class="n">_log_gig_partition_ratio</span><span class="p">(</span><span class="n">j</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">j</span><span class="o">.</span><span class="n">beta</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">j</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">w2</span><span class="p">)</span></div>
 
 
     <span class="nd">@classmethod</span>
@@ -778,31 +748,11 @@
 <div class="viewcode-block" id="FactorVarianceGamma.log_prob">
 <a class="viewcode-back" href="../../../api/distributions.html#normix.distributions.variance_gamma.FactorVarianceGamma.log_prob">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">log_prob</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Marginal VG log-density evaluated with Woodbury Σ-solve.&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Evaluate :meth:`VarianceGamma.log_prob` with a Woodbury solve.&quot;&quot;&quot;</span>
         <span class="n">x</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="n">d</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span>
-        <span class="n">alpha</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span>
-        <span class="n">beta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">beta</span>
-
-        <span class="n">z2</span><span class="p">,</span> <span class="n">w2</span><span class="p">,</span> <span class="n">zw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_quad_forms</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-        <span class="n">c</span> <span class="o">=</span> <span class="n">beta</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">w2</span>
-        <span class="n">nu</span> <span class="o">=</span> <span class="n">alpha</span> <span class="o">-</span> <span class="n">d</span> <span class="o">/</span> <span class="mf">2.0</span>
-        <span class="n">log_det_sigma</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_det_sigma</span><span class="p">()</span>
-
-        <span class="n">log_C</span> <span class="o">=</span> <span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">2.0</span><span class="p">)</span>
-                 <span class="o">-</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">d</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
-                 <span class="o">-</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">log_det_sigma</span>
-                 <span class="o">-</span> <span class="n">jax</span><span class="o">.</span><span class="n">scipy</span><span class="o">.</span><span class="n">special</span><span class="o">.</span><span class="n">gammaln</span><span class="p">(</span><span class="n">alpha</span><span class="p">)</span>
-                 <span class="o">+</span> <span class="n">alpha</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">beta</span><span class="p">))</span>
-
-        <span class="c1"># q, 2c floored consistently before sqrt(2qc) — see VarianceGamma.log_prob.</span>
-        <span class="n">q_eff</span> <span class="o">=</span> <span class="n">z2</span> <span class="o">+</span> <span class="n">LOG_EPS</span>
-        <span class="n">c2_eff</span> <span class="o">=</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">c</span> <span class="o">+</span> <span class="n">LOG_EPS</span>
-        <span class="n">z_arg</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">q_eff</span> <span class="o">*</span> <span class="n">c2_eff</span><span class="p">)</span>
-        <span class="n">log_K</span> <span class="o">=</span> <span class="n">log_kv</span><span class="p">(</span><span class="n">nu</span><span class="p">,</span> <span class="n">z_arg</span><span class="p">)</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">log_C</span>
-                <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">nu</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">q_eff</span> <span class="o">/</span> <span class="n">c2_eff</span><span class="p">)</span>
-                <span class="o">+</span> <span class="n">log_K</span> <span class="o">+</span> <span class="n">zw</span><span class="p">)</span></div>
+        <span class="n">q</span><span class="p">,</span> <span class="n">w2</span><span class="p">,</span> <span class="n">zw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_quad_forms</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+        <span class="n">log_h</span> <span class="o">=</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">d</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_log_det_sigma</span><span class="p">())</span> <span class="o">+</span> <span class="n">zw</span>
+        <span class="k">return</span> <span class="n">log_h</span> <span class="o">+</span> <span class="n">_log_gig_partition_ratio</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">beta</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">w2</span><span class="p">)</span></div>
 
 
     <span class="nd">@classmethod</span>
