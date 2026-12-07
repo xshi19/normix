@@ -118,7 +118,7 @@ nb_merge_streams = True
 # -- Options for HTML output -------------------------------------------------
 
 html_theme = 'sphinx_book_theme'
-html_title = 'normix — Generalized Hyperbolic distributions in JAX'
+html_title = 'normix'
 html_baseurl = 'https://xshi19.github.io/normix/'
 
 html_static_path = ['_static']

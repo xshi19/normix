@@ -12,7 +12,7 @@ mystnb:
 
 One compact reference page per distribution — a density picture, the three
 parametrizations, and a ten-line usage recipe. Think of it as the
-`scipy.stats`-style index for the Generalized Hyperbolic family: a direct,
+[`scipy.stats`](https://docs.scipy.org/doc/scipy/)-style index for the Generalized Hyperbolic family: a direct,
 linkable answer to *"what does this distribution look like and how do I use
 it?"*
 
@@ -28,6 +28,8 @@ subordinators produces the normal variance-mean mixtures — {doc}`VarianceGamma
 all-encompassing {doc}`GeneralizedHyperbolic <generalized_hyperbolic>`. The
 {doc}`factor variants <factor_variants>` swap the dense covariance for a
 low-rank-plus-diagonal structure.
+
+For the equivalent `scipy.stats` calls, see {doc}`scipy_conversion`.
 
 ```{code-cell} python
 :tags: [hide-input]
@@ -126,4 +128,5 @@ normal_inverse_gamma
 normal_inverse_gaussian
 generalized_hyperbolic
 factor_variants
+scipy_conversion
 ```

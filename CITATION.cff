@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: normix
+type: software
+authors:
+  - family-names: Shi
+    given-names: Xiang
+repository-code: "https://github.com/xshi19/normix"
+url: "https://xshi19.github.io/normix/"
+license: MIT
+version: 0.5.0 # x-release-please-version
+date-released: "2026-12-07" # x-release-please-date
+keywords:
+  - statistics
+  - probability
+  - generalized-hyperbolic
+  - normal-inverse-gaussian
+  - variance-gamma
+  - normal-inverse-gamma
+  - fat-tail
+  - exponential-family
+  - distributions
+  - jax
+  - em-algorithm
+  - gig

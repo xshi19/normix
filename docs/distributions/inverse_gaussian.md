@@ -8,7 +8,7 @@ mystnb:
   execution_timeout: 180
 ---
 
-# InverseGaussian
+# Inverse Gaussian distribution in JAX
 
 The **Inverse Gaussian** (Wald) distribution on $(0, \infty)$ with mean
 $\mu > 0$ and shape $\lambda > 0$:

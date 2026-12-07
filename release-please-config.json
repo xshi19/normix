@@ -25,6 +25,10 @@
         {
           "type": "generic",
           "path": "normix/__init__.py"
+        },
+        {
+          "type": "generic",
+          "path": "CITATION.cff"
         }
       ]
     }
