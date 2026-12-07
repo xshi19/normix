@@ -8,7 +8,7 @@ mystnb:
   execution_timeout: 240
 ---
 
-# NormalInverseGamma
+# Normal Inverse Gamma distribution in JAX
 
 The **Normal-Inverse Gamma** distribution is the normal variance-mean mixture
 

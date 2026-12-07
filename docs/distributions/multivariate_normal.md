@@ -8,7 +8,7 @@ mystnb:
   execution_timeout: 180
 ---
 
-# MultivariateNormal
+# Multivariate Normal distribution in JAX
 
 The **Multivariate Normal** on $\mathbb{R}^d$ with mean $\mu$ and covariance
 $\Sigma$:
