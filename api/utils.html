@@ -673,14 +673,17 @@ identity is exact for any fixed nodes and</p>
 <div class="math notranslate nohighlight">
 \[\partial_\nu \log K = E[u], \qquad
 \partial_{\nu\nu} \log K = \mathrm{Var}(u) &gt; 0.\]</div>
-<p>Stated numerical domain: <span class="math notranslate nohighlight">\(z \ge 10^{-10}\)</span> (GIG never asks below
-<code class="docutils literal notranslate"><span class="pre">GIG_DEGEN_THRESHOLD</span></code>), <span class="math notranslate nohighlight">\(|\nu| \le 300\)</span> tested. The point
-<span class="math notranslate nohighlight">\((\nu,z)=(0, 10^{-300})\)</span> is unresolved at 192 nodes.</p>
+<p>The reference grid for the first two derivatives covers <span class="math notranslate nohighlight">\(10^{-10} \le z
+\le 10^8\)</span> and <span class="math notranslate nohighlight">\(|\nu| \le 300\)</span>. For smaller arguments,
+<a class="reference internal" href="#normix.utils.bessel.log_kv" title="normix.utils.bessel.log_kv"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_kv()</span></code></a> describes the tested orders and first-derivative accuracy.
+Moment fields can overflow independently. For example, at
+<span class="math notranslate nohighlight">\(\nu=1/2\)</span>, <span class="math notranslate nohighlight">\(\partial_{zz}\log K=1/(2z^2)\)</span>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>v</strong> (<em>scalar</em><em> or </em><em>array</em>) – Order (any real; <span class="math notranslate nohighlight">\(\nu=0\)</span> is an ordinary point).</p></li>
-<li><p><strong>z</strong> (<em>scalar</em><em> or </em><em>array</em>) – Argument (must be <span class="math notranslate nohighlight">\(&gt; 0\)</span>).</p></li>
+<li><p><strong>z</strong> (<em>scalar</em><em> or </em><em>array</em>) – Positive argument. Subnormal inputs use the smallest normal float64
+argument for all fields, including the derivative views.</p></li>
 <li><p><strong>backend</strong> (<em>'jax'</em><em> or </em><em>'cpu'</em><em>, </em><em>optional</em>) – Array backend. <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> is JIT-able and differentiable; <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>
 is the same sums in NumPy.</p></li>
 </ul>
@@ -698,8 +701,8 @@ of <span class="math notranslate nohighlight">\(w=2\sinh(u_0+x/2)\sinh(x/2)\)</s
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p><code class="docutils literal notranslate"><span class="pre">jax.grad(lambda</span> <span class="pre">z:</span> <span class="pre">log_kv(v,</span> <span class="pre">z))(z)</span></code> equals <code class="docutils literal notranslate"><span class="pre">d_arg</span></code>;
-<code class="docutils literal notranslate"><span class="pre">jax.grad</span></code> with respect to <code class="docutils literal notranslate"><span class="pre">v</span></code> equals <code class="docutils literal notranslate"><span class="pre">d_order</span></code>. Both are
+<p>At normal arguments, <code class="docutils literal notranslate"><span class="pre">jax.grad(lambda</span> <span class="pre">z:</span> <span class="pre">log_kv(v,</span> <span class="pre">z))(z)</span></code> equals <code class="docutils literal notranslate"><span class="pre">d_arg</span></code>.
+The order gradient equals <code class="docutils literal notranslate"><span class="pre">d_order</span></code>. Both are
 derivatives of the frozen quadrature, not finite differences. GIG
 uses this bundle so <span class="math notranslate nohighlight">\(\eta\)</span> and the Fisher come from one pass.</p>
 </dd></dl>
@@ -712,7 +715,9 @@ uses this bundle so <span class="math notranslate nohighlight">\(\eta\)</span> a
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>v</strong> (<em>scalar</em><em> or </em><em>array</em>) – Order (any real; <span class="math notranslate nohighlight">\(K_v = K_{-v}\)</span>; <span class="math notranslate nohighlight">\(\nu=0\)</span> is ordinary).</p></li>
-<li><p><strong>z</strong> (<em>scalar</em><em> or </em><em>array</em>) – Argument (must be <span class="math notranslate nohighlight">\(&gt; 0\)</span>). Stated domain <span class="math notranslate nohighlight">\(z \ge 10^{-10}\)</span>.</p></li>
+<li><p><strong>z</strong> (<em>scalar</em><em> or </em><em>array</em>) – Positive argument. The lower evaluation limit is the smallest normal
+float64, approximately <span class="math notranslate nohighlight">\(2.225\times10^{-308}\)</span>. Positive subnormal
+inputs return the value at that limit and have zero argument gradient.</p></li>
 <li><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>optional</em>) – <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> (default) or <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>. Both use the same quadrature;
 <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> is JIT-able and differentiable.</p></li>
 </ul>
@@ -726,9 +731,21 @@ uses this bundle so <span class="math notranslate nohighlight">\(\eta\)</span> a
 </dl>
 <p class="rubric">Notes</p>
 <p>A 192-point Gauss–Legendre sum of the whole-line integrand for
-<span class="math notranslate nohighlight">\(K_\nu\)</span>. <code class="docutils literal notranslate"><span class="pre">jax.grad</span></code> with respect to <code class="docutils literal notranslate"><span class="pre">z</span></code> equals
+<span class="math notranslate nohighlight">\(K_\nu\)</span>. At normal arguments, <code class="docutils literal notranslate"><span class="pre">jax.grad</span></code> with respect to <code class="docutils literal notranslate"><span class="pre">z</span></code> equals
 <a class="reference internal" href="#normix.utils.bessel.log_kv_moments" title="normix.utils.bessel.log_kv_moments"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_kv_moments()</span></code></a> <code class="docutils literal notranslate"><span class="pre">d_arg</span></code>; with respect to <code class="docutils literal notranslate"><span class="pre">v</span></code> it equals
-<code class="docutils literal notranslate"><span class="pre">d_order</span></code>. Neither is a finite difference.</p>
+<code class="docutils literal notranslate"><span class="pre">d_order</span></code>.</p>
+<p>Tiny-argument tests reach the float64 floor at orders
+<span class="math notranslate nohighlight">\(0, 0.3, 0.5, 1, 2.5, -1.7, 50\)</span>. On that grid the nonzero orders
+have relative errors below <span class="math notranslate nohighlight">\(10^{-9}\)</span> in value and <span class="math notranslate nohighlight">\(10^{-7}\)</span>
+in representable first derivatives. At order zero the value and argument
+derivative have relative errors below <span class="math notranslate nohighlight">\(5\times10^{-10}\)</span> and
+<span class="math notranslate nohighlight">\(10^{-5}\)</span>, respectively.</p>
+<p>At <span class="math notranslate nohighlight">\(\nu=1/2\)</span> on float64 JAX 0.9.1 CPU, the argument Hessian is
+NaN from the normal floor through <span class="math notranslate nohighlight">\(2.2013224863670844\times10^{-307}\)</span>.
+It is <span class="math notranslate nohighlight">\(+\infty\)</span> from the next float through approximately
+<span class="math notranslate nohighlight">\(5.27384330743153\times10^{-155}\)</span>, where <span class="math notranslate nohighlight">\(1/(2z^2)\)</span> overflows.
+The NaN boundary depends on the order. It occurs when a retained node’s
+scaled cosh difference times <span class="math notranslate nohighlight">\(1/z\)</span> overflows during autodiff.</p>
 <p class="rubric">Examples</p>
 <p>Evaluate at a single point (JAX backend, JIT-able).
 Enable float64 before importing normix:</p>

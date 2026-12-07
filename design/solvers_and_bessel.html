@@ -761,8 +761,8 @@ differences.</p>
 2K_\nu(z)=\int_{\mathbb R}e^{\nu u-z\cosh u}\,du, \qquad z&gt;0
 \]</div>
 <p>(<a class="reference internal" href="../references.html#dlmf"><span class="std std-ref">DLMF</span></a> <a class="reference external" href="https://dlmf.nist.gov/10.32#E9">10.32.9</a>). Production
-<code class="docutils literal notranslate"><span class="pre">log_kv</span></code> is this integral as a <strong>192-point Gauss–Legendre sum</strong> (96 nodes
-on each side of the peak). That is the kernel: a weighted sum, not a
+<code class="docutils literal notranslate"><span class="pre">log_kv</span></code> is this integral as a <strong>192-point Gauss–Legendre sum</strong> (two
+96-node panels). That is the kernel: a weighted sum, not a
 library Bessel call and not a finite-difference stencil.</p>
 <p>The integrand peaks at <span class="math notranslate nohighlight">\(u_0=\operatorname{asinh}(\nu/z)\)</span>. The code shifts
 <span class="math notranslate nohighlight">\(x=u-u_0\)</span> so the mass sits at the origin. Node locations are frozen
@@ -780,7 +780,27 @@ the log-sum-exp. They agree to <span class="math notranslate nohighlight">\(\sim
 (<code class="docutils literal notranslate"><span class="pre">tests/test_bessel_contract.py::test_ad_equals_bundle</span></code>). GIG <span class="math notranslate nohighlight">\(\eta\)</span> and
 <span class="math notranslate nohighlight">\(H=D\,\mathrm{cov}\,D\)</span> use the moment bundle so both come from one pass.</p>
 <p><code class="docutils literal notranslate"><span class="pre">backend='jax'</span></code> and <code class="docutils literal notranslate"><span class="pre">backend='cpu'</span></code> are the same sums in JAX and NumPy.
-The exponent uses <span class="math notranslate nohighlight">\(\mathrm{expm1}\)</span> with <span class="math notranslate nohighlight">\(\kappa-\nu=z(z/(\kappa+\lvert\nu\rvert))\)</span>.</p>
+The growing exponential on each side has log coefficient
+<span class="math notranslate nohighlight">\(\log(z/2)\pm u_0\)</span>. Using that logarithm in the window search preserves
+the far tail when the coefficient itself underflows. For panels wider than their node count, the map
+<span class="math notranslate nohighlight">\(t\mapsto t/\sqrt{a+(1-a)t^2}\)</span> concentrates nodes near both ends.
+For panel width <span class="math notranslate nohighlight">\(L\)</span> and <span class="math notranslate nohighlight">\(n\)</span> nodes, <span class="math notranslate nohighlight">\(a=(1+\max(L-n,0))^{-1/2}\)</span>, so the
+usual affine map applies for <span class="math notranslate nohighlight">\(L\le n\)</span>. The exponent uses <span class="math notranslate nohighlight">\(z[\cosh(u_0+x)-\cosh u_0]\)</span>. Combining <span class="math notranslate nohighlight">\(z\)</span> with
+the exponential factors of the two hyperbolic sines below keeps this
+difference representable.</p>
+<p>For wide windows, the panels approach reflections across <span class="math notranslate nohighlight">\(u=0\)</span> as
+<span class="math notranslate nohighlight">\(\nu u_0\)</span> approaches zero. This resolves the cancellation between the two
+tails in <span class="math notranslate nohighlight">\(\operatorname{Cov}(x,z[\cosh(u_0+x)-\cosh u_0])\)</span>.
+Positive subnormal <span class="math notranslate nohighlight">\(z\)</span> is clamped to <code class="docutils literal notranslate"><span class="pre">finfo(float64).tiny</span></code>. Below this
+floor the value equals the floor value, <code class="docutils literal notranslate"><span class="pre">jax.grad</span></code> in <span class="math notranslate nohighlight">\(z\)</span> is zero, and
+<code class="docutils literal notranslate"><span class="pre">log_kv_moments().d_arg</span></code> gives the derivative at the floor.</p>
+<p>At <span class="math notranslate nohighlight">\(\nu=1/2\)</span> on float64 JAX 0.9.1 CPU, the argument Hessian is NaN from
+the normal floor through <span class="math notranslate nohighlight">\(2.2013224863670844\times10^{-307}\)</span> inclusive.
+From the next float through approximately <span class="math notranslate nohighlight">\(5.27384330743153\times10^{-155}\)</span>,
+it returns <span class="math notranslate nohighlight">\(+\infty\)</span> for the overflowing curvature <span class="math notranslate nohighlight">\(1/(2z^2)\)</span>.
+The lower transition depends on <span class="math notranslate nohighlight">\(\nu\)</span>. Autodiff multiplies the retained
+nodes’ scaled cosh differences by <span class="math notranslate nohighlight">\(1/z\)</span> before weighting them. A live
+node can overflow there even when its weighted contribution is finite.</p>
 <p><code class="docutils literal notranslate"><span class="pre">log_kv_moments</span></code> returns <code class="docutils literal notranslate"><span class="pre">BesselMoments</span></code> of
 <span class="math notranslate nohighlight">\((x, e^{-x}-1, e^{x}-1)\)</span>: <code class="docutils literal notranslate"><span class="pre">log_k</span></code>, <span class="math notranslate nohighlight">\(u_0\)</span>, <code class="docutils literal notranslate"><span class="pre">mean</span></code>, <code class="docutils literal notranslate"><span class="pre">cov</span></code> (centered Gram),
 and stored argument jets from
