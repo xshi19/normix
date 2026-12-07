@@ -233,22 +233,16 @@ def _geometry(v, z, xp, *, log_drop: float, tilt: int, n_iters: int):
 def _nodes_and_logw(x_lo, x_hi, xp, n_nodes: int):
     r"""Two GL panels sharing the origin: :math:`[x_\mathrm{lo},0]\cup[0,x_\mathrm{hi}]`."""
     t, logw = _gl_nodes(xp, n_nodes)
-
-    def panel(edge):
-        width = xp.abs(edge)
-        unresolved = xp.maximum(width - n_nodes // 2, 0.0)
-        a = 1.0 / xp.sqrt(1.0 + unresolved[..., None])
-        denom = xp.sqrt(a + (1.0 - a) * t**2)
-        jac = 0.5 * width
-        nodes = jac[..., None] * (t / denom) + 0.5 * edge[..., None]
-        weights = logw + xp.log((jac[..., None] * a) / denom**3)
-        return nodes, weights
-
-    x_l, logw_l = panel(x_lo)
-    x_r, logw_r = panel(x_hi)
-    x = xp.concatenate([x_l, x_r], axis=-1)
-    log_w = xp.concatenate([logw_l, logw_r], axis=-1)
-    return x, log_w
+    left = xp.arange(2 * t.size) < t.size
+    edge = xp.where(left, x_lo[..., None], x_hi[..., None])
+    width = xp.abs(edge)
+    a = 1.0 / xp.sqrt(1.0 + xp.maximum(width - n_nodes // 2, 0.0))
+    t = xp.tile(t, 2)
+    denom = xp.sqrt(a + (1.0 - a) * t**2)
+    jac = 0.5 * width
+    nodes = jac * (t / denom) + 0.5 * edge
+    log_w = xp.tile(logw, 2) + xp.log((jac * a) / denom**3)
+    return nodes, log_w
 
 
 def _restore_scale(value, shift, xp):
@@ -340,11 +334,11 @@ def _eval_quad(
              * xp.sign(half) * (-xp.expm1(-xp.abs(x))))
     offset = v0 * (v0 / (kappa0 + z0)) if scaled else kappa0
     scale = z / z0
-    base = log_w + v0[..., None] * x - combo
-    alive = _stop_grad(base >= xp.max(base, axis=-1, keepdims=True) - log_drop, xp)
     log_weights = log_w + v[..., None] * x - scale[..., None] * combo
-    log_f = xp.where(alive, log_weights, -np.inf)
-    log_n = _logsumexp(log_f, xp, axis=-1)
+    peak = _stop_grad(xp.max(log_weights, axis=-1, keepdims=True), xp)
+    alive = log_weights >= peak - log_drop
+    log_f = xp.where(alive, log_weights - peak, -np.inf)
+    log_n = peak[..., 0] + xp.log(xp.sum(xp.exp(log_f), axis=-1))
     log_two = xp.asarray(_LOG_TWO, dtype=xp.float64)
     log_k = v * u0 - scale * offset + log_n - log_two
     # An exponential tilt in the Gram can recover mass outside the value mask.
