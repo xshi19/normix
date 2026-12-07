@@ -205,16 +205,48 @@ def _simulate_gh(size, seed, mu, gamma, sigma):
     return mu + w * gamma + np.sqrt(w) * z
 
 
-@pytest.mark.xfail(strict=True, reason="NB-05: CPU EM hides an exhausted GIG solve")
+def _assert_starved_gig_fit(model, x):
+    """A one-step GIG solve stops EM and keeps the model passed to ``fit``."""
+    result = model.fit(
+        x, regularization="none", max_iter=40, m_step_backend="cpu",
+        m_step_kwargs={"maxiter": 1},
+    )
+    assert result.solver_failed is True
+    assert result.converged is False
+    assert result.diverged is False
+    assert result.n_iter == 1
+    assert result.param_changes.shape == (1,)
+    assert bool(jnp.isnan(result.param_changes[0]))
+    for got, ref in zip(jax.tree.leaves(result.model), jax.tree.leaves(model), strict=True):
+        np.testing.assert_array_equal(np.asarray(got), np.asarray(ref))
+
+
 def test_nb05_starved_inner_solve():
-    """NB-05. A failed CPU M-step cannot silently establish EM convergence."""
+    """NB-05. A failed CPU M-step is ``solver_failed`` and keeps the initial model."""
     x = _simulate_gh(1200, 57238, [0.2, -0.3], [0.7, -0.35], [[1.0, 0.4], [0.4, 1.16]])[:176]
     model = GeneralizedHyperbolic.from_classical(
         mu=np.zeros(2), gamma=[0.1, 0.1], sigma=np.eye(2), p=0.65, a=2.0, b=1.0)
-    result = model.fit(x, regularization="none", max_iter=40, m_step_backend="cpu",
-                       m_step_kwargs={"maxiter": 1})
-    assert result.solver_failed or not result.converged, (
-        f"solver_failed={result.solver_failed}, converged={result.converged}")
+    _assert_starved_gig_fit(model, x)
+
+
+def test_nb05_univariate_starved_inner_solve():
+    """NB-05. The univariate GH uses the same CPU M-step failure report."""
+    true = UnivariateGeneralizedHyperbolic.from_classical(
+        mu=0.0, gamma=0.2, sigma=1.0, p=-0.5, a=1.5, b=1.0)
+    model = UnivariateGeneralizedHyperbolic.from_classical(
+        mu=0.0, gamma=0.0, sigma=1.0, p=0.65, a=2.0, b=1.0)
+    _assert_starved_gig_fit(model, true.rvs(32, seed=0)[:, None])
+
+
+def test_nb05_factor_starved_inner_solve():
+    """NB-05. Factor GH reports the same CPU M-step failure."""
+    model = FactorGeneralizedHyperbolic.from_classical(
+        mu=np.zeros(2), gamma=np.zeros(2), F=np.array([[0.4], [0.3]]), D=np.ones(2),
+        p=0.65, a=2.0, b=1.0)
+    true = FactorGeneralizedHyperbolic.from_classical(
+        mu=np.zeros(2), gamma=np.array([0.1, -0.2]), F=np.array([[0.4], [0.3]]),
+        D=np.ones(2), p=-0.5, a=1.5, b=1.0)
+    _assert_starved_gig_fit(model, true.rvs(32, seed=0))
 
 
 @pytest.mark.slow
