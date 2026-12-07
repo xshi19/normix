@@ -11,8 +11,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/changelog.html" />
 <meta property="og:site_name" content="normix" />
-<meta property="og:description" content="0.4.5(2026-10-21): Documentation: bessel: enable float64 in the log_kv symmetry example (#151) ( 8bfcaa1), design: record rejected and superseded alternatives (#148) ( 5a08343). 0.4.4(2026-10-20): ..." />
-<meta name="description" content="0.4.5(2026-10-21): Documentation: bessel: enable float64 in the log_kv symmetry example (#151) ( 8bfcaa1), design: record rejected and superseded alternatives (#148) ( 5a08343). 0.4.4(2026-10-20): ..." />
+<meta property="og:description" content="0.5.0(2026-12-07): ⚠ BREAKING CHANGES: em: A CPU GH or factor-GH GIG M-step that raises SolverDidNotConverge or ValueError no longer keeps the previous GIG and continues. Batch EM sets solver_faile..." />
+<meta name="description" content="0.5.0(2026-12-07): ⚠ BREAKING CHANGES: em: A CPU GH or factor-GH GIG M-step that raises SolverDidNotConverge or ValueError no longer keeps the previous GIG and continues. Batch EM sets solver_faile..." />
 
     <title>Changelog &#8212; normix — Generalized Hyperbolic distributions in JAX</title>
   
@@ -49,7 +49,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
 
-    <script src="_static/documentation_options.js?v=0a60860d"></script>
+    <script src="_static/documentation_options.js?v=f7ee7eb5"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script>let toggleHintShow = 'Click to show';</script>
@@ -67,7 +67,7 @@
     <link rel="prev" title="References" href="references.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.4" />
+  <meta name="docsearch:version" content="0.5" />
   </head>
   
   
@@ -469,78 +469,87 @@
             </div>
             <nav aria-label="Page">
                 <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">0.4.5 (2026-10-21)</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">0.5.0 (2026-12-07)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes">⚠ BREAKING CHANGES</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#features">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bug-fixes">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#performance">Performance</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#refactoring">Refactoring</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#documentation">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">0.4.4 (2026-10-20)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bug-fixes">Bug Fixes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">0.4.5 (2026-10-21)</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">0.4.3 (2026-10-20)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">0.4.4 (2026-10-20)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">0.4.2 (2026-10-19)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">0.4.3 (2026-10-20)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">0.4.1 (2026-10-18)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id9">Bug Fixes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id9">0.4.2 (2026-10-19)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id10">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id10">0.4.0 (2026-10-17)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#features">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id11">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id12">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id11">0.4.1 (2026-10-18)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id12">Bug Fixes</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id13">0.4.0 (2026-10-17)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id14">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id15">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id16">Documentation</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#chores">Chores</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id13">0.3.0 (2026-08-06)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes">⚠ BREAKING CHANGES</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id14">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id15">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#performance">Performance</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#refactoring">Refactoring</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id16">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id17">0.3.0 (2026-08-06)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id18">⚠ BREAKING CHANGES</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id19">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id20">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id21">Performance</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id22">Refactoring</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id23">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id17">0.2.7 (2026-06-25)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id18">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id19">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id20">Refactoring</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id21">Documentation</a></li>
-</ul>
-</li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id22">0.2.6 (2026-06-05)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id23">Bug Fixes</a></li>
-</ul>
-</li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id24">0.2.5 (2026-06-03)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id25">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id26">Documentation</a></li>
-</ul>
-</li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id27">0.2.4 (2026-05-28)</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id24">0.2.7 (2026-06-25)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id25">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id26">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id27">Refactoring</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id28">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id29">0.2.3 (2026-05-27)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id30">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id31">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id29">0.2.6 (2026-06-05)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id30">Bug Fixes</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id32">0.2.2 (2026-05-24)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id33">Features</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id31">0.2.5 (2026-06-03)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id32">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id33">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id34">0.2.1 (2026-05-17)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id35">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id36">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id37">Performance</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id38">Refactoring</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id39">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id34">0.2.4 (2026-05-28)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id35">Documentation</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id36">0.2.3 (2026-05-27)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id37">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id38">Documentation</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id39">0.2.2 (2026-05-24)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id40">Features</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id41">0.2.1 (2026-05-17)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id42">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id43">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id44">Performance</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id45">Refactoring</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id46">Documentation</a></li>
 </ul>
 </li>
 </ul>
@@ -557,62 +566,125 @@
   <section class="tex2jax_ignore mathjax_ignore" id="changelog">
 <h1>Changelog<a class="headerlink" href="#changelog" title="Link to this heading">#</a></h1>
 <section id="id1">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.4...v0.4.5">0.4.5</a> (2026-10-21)<a class="headerlink" href="#id1" title="Link to this heading">#</a></h2>
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.5...v0.5.0">0.5.0</a> (2026-12-07)<a class="headerlink" href="#id1" title="Link to this heading">#</a></h2>
+<section id="breaking-changes">
+<h3>⚠ BREAKING CHANGES<a class="headerlink" href="#breaking-changes" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>em:</strong> A CPU GH or factor-GH GIG M-step that raises SolverDidNotConverge or ValueError no longer keeps the previous GIG and continues. Batch EM sets solver_failed=True, converged=False, and keeps the last finite model.</p></li>
+<li><p><strong>em:</strong> EMResult.log_likelihoods is None unless track_ll=True. Batch EM history now records one change per attempted step (and one log-likelihood when track_ll=True), with NaN for a failed step.</p></li>
+<li><p>compute_eta_from_model() and the eta0_* builders return +inf in the divergent slot for VG and NInvG with alpha &lt;= 1, and Gamma.raw_moment(s) return +inf where the moment does not exist. The normal M-step raises on materially infeasible statistics instead of silently flipping the sign of D.</p></li>
+<li><p>GIG.from_natural now raises on positive theta[1] or theta[2] instead of silently clamping to 0. Zero is still allowed.</p></li>
+</ul>
+</section>
+<section id="features">
+<h3>Features<a class="headerlink" href="#features" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>em:</strong> sample weights for batch EM (<a class="reference external" href="https://github.com/xshi19/normix/issues/172">#172</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/d2894a132406f0dbac34c7824bc0b850224e3f59">d2894a1</a>)</p></li>
+<li><p><strong>formal:</strong> end-to-end pilot for EF-04-var (Gamma.var) (<a class="reference external" href="https://github.com/xshi19/normix/issues/165">#165</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/d29f2bf4dba99ae4cc399991d9bd52441448263f">d29f2bf</a>)</p></li>
+</ul>
+</section>
+<section id="bug-fixes">
+<h3>Bug Fixes<a class="headerlink" href="#bug-fixes" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>bessel:</strong> finite log_kv down to the float64 floor (NB-12) (<a class="reference external" href="https://github.com/xshi19/normix/issues/192">#192</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/9685c9f780b25ddacdf8eef60c23da9f7e27a900">9685c9f</a>)</p></li>
+<li><p><strong>density:</strong> assemble GH-family log densities from one GIG partition (NB-01, NB-02, NB-11) (<a class="reference external" href="https://github.com/xshi19/normix/issues/190">#190</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/2df594b7a01acd23a1a8364c05f214791657b01e">2df594b</a>)</p></li>
+<li><p><strong>em:</strong> report swallowed GIG M-step failures as solver_failed (NB-05) (<a class="reference external" href="https://github.com/xshi19/normix/issues/191">#191</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/5d5eb73443c786479e1913675c14284d5d87e3b4">5d5eb73</a>)</p></li>
+<li><p>exact public prior moments, feasible EM reference, M-step guard (E13) (<a class="reference external" href="https://github.com/xshi19/normix/commit/ebe07530443c8196652161e1468e1106ed6dbc03">ebe0753</a>)</p></li>
+<li><p>four audit issues (centering, GH except, posterior floor, solver retry) (<a class="reference external" href="https://github.com/xshi19/normix/issues/173">#173</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/7c5deac890c9d63db7e85137c9cde7753fbcffa7">7c5deac</a>)</p></li>
+<li><p><strong>gig:</strong> jit Devroye sampling so eager draws hit the XLA cache (<a class="reference external" href="https://github.com/xshi19/normix/issues/188">#188</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/7f52e85d946ab2cc8be4420979e2459e4b92e7b1">7f52e85</a>)</p></li>
+<li><p>route mixing-statistic order through one helper; reject invalid GIG theta (<a class="reference external" href="https://github.com/xshi19/normix/issues/162">#162</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/d557399905c533b3f15825941be6f04a6e897584">d557399</a>)</p></li>
+<li><p>stable inverse Gaussian sampler root (NB-04) with math note (<a class="reference external" href="https://github.com/xshi19/normix/issues/187">#187</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/7c3f1cce0a1f55650b5aff66f58ad50e66fdd469">7c3f1cc</a>)</p></li>
+</ul>
+</section>
+<section id="performance">
+<h3>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>bessel:</strong> search only the two extreme-tilt window edges in one batched loop (<a class="reference external" href="https://github.com/xshi19/normix/issues/156">#156</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/05b07857da0b768d58f03c19abf147b9867e9c64">05b0785</a>)</p></li>
+</ul>
+</section>
+<section id="refactoring">
+<h3>Refactoring<a class="headerlink" href="#refactoring" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>em:</strong> extract the jittable batch EM core (B1) (<a class="reference external" href="https://github.com/xshi19/normix/commit/7e09e6af530f66f73a45dffabdb49aeb6b2b6b97">7e09e6a</a>)</p></li>
+</ul>
+</section>
 <section id="documentation">
 <h3>Documentation<a class="headerlink" href="#documentation" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>add repository review guidance (<a class="reference external" href="https://github.com/xshi19/normix/issues/180">#180</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/b4b179631bbb1dd44221be502b9096ab0af48f36">b4b1796</a>)</p></li>
+<li><p>add sitemap, robots, and page metadata (<a class="reference external" href="https://github.com/xshi19/normix/issues/186">#186</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/63fb89bed1ef9f0f3da27d6cb61793a7f386dc06">63fb89b</a>)</p></li>
+<li><p><strong>dev-notes:</strong> archive finished plans and refresh stale notes (<a class="reference external" href="https://github.com/xshi19/normix/issues/153">#153</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/51e053c57237a29c71b56d3a2a86988277477bd9">51e053c</a>)</p></li>
+<li><p><strong>dev-notes:</strong> formal verification research reports (<a class="reference external" href="https://github.com/xshi19/normix/issues/155">#155</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/aa58435eeafafa63a367e9ec5ee0af3bd4350622">aa58435</a>)</p></li>
+<li><p><strong>finance:</strong> distinguish the exact-return curve from the efficient frontier (<a class="reference external" href="https://github.com/xshi19/normix/issues/183">#183</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/a991bfc089d941db0003ad492a20f595c16e8153">a991bfc</a>)</p></li>
+<li><p>flag test weakening in review guidance (<a class="reference external" href="https://github.com/xshi19/normix/issues/181">#181</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/c3b47c630077ed837a10ced50890645536003d37">c3b47c6</a>)</p></li>
+<li><p>GPU performance guide (XLA command buffers) and rejected window-search options (<a class="reference external" href="https://github.com/xshi19/normix/issues/136">#136</a>) (<a class="reference external" href="https://github.com/xshi19/normix/issues/157">#157</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/91a642bbe5dc592087058ad97844bfd7321c0c86">91a642b</a>)</p></li>
+<li><p>rewrite README with badges, docs link, and a runnable quickstart (<a class="reference external" href="https://github.com/xshi19/normix/issues/182">#182</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/6e07110918f879095d8fbe8bb52ef7551133ecf9">6e07110</a>)</p></li>
+<li><p><strong>skills:</strong> add the Lean formal-verification skill (<a class="reference external" href="https://github.com/xshi19/normix/issues/166">#166</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/2b9fab5b5b61eb4e156352e48f705f97429ad2aa">2b9fab5</a>)</p></li>
+<li><p><strong>skills:</strong> pin shared skills from xshi-skills (<a class="reference external" href="https://github.com/xshi19/normix/issues/168">#168</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/3debcfd9c10859a5b2df674346b33ffdb2ca0f44">3debcfd</a>)</p></li>
+<li><p><strong>skills:</strong> sync pstack and ub-mode updates (<a class="reference external" href="https://github.com/xshi19/normix/issues/164">#164</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/93964233765dff7f0c39270acf948e36ad510dab">9396423</a>)</p></li>
+<li><p><strong>theory:</strong> state EM and online EM as library contracts (<a class="reference external" href="https://github.com/xshi19/normix/issues/171">#171</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/e51c1a746fe74ee2a5cc5a106372d39d842b79dc">e51c1a7</a>)</p></li>
+<li><p><strong>theory:</strong> state GIG, GH, and varentropy as library contracts (<a class="reference external" href="https://github.com/xshi19/normix/issues/170">#170</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/666a3037c4c5568492d08d482d9a884dac6bd7c4">666a303</a>)</p></li>
+<li><p>update formal verification roadmap after Lean blog review (<a class="reference external" href="https://github.com/xshi19/normix/issues/163">#163</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/b58da798046313fd156a539eaacfa8e299062370">b58da79</a>)</p></li>
+</ul>
+</section>
+</section>
+<section id="id2">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.4...v0.4.5">0.4.5</a> (2026-10-21)<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
+<section id="id3">
+<h3>Documentation<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>bessel:</strong> enable float64 in the log_kv symmetry example (<a class="reference external" href="https://github.com/xshi19/normix/issues/151">#151</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/8bfcaa1fec620e424a3e50f2f4df6da0ee8cee6b">8bfcaa1</a>)</p></li>
 <li><p><strong>design:</strong> record rejected and superseded alternatives (<a class="reference external" href="https://github.com/xshi19/normix/issues/148">#148</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/5a08343055b93e523c9d5341e4abfe91a4a5ec84">5a08343</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id2">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.3...v0.4.4">0.4.4</a> (2026-10-20)<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
-<section id="bug-fixes">
-<h3>Bug Fixes<a class="headerlink" href="#bug-fixes" title="Link to this heading">#</a></h3>
+<section id="id4">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.3...v0.4.4">0.4.4</a> (2026-10-20)<a class="headerlink" href="#id4" title="Link to this heading">#</a></h2>
+<section id="id5">
+<h3>Bug Fixes<a class="headerlink" href="#id5" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>solvers:</strong> rounding-tolerant Armijo for GIG Newton (<a class="reference external" href="https://github.com/xshi19/normix/issues/145">#145</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/37914d0c8d69924396d76b25ef5199ee1d14b062">37914d0</a>)</p></li>
 </ul>
 </section>
-<section id="id3">
-<h3>Documentation<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
+<section id="id6">
+<h3>Documentation<a class="headerlink" href="#id6" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>record backend contract and decision-consistency checks (<a class="reference external" href="https://github.com/xshi19/normix/issues/144">#144</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/fb49bdffe48845716400c1bd2c28c2e4ef02df74">fb49bdf</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id4">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.2...v0.4.3">0.4.3</a> (2026-10-20)<a class="headerlink" href="#id4" title="Link to this heading">#</a></h2>
-<section id="id5">
-<h3>Documentation<a class="headerlink" href="#id5" title="Link to this heading">#</a></h3>
+<section id="id7">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.2...v0.4.3">0.4.3</a> (2026-10-20)<a class="headerlink" href="#id7" title="Link to this heading">#</a></h2>
+<section id="id8">
+<h3>Documentation<a class="headerlink" href="#id8" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>refresh backend and Bessel design notes (<a class="reference external" href="https://github.com/xshi19/normix/issues/142">#142</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/55dd185b4a0cf4e202cfe2eb000ca0bc8f93b227">55dd185</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id6">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.1...v0.4.2">0.4.2</a> (2026-10-19)<a class="headerlink" href="#id6" title="Link to this heading">#</a></h2>
-<section id="id7">
-<h3>Documentation<a class="headerlink" href="#id7" title="Link to this heading">#</a></h3>
+<section id="id9">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.1...v0.4.2">0.4.2</a> (2026-10-19)<a class="headerlink" href="#id9" title="Link to this heading">#</a></h2>
+<section id="id10">
+<h3>Documentation<a class="headerlink" href="#id10" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>fix broken external links (<a class="reference external" href="https://github.com/xshi19/normix/issues/138">#138</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/866ec9e6876ee52529c16278d8a0f0d4c088b016">866ec9e</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id8">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.0...v0.4.1">0.4.1</a> (2026-10-18)<a class="headerlink" href="#id8" title="Link to this heading">#</a></h2>
-<section id="id9">
-<h3>Bug Fixes<a class="headerlink" href="#id9" title="Link to this heading">#</a></h3>
+<section id="id11">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.4.0...v0.4.1">0.4.1</a> (2026-10-18)<a class="headerlink" href="#id11" title="Link to this heading">#</a></h2>
+<section id="id12">
+<h3>Bug Fixes<a class="headerlink" href="#id12" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>review 2026-09-05 follow-ups (validation, diagnostics, docs) (<a class="reference external" href="https://github.com/xshi19/normix/issues/135">#135</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/0bc11fcff4ee0d64a15d895b31a5a82d457c542b">0bc11fc</a>)</p></li>
 <li><p>review 2026-09-05 numerics (Renyi domains, AD through from_expectation) (<a class="reference external" href="https://github.com/xshi19/normix/issues/134">#134</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/bc8b24e50ec8e6ba3c6736ba8e8f00e1a24282b3">bc8b24e</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id10">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.3.0...v0.4.0">0.4.0</a> (2026-10-17)<a class="headerlink" href="#id10" title="Link to this heading">#</a></h2>
-<section id="features">
-<h3>Features<a class="headerlink" href="#features" title="Link to this heading">#</a></h3>
+<section id="id13">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.3.0...v0.4.0">0.4.0</a> (2026-10-17)<a class="headerlink" href="#id13" title="Link to this heading">#</a></h2>
+<section id="id14">
+<h3>Features<a class="headerlink" href="#id14" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>bench:</strong> ASV Phase 1 scaffold (Bessel + GIG) (<a class="reference external" href="https://github.com/xshi19/normix/issues/108">#108</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/60af93d46054373d11329818b1652a9b31e7d795">60af93d</a>)</p></li>
 <li><p><strong>bench:</strong> ASV Phase 2 cpu/cuda device matrix (<a class="reference external" href="https://github.com/xshi19/normix/issues/109">#109</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/088cb090222e31c893d54d84cb893e3b16d95f0e">088cb09</a>)</p></li>
@@ -626,8 +698,8 @@
 <li><p><strong>mixtures:</strong> Phase 8 skewness/kurtosis; archive 2026-07-12 review roadmap (<a class="reference external" href="https://github.com/xshi19/normix/issues/93">#93</a>) (<a class="reference external" href="https://github.com/xshi19/normix/issues/94">#94</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/d77b1ec6c4373d5ee53039576043df1abe73dd30">d77b1ec</a>)</p></li>
 </ul>
 </section>
-<section id="id11">
-<h3>Bug Fixes<a class="headerlink" href="#id11" title="Link to this heading">#</a></h3>
+<section id="id15">
+<h3>Bug Fixes<a class="headerlink" href="#id15" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>bessel:</strong> centered Gram covariance and damp H_θ in Newton (<a class="reference external" href="https://github.com/xshi19/normix/issues/115">#115</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/763bb3608920661a012cf089888d349fbf680aad">763bb36</a>)</p></li>
 <li><p><strong>em:</strong> translation-robust fits, support masks, and fit_mle errors (<a class="reference external" href="https://github.com/xshi19/normix/issues/121">#121</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/be6ef67c3aa0b5ad4e2b28e7d7c9e0710b600698">be6ef67</a>)</p></li>
@@ -641,8 +713,8 @@
 <li><p><strong>solver:</strong> Gauss–Newton Bregman step and natural-residual stop (<a class="reference external" href="https://github.com/xshi19/normix/issues/119">#119</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/0292784fb02b055aa66f4fe253b8842576d8c33c">0292784</a>)</p></li>
 </ul>
 </section>
-<section id="id12">
-<h3>Documentation<a class="headerlink" href="#id12" title="Link to this heading">#</a></h3>
+<section id="id16">
+<h3>Documentation<a class="headerlink" href="#id16" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>add academic citations and external package links (<a class="reference external" href="https://github.com/xshi19/normix/issues/98">#98</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/cbf4cb9a57f428244da08aff4d6deeed8100e422">cbf4cb9</a>)</p></li>
 <li><p>complete subordinator-tracking empirical study (Phases 1–3) (<a class="reference external" href="https://github.com/xshi19/normix/issues/101">#101</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/5f644c859da10beb2099e5e23ef131f8bf0d3b01">5f644c8</a>)</p></li>
@@ -667,24 +739,24 @@
 </ul>
 </section>
 </section>
-<section id="id13">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.7...v0.3.0">0.3.0</a> (2026-08-06)<a class="headerlink" href="#id13" title="Link to this heading">#</a></h2>
-<section id="breaking-changes">
-<h3>⚠ BREAKING CHANGES<a class="headerlink" href="#breaking-changes" title="Link to this heading">#</a></h3>
+<section id="id17">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.7...v0.3.0">0.3.0</a> (2026-08-06)<a class="headerlink" href="#id17" title="Link to this heading">#</a></h2>
+<section id="id18">
+<h3>⚠ BREAKING CHANGES<a class="headerlink" href="#id18" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>Phase 6 API consistency (D1–D4) (<a class="reference external" href="https://github.com/xshi19/normix/issues/89">#89</a>)</p></li>
 </ul>
 </section>
-<section id="id14">
-<h3>Features<a class="headerlink" href="#id14" title="Link to this heading">#</a></h3>
+<section id="id19">
+<h3>Features<a class="headerlink" href="#id19" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>add entropy, varentropy, and Renyi entropy to exponential families (<a class="reference external" href="https://github.com/xshi19/normix/issues/63">#63</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/559feaeac179dfdacab230341860faab43701cd0">559feae</a>)</p></li>
 <li><p><strong>finance:</strong> local-quadratic transaction-cost QP (<a class="reference external" href="https://github.com/xshi19/normix/issues/78">#78</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/986a7aa32d985e90cfa7afafe580be612b63fe23">986a7aa</a>)</p></li>
 <li><p><strong>finance:</strong> mean-risk optimization — efficient surface &amp; frontier (Phase E) (<a class="reference external" href="https://github.com/xshi19/normix/issues/61">#61</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/63e0a9bd9d6915ce28e601d8f0c4724cebe5bf71">63e0a9b</a>)</p></li>
 </ul>
 </section>
-<section id="id15">
-<h3>Bug Fixes<a class="headerlink" href="#id15" title="Link to this heading">#</a></h3>
+<section id="id20">
+<h3>Bug Fixes<a class="headerlink" href="#id20" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>divergences:</strong> lift operands into gauge before H²/KL (B1, DEC-1) (<a class="reference external" href="https://github.com/xshi19/normix/issues/84">#84</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/6b2cf16695f1c7a3c2ebc50c0bbb0602962e0f4e">6b2cf16</a>)</p></li>
 <li><p><strong>docs:</strong> bust myst-nb cache on normix source changes (<a class="reference external" href="https://github.com/xshi19/normix/issues/68">#68</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/e03e9f444d9e91a0295fab64cb4fa295619b8655">e03e9f4</a>)</p></li>
@@ -696,20 +768,20 @@
 <li><p>review roadmap Phase 3 correctness (B2–B8) (<a class="reference external" href="https://github.com/xshi19/normix/issues/85">#85</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/5b7237e6712fcf6eee33316b4bf0f48b27aa9fb2">5b7237e</a>)</p></li>
 </ul>
 </section>
-<section id="performance">
-<h3>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h3>
+<section id="id21">
+<h3>Performance<a class="headerlink" href="#id21" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>Phase 5 efficiency (E1–E7) from 2026-07-12 review (<a class="reference external" href="https://github.com/xshi19/normix/issues/88">#88</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/a8f9a8ca61580f93a0c23dea859fec02249a1d7e">a8f9a8c</a>)</p></li>
 </ul>
 </section>
-<section id="refactoring">
-<h3>Refactoring<a class="headerlink" href="#refactoring" title="Link to this heading">#</a></h3>
+<section id="id22">
+<h3>Refactoring<a class="headerlink" href="#id22" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>Phase 6 API consistency (D1–D4) (<a class="reference external" href="https://github.com/xshi19/normix/issues/89">#89</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/716214f4d44c78d4cc638277d103c62ab77b6199">716214f</a>)</p></li>
 </ul>
 </section>
-<section id="id16">
-<h3>Documentation<a class="headerlink" href="#id16" title="Link to this heading">#</a></h3>
+<section id="id23">
+<h3>Documentation<a class="headerlink" href="#id23" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>complete docs refactor Phases 4–5 (notebooks, API, changelog) (<a class="reference external" href="https://github.com/xshi19/normix/issues/66">#66</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/e368e3705818e562c7b7ae2d5e39db284073e9b9">e368e37</a>)</p></li>
 <li><p><strong>design:</strong> review-roadmap Phase 0 — record DEC-1…DEC-5 (<a class="reference external" href="https://github.com/xshi19/normix/issues/81">#81</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/7b6596677f55f5beec0ea3f5c5254062cce6aeff">7b65966</a>)</p></li>
@@ -725,17 +797,17 @@
 </ul>
 </section>
 </section>
-<section id="id17">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.6...v0.2.7">0.2.7</a> (2026-06-25)<a class="headerlink" href="#id17" title="Link to this heading">#</a></h2>
-<section id="id18">
-<h3>Features<a class="headerlink" href="#id18" title="Link to this heading">#</a></h3>
+<section id="id24">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.6...v0.2.7">0.2.7</a> (2026-06-25)<a class="headerlink" href="#id24" title="Link to this heading">#</a></h2>
+<section id="id25">
+<h3>Features<a class="headerlink" href="#id25" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>em:</strong> EM fitter hardening + VG alpha_min bound (Phases 4–5) (<a class="reference external" href="https://github.com/xshi19/normix/issues/58">#58</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/8e9849983ace636768e7b8212121395ecc3f59c2">8e98499</a>)</p></li>
 <li><p><strong>em:</strong> Phase 4 fitter hardening — diverged guard, track_ll, stateless det target (<a class="reference external" href="https://github.com/xshi19/normix/issues/57">#57</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/dd32481bb74dfe977bc480fe9a3063722930dc41">dd32481</a>)</p></li>
 </ul>
 </section>
-<section id="id19">
-<h3>Bug Fixes<a class="headerlink" href="#id19" title="Link to this heading">#</a></h3>
+<section id="id26">
+<h3>Bug Fixes<a class="headerlink" href="#id26" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>em:</strong> distribution-specific floor for VG/NInvG prior moments (B2) (<a class="reference external" href="https://github.com/xshi19/normix/issues/51">#51</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/5fa19f7739e90e9a075446f4ab2019ed8aa25487">5fa19f7</a>)</p></li>
 <li><p><strong>em:</strong> floor posterior b_post to prevent VG EM overflow (<a class="reference external" href="https://github.com/xshi19/normix/issues/45">#45</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/5a0ecfb54e9927d12db654084af218ebc8df1d32">5a0ecfb</a>)</p></li>
@@ -743,15 +815,15 @@
 <li><p><strong>em:</strong> preserve sign of M-step denominator near Gaussian limit (<a class="reference external" href="https://github.com/xshi19/normix/issues/50">#50</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/0d5ea29a0a11f9911d87ba223559ba3250fb2279">0d5ea29</a>)</p></li>
 </ul>
 </section>
-<section id="id20">
-<h3>Refactoring<a class="headerlink" href="#id20" title="Link to this heading">#</a></h3>
+<section id="id27">
+<h3>Refactoring<a class="headerlink" href="#id27" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>em:</strong> complete Phase 3 — posterior-GIG consolidation + hardening tests (R1-R3, T1/T1b/T3) (<a class="reference external" href="https://github.com/xshi19/normix/issues/56">#56</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/ff1f46232ffad22bd14cfe99693b7855a94ca389">ff1f462</a>)</p></li>
 <li><p><strong>em:</strong> consolidate posterior GIG map and b_post floor (R1, R2) (<a class="reference external" href="https://github.com/xshi19/normix/issues/55">#55</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/e0141514e71e38b6b48aa16bcae7c9fbd66545f9">e014151</a>)</p></li>
 </ul>
 </section>
-<section id="id21">
-<h3>Documentation<a class="headerlink" href="#id21" title="Link to this heading">#</a></h3>
+<section id="id28">
+<h3>Documentation<a class="headerlink" href="#id28" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>em:</strong> complete D2 cross-link fix and mark M1/M2/B1/B2/D1 done (<a class="reference external" href="https://github.com/xshi19/normix/issues/52">#52</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/ef2e2a861724d5b965eaf29518d463d603752473">ef2e2a8</a>)</p></li>
 <li><p><strong>plans:</strong> add EM robustness follow-ups plan from b_post-floor review (<a class="reference external" href="https://github.com/xshi19/normix/issues/48">#48</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/fbb0ad0ecfab6ddd75475243c3097806ad62f924">fbb0ad0</a>)</p></li>
@@ -759,68 +831,68 @@
 </ul>
 </section>
 </section>
-<section id="id22">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.5...v0.2.6">0.2.6</a> (2026-06-05)<a class="headerlink" href="#id22" title="Link to this heading">#</a></h2>
-<section id="id23">
-<h3>Bug Fixes<a class="headerlink" href="#id23" title="Link to this heading">#</a></h3>
+<section id="id29">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.5...v0.2.6">0.2.6</a> (2026-06-05)<a class="headerlink" href="#id29" title="Link to this heading">#</a></h2>
+<section id="id30">
+<h3>Bug Fixes<a class="headerlink" href="#id30" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>docs:</strong> flatten myst-nb cell_input inner highlight box (<a class="reference external" href="https://github.com/xshi19/normix/issues/43">#43</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/8f522f1613328c275bd1a6b16f20c3139d6ca501">8f522f1</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id24">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.4...v0.2.5">0.2.5</a> (2026-06-03)<a class="headerlink" href="#id24" title="Link to this heading">#</a></h2>
-<section id="id25">
-<h3>Bug Fixes<a class="headerlink" href="#id25" title="Link to this heading">#</a></h3>
+<section id="id31">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.4...v0.2.5">0.2.5</a> (2026-06-03)<a class="headerlink" href="#id31" title="Link to this heading">#</a></h2>
+<section id="id32">
+<h3>Bug Fixes<a class="headerlink" href="#id32" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>docs:</strong> remove nested box around code cells (<a class="reference external" href="https://github.com/xshi19/normix/issues/42">#42</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/6426e301c2125b6894c69125ef7de1e13c179a04">6426e30</a>)</p></li>
 </ul>
 </section>
-<section id="id26">
-<h3>Documentation<a class="headerlink" href="#id26" title="Link to this heading">#</a></h3>
+<section id="id33">
+<h3>Documentation<a class="headerlink" href="#id33" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>address Phase 3 review (DJ30, VG NaN repro, cross-family divergences) (<a class="reference external" href="https://github.com/xshi19/normix/issues/41">#41</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/a1c37799f967312ebb6260ac68ed4e4055cc860d">a1c3779</a>)</p></li>
 <li><p>author Phase 3 tutorial tree and site navigation (<a class="reference external" href="https://github.com/xshi19/normix/issues/39">#39</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/d637e7a3f31a1f37f2fae79ecef74cd5d245535a">d637e7a</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id27">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.3...v0.2.4">0.2.4</a> (2026-05-28)<a class="headerlink" href="#id27" title="Link to this heading">#</a></h2>
-<section id="id28">
-<h3>Documentation<a class="headerlink" href="#id28" title="Link to this heading">#</a></h3>
+<section id="id34">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.3...v0.2.4">0.2.4</a> (2026-05-28)<a class="headerlink" href="#id34" title="Link to this heading">#</a></h2>
+<section id="id35">
+<h3>Documentation<a class="headerlink" href="#id35" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>split internal knowledge into dev-notes/ (Phase 2) (<a class="reference external" href="https://github.com/xshi19/normix/issues/36">#36</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/7cbacbbf7624b9ab7eabfa2ddcf4a3cb46d0bf26">7cbacbb</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id29">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.2...v0.2.3">0.2.3</a> (2026-05-27)<a class="headerlink" href="#id29" title="Link to this heading">#</a></h2>
-<section id="id30">
-<h3>Features<a class="headerlink" href="#id30" title="Link to this heading">#</a></h3>
+<section id="id36">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.2...v0.2.3">0.2.3</a> (2026-05-27)<a class="headerlink" href="#id36" title="Link to this heading">#</a></h2>
+<section id="id37">
+<h3>Features<a class="headerlink" href="#id37" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>finance:</strong> Phase D CVaR layer with Univariate* projection (<a class="reference external" href="https://github.com/xshi19/normix/issues/33">#33</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/c1ed42247a82791c7bbf81eea697c5ba05d7aa59">c1ed422</a>)</p></li>
 </ul>
 </section>
-<section id="id31">
-<h3>Documentation<a class="headerlink" href="#id31" title="Link to this heading">#</a></h3>
+<section id="id38">
+<h3>Documentation<a class="headerlink" href="#id38" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>bootstrap MyST-nb infrastructure and Kami theme (Phase 1) (<a class="reference external" href="https://github.com/xshi19/normix/issues/35">#35</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/1c3563d08b39ab426ac742b10a4f1a2a1e791f17">1c3563d</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id32">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.1...v0.2.2">0.2.2</a> (2026-05-24)<a class="headerlink" href="#id32" title="Link to this heading">#</a></h2>
-<section id="id33">
-<h3>Features<a class="headerlink" href="#id33" title="Link to this heading">#</a></h3>
+<section id="id39">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/compare/v0.2.1...v0.2.2">0.2.2</a> (2026-05-24)<a class="headerlink" href="#id39" title="Link to this heading">#</a></h2>
+<section id="id40">
+<h3>Features<a class="headerlink" href="#id40" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>distributions:</strong> add cdf/ppf with pure-JAX PINV (<a class="reference external" href="https://github.com/xshi19/normix/issues/31">#31</a>) (<a class="reference external" href="https://github.com/xshi19/normix/commit/d73c5fcfa7cdbd319e1d1119b8798606f6a163a2">d73c5fc</a>)</p></li>
 </ul>
 </section>
 </section>
-<section id="id34">
-<h2><a class="reference external" href="https://github.com/xshi19/normix/releases/tag/v0.2.1">0.2.1</a> (2026-05-17)<a class="headerlink" href="#id34" title="Link to this heading">#</a></h2>
-<section id="id35">
-<h3>Features<a class="headerlink" href="#id35" title="Link to this heading">#</a></h3>
+<section id="id41">
+<h2><a class="reference external" href="https://github.com/xshi19/normix/releases/tag/v0.2.1">0.2.1</a> (2026-05-17)<a class="headerlink" href="#id41" title="Link to this heading">#</a></h2>
+<section id="id42">
+<h3>Features<a class="headerlink" href="#id42" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>add data for testing (<a class="reference external" href="https://github.com/xshi19/normix/commit/5e2a0a8b06597810474c8f69e40517790ca41409">5e2a0a8</a>)</p></li>
 <li><p>add SP500 return sample for testing (<a class="reference external" href="https://github.com/xshi19/normix/commit/9a44bcbd705b81cf61c97facf68667e851cced7c">9a44bcb</a>)</p></li>
@@ -873,8 +945,8 @@
 <li><p><strong>utils:</strong> lazy-load plotting helpers so matplotlib is optional (<a class="reference external" href="https://github.com/xshi19/normix/commit/776bc7089bb8b0772b0dfa0ef9cc76cfc9083659">776bc70</a>)</p></li>
 </ul>
 </section>
-<section id="id36">
-<h3>Bug Fixes<a class="headerlink" href="#id36" title="Link to this heading">#</a></h3>
+<section id="id43">
+<h3>Bug Fixes<a class="headerlink" href="#id43" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>em:</strong> default m_step_backend to cpu, set cpu e_step for GH fit (<a class="reference external" href="https://github.com/xshi19/normix/commit/6e1429d0dd66bb1e5406a4b7def9215918fcc2b9">6e1429d</a>)</p></li>
 <li><p><strong>gh:</strong> stabilize EM and warm-start; perf(em) CPU E-step for VG/NInvG (<a class="reference external" href="https://github.com/xshi19/normix/commit/77d984198dd787a190432f324c2422642fa820b8">77d9841</a>)</p></li>
@@ -887,16 +959,16 @@
 <li><p><strong>variance_gamma:</strong> handle PDF at x=μ (q=0) correctly (<a class="reference external" href="https://github.com/xshi19/normix/commit/0712d00f83faeb356dfef7c8fc494a68e505db04">0712d00</a>)</p></li>
 </ul>
 </section>
-<section id="id37">
-<h3>Performance<a class="headerlink" href="#id37" title="Link to this heading">#</a></h3>
+<section id="id44">
+<h3>Performance<a class="headerlink" href="#id44" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>em:</strong> CPU digamma Newton for Gamma/InvGamma from_expectation (<a class="reference external" href="https://github.com/xshi19/normix/commit/56f079a2b24bd516f08e3508208f5265f62f39b5">56f079a</a>)</p></li>
 <li><p><strong>em:</strong> scan-based IncrementalEMFitter and Phase 5 benchmarks (<a class="reference external" href="https://github.com/xshi19/normix/commit/a9bf108b850a6f59611e179646c895a7df79a586">a9bf108</a>)</p></li>
 <li><p><strong>solver:</strong> stable jitted Newton for GIG warm-start and Gamma digamma (<a class="reference external" href="https://github.com/xshi19/normix/commit/1a9c5d5ea5ef6571bd553ea25fc1fb90a503a2ee">1a9c5d5</a>)</p></li>
 </ul>
 </section>
-<section id="id38">
-<h3>Refactoring<a class="headerlink" href="#id38" title="Link to this heading">#</a></h3>
+<section id="id45">
+<h3>Refactoring<a class="headerlink" href="#id45" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>add theta0/maxiter/tol to fit_mle; remove long inline derivation comments (<a class="reference external" href="https://github.com/xshi19/normix/commit/db780acc980c3a6be840a46a43f298c66c766229">db780ac</a>)</p></li>
 <li><p><strong>AGENTS.md:</strong> streamline content and enhance design philosophy section; remove ROADMAP.md and project-overview.mdc (<a class="reference external" href="https://github.com/xshi19/normix/commit/cd16009b6b61204ecb16569f51eb44815dad1c54">cd16009</a>)</p></li>
@@ -954,8 +1026,8 @@
 <li><p><strong>vg,nig,ninvg:</strong> replace GH delegation with analytical formulas (<a class="reference external" href="https://github.com/xshi19/normix/commit/836a214c58890f685732f7687c4191892f88258d">836a214</a>)</p></li>
 </ul>
 </section>
-<section id="id39">
-<h3>Documentation<a class="headerlink" href="#id39" title="Link to this heading">#</a></h3>
+<section id="id46">
+<h3>Documentation<a class="headerlink" href="#id46" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>add AGENTS.md and update project documentation (<a class="reference external" href="https://github.com/xshi19/normix/commit/448a311c4266ea316fb345590d6dbce1c0f853a3">448a311</a>)</p></li>
 <li><p>add Appendix D — porting bessel.py to JAX without logbesselk (<a class="reference external" href="https://github.com/xshi19/normix/commit/2938d3185880cd9408e1ac0296358fd2356c4fa4">2938d31</a>)</p></li>
@@ -1083,78 +1155,87 @@
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">0.4.5 (2026-10-21)</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">0.5.0 (2026-12-07)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes">⚠ BREAKING CHANGES</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#features">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bug-fixes">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#performance">Performance</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#refactoring">Refactoring</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#documentation">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">0.4.4 (2026-10-20)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bug-fixes">Bug Fixes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">0.4.5 (2026-10-21)</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">0.4.3 (2026-10-20)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">0.4.4 (2026-10-20)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">0.4.2 (2026-10-19)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">0.4.3 (2026-10-20)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">0.4.1 (2026-10-18)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id9">Bug Fixes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id9">0.4.2 (2026-10-19)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id10">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id10">0.4.0 (2026-10-17)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#features">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id11">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id12">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id11">0.4.1 (2026-10-18)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id12">Bug Fixes</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id13">0.4.0 (2026-10-17)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id14">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id15">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id16">Documentation</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#chores">Chores</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id13">0.3.0 (2026-08-06)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes">⚠ BREAKING CHANGES</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id14">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id15">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#performance">Performance</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#refactoring">Refactoring</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id16">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id17">0.3.0 (2026-08-06)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id18">⚠ BREAKING CHANGES</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id19">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id20">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id21">Performance</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id22">Refactoring</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id23">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id17">0.2.7 (2026-06-25)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id18">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id19">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id20">Refactoring</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id21">Documentation</a></li>
-</ul>
-</li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id22">0.2.6 (2026-06-05)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id23">Bug Fixes</a></li>
-</ul>
-</li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id24">0.2.5 (2026-06-03)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id25">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id26">Documentation</a></li>
-</ul>
-</li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id27">0.2.4 (2026-05-28)</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id24">0.2.7 (2026-06-25)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id25">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id26">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id27">Refactoring</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id28">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id29">0.2.3 (2026-05-27)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id30">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id31">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id29">0.2.6 (2026-06-05)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id30">Bug Fixes</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id32">0.2.2 (2026-05-24)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id33">Features</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id31">0.2.5 (2026-06-03)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id32">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id33">Documentation</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id34">0.2.1 (2026-05-17)</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id35">Features</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id36">Bug Fixes</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id37">Performance</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id38">Refactoring</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id39">Documentation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id34">0.2.4 (2026-05-28)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id35">Documentation</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id36">0.2.3 (2026-05-27)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id37">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id38">Documentation</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id39">0.2.2 (2026-05-24)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id40">Features</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id41">0.2.1 (2026-05-17)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id42">Features</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id43">Bug Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id44">Performance</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id45">Refactoring</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id46">Documentation</a></li>
 </ul>
 </li>
 </ul>
