@@ -589,7 +589,8 @@ class TestEMSolverFailure:
         SolverDidNotConverge("not inverted"),
         ValueError("GIG domain"),
     ])
-    def test_cpu_gh_warm_failure_keeps_gig_and_continues(self, exc, monkeypatch):
+    def test_cpu_gh_warm_failure_is_solver_failed(self, exc, monkeypatch):
+        """A CPU GIG exception leaves the M-step and stops EM on the initial model."""
         from normix import GeneralizedHyperbolic
         from normix.distributions.generalized_inverse_gaussian import GIG
 
@@ -603,20 +604,18 @@ class TestEMSolverFailure:
             raise exc
 
         monkeypatch.setattr(GIG, "from_expectation", classmethod(fail))
-        updated = model.m_step_subordinator(model.e_step(X).eta, backend="cpu")
-        np.testing.assert_allclose(float(updated.p), 1.0)
-        np.testing.assert_allclose(float(updated.a), 1.0)
-        np.testing.assert_allclose(float(updated.b), 1.0)
+        with pytest.raises(type(exc), match=str(exc)):
+            model.m_step_subordinator(model.e_step(X).eta, backend="cpu")
         result = BatchEMFitter(
             max_iter=2, tol=1e-18, verbose=0,
             e_step_backend="jax", m_step_backend="cpu",
         ).fit(model, X)
-        assert result.solver_failed is False
+        assert result.solver_failed is True
+        assert result.converged is False
         assert result.diverged is False
-        assert result.n_iter == 2
-        np.testing.assert_allclose(float(result.model.p), 1.0)
-        np.testing.assert_allclose(float(result.model.a), 1.0)
-        np.testing.assert_allclose(float(result.model.b), 1.0)
+        assert result.n_iter == 1
+        for got, ref in zip(jax.tree.leaves(result.model), jax.tree.leaves(model), strict=True):
+            np.testing.assert_array_equal(np.asarray(got), np.asarray(ref))
 
     @pytest.mark.parametrize("factor", [False, True])
     @pytest.mark.parametrize("exc_type", [RuntimeError, TypeError, ValueError, SolverDidNotConverge])
@@ -634,17 +633,12 @@ class TestEMSolverFailure:
             raise error
 
         monkeypatch.setattr(GIG, "from_expectation", classmethod(fail))
-        if exc_type in (ValueError, SolverDidNotConverge):
-            actual = model.m_step_subordinator(eta, backend="cpu")
-            for got, expected in zip(jax.tree.leaves(actual), jax.tree.leaves(model), strict=True):
-                np.testing.assert_array_equal(got, expected)
-        else:
-            with pytest.raises(exc_type, match="injected GIG failure") as caught:
-                model.m_step_subordinator(eta, backend="cpu")
-            assert caught.value is error
+        with pytest.raises(exc_type, match="injected GIG failure") as caught:
+            model.m_step_subordinator(eta, backend="cpu")
+        assert caught.value is error
 
     def test_real_gig_domain_error_follows_solver_failure(self):
-        """An eager GIG moment-domain ValueError uses the item-2 paths."""
+        """An eager GIG moment-domain ValueError propagates from the GH M-step."""
         from types import SimpleNamespace
 
         from normix import GeneralizedHyperbolic
@@ -659,10 +653,8 @@ class TestEMSolverFailure:
             p=1.0, a=1.0, b=1.0,
         )
         eta = SimpleNamespace(E_log_Y=bad[0], E_inv_Y=bad[1], E_Y=bad[2])
-        kept = model.m_step_subordinator(eta, backend="cpu")
-        np.testing.assert_allclose(float(kept.p), 1.0)
-        np.testing.assert_allclose(float(kept.a), 1.0)
-        np.testing.assert_allclose(float(kept.b), 1.0)
+        with pytest.raises(ValueError, match="GIG.from_expectation"):
+            model.m_step_subordinator(eta, backend="cpu")
 
         init, X = _tiny_vg()
 

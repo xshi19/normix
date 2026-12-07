@@ -179,9 +179,10 @@ Neither is an uninverted η. `grad_norm` still stores the full
 residual, multiplier included. The same free-residual test replaces
 jaxopt's φ-gradient norm, which is the false stop on an exp bound.
 Eager calls raise `SolverDidNotConverge`. Inside `jit` the natural
-parameters are NaN. A CPU GH warm start that fails keeps the previous
-GIG and EM continues. A non-finite JAX solve stays non-finite so EM
-can set `solver_failed`.
+parameters are NaN. A failed CPU GH warm start raises the same
+exception. Batch EM sets `solver_failed` and keeps the last finite
+model. A non-finite JAX solve stays non-finite so EM can set
+`solver_failed`.
 
 When `theta0` is **not** provided, `GeneralizedInverseGaussian.from_expectation`
 runs `solve_bregman_multistart` on the η-rescaled problem, with seeds
