@@ -8,7 +8,7 @@ mystnb:
   execution_timeout: 180
 ---
 
-# InverseGamma
+# Inverse Gamma distribution in JAX
 
 The **Inverse Gamma** distribution on $(0, \infty)$ with shape $\alpha > 0$ and
 rate $\beta > 0$:

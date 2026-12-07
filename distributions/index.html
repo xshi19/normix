@@ -14,7 +14,7 @@
 <meta property="og:description" content="One compact reference page per distribution — a density picture, the three parametrizations, and a ten-line usage recipe. Think of it as the scipy.stats-style index for the Generalized Hyperbolic f..." />
 <meta name="description" content="One compact reference page per distribution — a density picture, the three parametrizations, and a ten-line usage recipe. Think of it as the scipy.stats-style index for the Generalized Hyperbolic f..." />
 
-    <title>Distribution gallery &#8212; normix — Generalized Hyperbolic distributions in JAX</title>
+    <title>Distribution gallery &#8212; normix</title>
   
   
   
@@ -144,7 +144,7 @@
   
   
   
-    <p class="title logo__title">normix — Generalized Hyperbolic distributions in JAX</p>
+    <p class="title logo__title">normix</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -188,15 +188,16 @@
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a class="current reference internal" href="#">Distribution gallery</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="gig.html">Generalized Inverse Gaussian (GIG) in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="gamma.html">Gamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="inverse_gamma.html">InverseGamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="inverse_gaussian.html">InverseGaussian</a></li>
-<li class="toctree-l2"><a class="reference internal" href="multivariate_normal.html">MultivariateNormal</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gamma.html">Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="inverse_gamma.html">Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="inverse_gaussian.html">Inverse Gaussian distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gamma.html">NormalInverseGamma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="factor_variants.html">Factor variants</a></li>
+<li class="toctree-l2"><a class="reference internal" href="scipy_conversion.html">Parameter conversion to SciPy</a></li>
 </ul>
 </details></li>
 </ul>
@@ -487,7 +488,7 @@
 <h1>Distribution gallery<a class="headerlink" href="#distribution-gallery" title="Link to this heading">#</a></h1>
 <p>One compact reference page per distribution — a density picture, the three
 parametrizations, and a ten-line usage recipe. Think of it as the
-<code class="docutils literal notranslate"><span class="pre">scipy.stats</span></code>-style index for the Generalized Hyperbolic family: a direct,
+<a class="reference external" href="https://docs.scipy.org/doc/scipy/"><code class="docutils literal notranslate"><span class="pre">scipy.stats</span></code></a>-style index for the Generalized Hyperbolic family: a direct,
 linkable answer to <em>“what does this distribution look like and how do I use
 it?”</em></p>
 <p>The pages are ordered to narrate the family tree. The
@@ -500,6 +501,7 @@ subordinators produces the normal variance-mean mixtures — <a class="reference
 all-encompassing <a class="reference internal" href="generalized_hyperbolic.html"><span class="doc">GeneralizedHyperbolic</span></a>. The
 <a class="reference internal" href="factor_variants.html"><span class="doc">factor variants</span></a> swap the dense covariance for a
 low-rank-plus-diagonal structure.</p>
+<p>For the equivalent <code class="docutils literal notranslate"><span class="pre">scipy.stats</span></code> calls, see <a class="reference internal" href="scipy_conversion.html"><span class="doc">Parameter conversion to SciPy</span></a>.</p>
 <div class="cell tag_hide-input docutils container">
 <details class="admonition hide above-input">
 <summary aria-label="Toggle hidden content">

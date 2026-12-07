@@ -7,14 +7,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta property="og:title" content="Gamma" />
+<meta property="og:title" content="Gamma distribution in JAX" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/distributions/gamma.html" />
 <meta property="og:site_name" content="normix" />
 <meta property="og:description" content="The Gamma distribution on(0, \infty) with shape\alpha &gt; 0 and rate\beta &gt; 0: f(x \mid \alpha, \beta) = \frac{\beta^\alpha}{\Gamma(\alpha)}\, x^{\alpha-1} e^{-\beta x}, \qquad x &gt; 0. It is ..." />
 <meta name="description" content="The Gamma distribution on(0, \infty) with shape\alpha &gt; 0 and rate\beta &gt; 0: f(x \mid \alpha, \beta) = \frac{\beta^\alpha}{\Gamma(\alpha)}\, x^{\alpha-1} e^{-\beta x}, \qquad x &gt; 0. It is ..." />
 
-    <title>Gamma &#8212; normix — Generalized Hyperbolic distributions in JAX</title>
+    <title>Gamma distribution in JAX &#8212; normix</title>
   
   
   
@@ -65,7 +65,7 @@
     <link rel="canonical" href="https://xshi19.github.io/normix/distributions/gamma.html" />
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="InverseGamma" href="inverse_gamma.html" />
+    <link rel="next" title="Inverse Gamma distribution in JAX" href="inverse_gamma.html" />
     <link rel="prev" title="Generalized Inverse Gaussian (GIG) in JAX" href="gig.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
@@ -144,7 +144,7 @@
   
   
   
-    <p class="title logo__title">normix — Generalized Hyperbolic distributions in JAX</p>
+    <p class="title logo__title">normix</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -188,15 +188,16 @@
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Distribution gallery</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="gig.html">Generalized Inverse Gaussian (GIG) in JAX</a></li>
-<li class="toctree-l2 current active"><a class="current reference internal" href="#">Gamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="inverse_gamma.html">InverseGamma</a></li>
-<li class="toctree-l2"><a class="reference internal" href="inverse_gaussian.html">InverseGaussian</a></li>
-<li class="toctree-l2"><a class="reference internal" href="multivariate_normal.html">MultivariateNormal</a></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="inverse_gamma.html">Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="inverse_gaussian.html">Inverse Gaussian distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gamma.html">NormalInverseGamma</a></li>
+<li class="toctree-l2"><a class="reference internal" href="normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="factor_variants.html">Factor variants</a></li>
+<li class="toctree-l2"><a class="reference internal" href="scipy_conversion.html">Parameter conversion to SciPy</a></li>
 </ul>
 </details></li>
 </ul>
@@ -461,7 +462,7 @@
               
 
 <div id="jb-print-docs-body" class="onlyprint">
-    <h1>Gamma</h1>
+    <h1>Gamma distribution in JAX</h1>
     <!-- Table of contents -->
     <div id="print-main-content">
         <div id="jb-print-toc">
@@ -486,8 +487,8 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section class="tex2jax_ignore mathjax_ignore" id="gamma">
-<h1>Gamma<a class="headerlink" href="#gamma" title="Link to this heading">#</a></h1>
+  <section class="tex2jax_ignore mathjax_ignore" id="gamma-distribution-in-jax">
+<h1>Gamma distribution in JAX<a class="headerlink" href="#gamma-distribution-in-jax" title="Link to this heading">#</a></h1>
 <p>The <strong>Gamma</strong> distribution on <span class="math notranslate nohighlight">\((0, \infty)\)</span> with shape <span class="math notranslate nohighlight">\(\alpha &gt; 0\)</span> and rate
 <span class="math notranslate nohighlight">\(\beta &gt; 0\)</span>:</p>
 <div class="math notranslate nohighlight">
@@ -628,7 +629,7 @@ fit (a,b):    2.501355473646757 1.5000528913010398
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">InverseGamma</p>
+        <p class="prev-next-title">Inverse Gamma distribution in JAX</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

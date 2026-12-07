@@ -8,7 +8,7 @@ mystnb:
   execution_timeout: 180
 ---
 
-# Gamma
+# Gamma distribution in JAX
 
 The **Gamma** distribution on $(0, \infty)$ with shape $\alpha > 0$ and rate
 $\beta > 0$:
