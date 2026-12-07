@@ -3348,12 +3348,10 @@ underflow to zero when the Mahalanobis norm is below about <span class="math not
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step">
 <span class="sig-name descname"><span class="pre">m_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#GeneralizedHyperbolic.m_step"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step" title="Link to this definition">#</a></dt>
-<dd><p>Full M-step with warm-started + sanity-checked subordinator solve.</p>
-<p>Overrides the base <code class="docutils literal notranslate"><span class="pre">cls.from_expectation(eta)</span></code> because the GIG
-solver benefits substantially from warm-starting at the current
-<span class="math notranslate nohighlight">\(\theta\)</span> and from a fall-back when the solver wanders into
-unsane regions; both are managed by
-<a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step_subordinator" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step_subordinator"><code class="xref py py-meth docutils literal notranslate"><span class="pre">m_step_subordinator()</span></code></a>.</p>
+<dd><p>Full M-step with a warm-started subordinator solve.</p>
+<p>Overrides <code class="docutils literal notranslate"><span class="pre">from_expectation</span></code> so the GIG solve starts at the
+current <span class="math notranslate nohighlight">\(\theta\)</span>. A finite solve outside the clamp keeps
+the current subordinator. A failed solve propagates.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic"><em>GeneralizedHyperbolic</em></a></p>
@@ -3365,10 +3363,11 @@ unsane regions; both are managed by
 <dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step_subordinator">
 <span class="sig-name descname"><span class="pre">m_step_subordinator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#GeneralizedHyperbolic.m_step_subordinator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step_subordinator" title="Link to this definition">#</a></dt>
 <dd><p>Warm-start the GIG solve from the current subordinator.</p>
-<p>On CPU, <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code> or <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> keeps this GIG
-and EM continues. Other exceptions propagate.
-A finite solve outside the clamp does the same.
-A non-finite JAX solve is left in place so EM can set
+<p><a class="reference internal" href="fitting.html#normix.fitting.solvers.SolverDidNotConverge" title="normix.fitting.solvers.SolverDidNotConverge"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code></a> and
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> propagate. Batch EM records them as
+<code class="docutils literal notranslate"><span class="pre">solver_failed</span></code> and keeps the last finite model.
+A finite solve outside the clamp keeps this GIG.
+A non-finite JAX solve stays non-finite so EM can set
 <code class="docutils literal notranslate"><span class="pre">solver_failed</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
@@ -3534,10 +3533,9 @@ optimisation with the same sanity-check fall-back as the standard
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.m_step">
 <span class="sig-name descname"><span class="pre">m_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#FactorGeneralizedHyperbolic.m_step"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.m_step" title="Link to this definition">#</a></dt>
-<dd><p>Full M-step with warm-started, sanity-checked GIG solve.</p>
-<p>Mirrors <a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GeneralizedHyperbolic.m_step()</span></code></a>: do the closed-form
-factor M-step first, then run the subordinator update with
-warm-start and fall-back.</p>
+<dd><p>Full M-step with a warm-started GIG solve.</p>
+<p>Mirrors <a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GeneralizedHyperbolic.m_step()</span></code></a>. The closed-form
+factor update runs first. A failed GIG solve propagates.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic" title="normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic"><em>FactorGeneralizedHyperbolic</em></a></p>
@@ -3549,10 +3547,11 @@ warm-start and fall-back.</p>
 <dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.m_step_subordinator">
 <span class="sig-name descname"><span class="pre">m_step_subordinator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#FactorGeneralizedHyperbolic.m_step_subordinator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.m_step_subordinator" title="Link to this definition">#</a></dt>
 <dd><p>Warm-start the GIG solve from the current subordinator.</p>
-<p>On CPU, <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code> or <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> keeps this GIG
-and EM continues. Other exceptions propagate.
-A finite solve outside the clamp does the same.
-A non-finite JAX solve is left in place so EM can set
+<p><a class="reference internal" href="fitting.html#normix.fitting.solvers.SolverDidNotConverge" title="normix.fitting.solvers.SolverDidNotConverge"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code></a> and
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> propagate. Batch EM records them as
+<code class="docutils literal notranslate"><span class="pre">solver_failed</span></code> and keeps the last finite model.
+A finite solve outside the clamp keeps this GIG.
+A non-finite JAX solve stays non-finite so EM can set
 <code class="docutils literal notranslate"><span class="pre">solver_failed</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>

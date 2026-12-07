@@ -451,7 +451,6 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.eta</span><span class="w"> </span><span class="kn">import</span> <span class="n">_pack_gig_eta</span><span class="p">,</span> <span class="n">_unpack_gig_eta</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">SolverDidNotConverge</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.generalized_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">_log_gig_partition_ratio</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.exponential_family</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExponentialFamily</span>
@@ -658,10 +657,9 @@
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Fit GIG subordinator from :math:`(E[\log Y], E[1/Y], E[Y])`.</span>
 
 <span class="sd">        Forwards ``theta0`` (warm-start), ``backend``, ``method``, and</span>
-<span class="sd">        ``maxiter`` to :meth:`GIG.from_expectation`. Exceptions propagate</span>
-<span class="sd">        from this constructor. The CPU EM instance path in</span>
-<span class="sd">        :meth:`GeneralizedHyperbolic.m_step_subordinator` retains its</span>
-<span class="sd">        previous subordinator on ``SolverDidNotConverge`` or ``ValueError``.</span>
+<span class="sd">        ``maxiter`` to :meth:`GIG.from_expectation`.</span>
+<span class="sd">        :class:`~normix.fitting.solvers.SolverDidNotConverge` and</span>
+<span class="sd">        ``ValueError`` propagate to the caller.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.generalized_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">GIG</span>
         <span class="k">return</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span>
@@ -825,13 +823,11 @@
 <div class="viewcode-block" id="GeneralizedHyperbolic.m_step">
 <a class="viewcode-back" href="../../../api/distributions.html#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.m_step">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">m_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;GeneralizedHyperbolic&quot;</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Full M-step with warm-started + sanity-checked subordinator solve.</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Full M-step with a warm-started subordinator solve.</span>
 
-<span class="sd">        Overrides the base ``cls.from_expectation(eta)`` because the GIG</span>
-<span class="sd">        solver benefits substantially from warm-starting at the current</span>
-<span class="sd">        :math:`\theta` and from a fall-back when the solver wanders into</span>
-<span class="sd">        unsane regions; both are managed by</span>
-<span class="sd">        :meth:`m_step_subordinator`.</span>
+<span class="sd">        Overrides ``from_expectation`` so the GIG solve starts at the</span>
+<span class="sd">        current :math:`\theta`. A finite solve outside the clamp keeps</span>
+<span class="sd">        the current subordinator. A failed solve propagates.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">m_step_normal</span><span class="p">(</span><span class="n">eta</span><span class="p">)</span><span class="o">.</span><span class="n">m_step_subordinator</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
 
@@ -841,10 +837,11 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">m_step_subordinator</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;GeneralizedHyperbolic&quot;</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Warm-start the GIG solve from the current subordinator.</span>
 
-<span class="sd">        On CPU, ``SolverDidNotConverge`` or ``ValueError`` keeps this GIG</span>
-<span class="sd">        and EM continues. Other exceptions propagate.</span>
-<span class="sd">        A finite solve outside the clamp does the same.</span>
-<span class="sd">        A non-finite JAX solve is left in place so EM can set</span>
+<span class="sd">        :class:`~normix.fitting.solvers.SolverDidNotConverge` and</span>
+<span class="sd">        ``ValueError`` propagate. Batch EM records them as</span>
+<span class="sd">        ``solver_failed`` and keeps the last finite model.</span>
+<span class="sd">        A finite solve outside the clamp keeps this GIG.</span>
+<span class="sd">        A non-finite JAX solve stays non-finite so EM can set</span>
 <span class="sd">        ``solver_failed``.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.generalized_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">GIG</span>
@@ -857,16 +854,12 @@
         <span class="n">current_gig</span> <span class="o">=</span> <span class="n">GIG</span><span class="p">(</span><span class="n">p</span><span class="o">=</span><span class="n">j</span><span class="o">.</span><span class="n">p</span><span class="p">,</span> <span class="n">a</span><span class="o">=</span><span class="n">j</span><span class="o">.</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="o">=</span><span class="n">j</span><span class="o">.</span><span class="n">b</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">backend</span> <span class="o">==</span> <span class="s1">&#39;cpu&#39;</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">gig_new</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span>
-                    <span class="n">gig_eta</span><span class="p">,</span>
-                    <span class="n">theta0</span><span class="o">=</span><span class="n">current_gig</span><span class="o">.</span><span class="n">natural_params</span><span class="p">(),</span>
-                    <span class="n">backend</span><span class="o">=</span><span class="s1">&#39;cpu&#39;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">,</span> <span class="n">maxiter</span><span class="o">=</span><span class="n">maxiter</span><span class="p">,</span>
-                <span class="p">)</span>
-            <span class="k">except</span> <span class="p">(</span><span class="n">SolverDidNotConverge</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
-                <span class="n">gig_new</span> <span class="o">=</span> <span class="n">current_gig</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">gig_new</span> <span class="o">=</span> <span class="n">_cpu_gig_or_previous</span><span class="p">(</span><span class="n">gig_new</span><span class="p">,</span> <span class="n">current_gig</span><span class="p">)</span>
+            <span class="n">gig_new</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span>
+                <span class="n">gig_eta</span><span class="p">,</span>
+                <span class="n">theta0</span><span class="o">=</span><span class="n">current_gig</span><span class="o">.</span><span class="n">natural_params</span><span class="p">(),</span>
+                <span class="n">backend</span><span class="o">=</span><span class="s1">&#39;cpu&#39;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">,</span> <span class="n">maxiter</span><span class="o">=</span><span class="n">maxiter</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="n">gig_new</span> <span class="o">=</span> <span class="n">_cpu_gig_or_previous</span><span class="p">(</span><span class="n">gig_new</span><span class="p">,</span> <span class="n">current_gig</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">gig_new</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span>
                 <span class="n">gig_eta</span><span class="p">,</span>
@@ -1145,11 +1138,10 @@
 <div class="viewcode-block" id="FactorGeneralizedHyperbolic.m_step">
 <a class="viewcode-back" href="../../../api/distributions.html#normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.m_step">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">m_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;FactorGeneralizedHyperbolic&quot;</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Full M-step with warm-started, sanity-checked GIG solve.</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Full M-step with a warm-started GIG solve.</span>
 
-<span class="sd">        Mirrors :meth:`GeneralizedHyperbolic.m_step`: do the closed-form</span>
-<span class="sd">        factor M-step first, then run the subordinator update with</span>
-<span class="sd">        warm-start and fall-back.</span>
+<span class="sd">        Mirrors :meth:`GeneralizedHyperbolic.m_step`. The closed-form</span>
+<span class="sd">        factor update runs first. A failed GIG solve propagates.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">m_step_normal</span><span class="p">(</span><span class="n">eta</span><span class="p">)</span><span class="o">.</span><span class="n">m_step_subordinator</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span></div>
 
@@ -1159,10 +1151,11 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">m_step_subordinator</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eta</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;FactorGeneralizedHyperbolic&quot;</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Warm-start the GIG solve from the current subordinator.</span>
 
-<span class="sd">        On CPU, ``SolverDidNotConverge`` or ``ValueError`` keeps this GIG</span>
-<span class="sd">        and EM continues. Other exceptions propagate.</span>
-<span class="sd">        A finite solve outside the clamp does the same.</span>
-<span class="sd">        A non-finite JAX solve is left in place so EM can set</span>
+<span class="sd">        :class:`~normix.fitting.solvers.SolverDidNotConverge` and</span>
+<span class="sd">        ``ValueError`` propagate. Batch EM records them as</span>
+<span class="sd">        ``solver_failed`` and keeps the last finite model.</span>
+<span class="sd">        A finite solve outside the clamp keeps this GIG.</span>
+<span class="sd">        A non-finite JAX solve stays non-finite so EM can set</span>
 <span class="sd">        ``solver_failed``.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.generalized_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">GIG</span>
@@ -1174,16 +1167,12 @@
         <span class="n">current_gig</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_subordinator</span>
 
         <span class="k">if</span> <span class="n">backend</span> <span class="o">==</span> <span class="s1">&#39;cpu&#39;</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">gig_new</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span>
-                    <span class="n">gig_eta</span><span class="p">,</span>
-                    <span class="n">theta0</span><span class="o">=</span><span class="n">current_gig</span><span class="o">.</span><span class="n">natural_params</span><span class="p">(),</span>
-                    <span class="n">backend</span><span class="o">=</span><span class="s1">&#39;cpu&#39;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">,</span> <span class="n">maxiter</span><span class="o">=</span><span class="n">maxiter</span><span class="p">,</span>
-                <span class="p">)</span>
-            <span class="k">except</span> <span class="p">(</span><span class="n">SolverDidNotConverge</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
-                <span class="n">gig_new</span> <span class="o">=</span> <span class="n">current_gig</span>
-            <span class="k">else</span><span class="p">:</span>
-                <span class="n">gig_new</span> <span class="o">=</span> <span class="n">_cpu_gig_or_previous</span><span class="p">(</span><span class="n">gig_new</span><span class="p">,</span> <span class="n">current_gig</span><span class="p">)</span>
+            <span class="n">gig_new</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span>
+                <span class="n">gig_eta</span><span class="p">,</span>
+                <span class="n">theta0</span><span class="o">=</span><span class="n">current_gig</span><span class="o">.</span><span class="n">natural_params</span><span class="p">(),</span>
+                <span class="n">backend</span><span class="o">=</span><span class="s1">&#39;cpu&#39;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="n">method</span><span class="p">,</span> <span class="n">maxiter</span><span class="o">=</span><span class="n">maxiter</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="n">gig_new</span> <span class="o">=</span> <span class="n">_cpu_gig_or_previous</span><span class="p">(</span><span class="n">gig_new</span><span class="p">,</span> <span class="n">current_gig</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">gig_new</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span>
                 <span class="n">gig_eta</span><span class="p">,</span>
