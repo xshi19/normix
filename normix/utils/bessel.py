@@ -32,11 +32,8 @@ from normix.utils.constants import (
 # stop_gradient; the log-sum-exp identity is then exact for that geometry,
 # so jax.grad / jax.hessian of log_kv are cumulants of the discrete measure.
 #
-# The centered exponent is evaluated cancellation-free:
-#   g_c(x) = ν x − [((κ+ν)/2) expm1(x) + ((κ−ν)/2) expm1(−x)],
-#   κ−ν = z²/(κ+ν)  (ν ≥ 0; mirror for ν < 0).
-# C's grouping κ·2sinh²(x/2)+ν sinh x cancels in the left tail when κ≈ν
-# and is not used.
+# In the centered exponent, z(cosh(u0+x) - cosh(u0)) is evaluated as
+# 2 z sinh(u0+x/2) sinh(x/2), with the exponential factors combined in log space.
 
 if BESSEL_QUAD_NODES % 2 != 0:
     raise ValueError("BESSEL_QUAD_NODES must be even (two equal GL panels)")
@@ -152,7 +149,7 @@ def _as_arrays(v, z, xp):
     v = xp.broadcast_to(v, shape)
     z = xp.broadcast_to(z, shape)
     tiny = xp.asarray(np.finfo(np.float64).tiny, dtype=xp.float64)
-    z = xp.maximum(z, tiny)
+    z = xp.where(z < tiny, tiny, z)
     return v, z
 
 
@@ -172,34 +169,28 @@ def _ab_coeffs(v, z, xp):
     return kappa, a, b
 
 
-def _g_k(x, v, a, b, k, xp):
-    r""":math:`g_c(x) + k x` for a scalar or broadcast array tilt ``k``."""
-    # Clip so window-search doubling cannot overflow expm1; at |x|=700 the
-    # exponent is already far below −P.
-    x = xp.clip(x, -700.0, 700.0)
-    combo = a * xp.expm1(x) + b * xp.expm1(-x)
-    return (v + k) * x - combo
-
-
-def _edge(v, a, b, side, k, P: float, xp, n_iters: int):
+def _edge(v, a, b, side, k, P: float, xp, n_iters: int, *, log_coeff=None):
     r"""Outer :math:`s>0` such that :math:`g_k(\mathrm{side}\cdot s) \le -P`.
 
-    Since :math:`g_k(x)=g_c(x)+kx`, the edge grows with :math:`k` on the
-    right and with :math:`-k` on the left; ``side`` and ``k`` may broadcast.
+    The growing exponential has coefficient :math:`z e^{\mathrm{side}\,u_0}/2`.
+    Its logarithm remains representable when the coefficient underflows.
     """
-    hi_max = xp.asarray(BESSEL_WINDOW_HI_MAX, dtype=xp.float64)
-    drop = xp.asarray(-P, dtype=xp.float64)
-    tiny = xp.asarray(np.finfo(np.float64).tiny, dtype=xp.float64)
-    # Right tail ~ a e^{x}, left ~ b e^{-x}.
     coeff = xp.where(side > 0.0, a, b)
-    hi = xp.minimum(
-        xp.maximum(xp.log1p(P / xp.maximum(coeff, tiny)), 1.0),
-        hi_max,
-    )
+    other = xp.where(side > 0.0, b, a)
+    hi_max = BESSEL_WINDOW_HI_MAX
+    if log_coeff is None:
+        log_coeff = xp.where(coeff > 0, xp.log(xp.where(coeff > 0, coeff, 1.0)), -np.inf)
+    else:
+        hi_max *= 2  # The centered window can span both tails in u.
+    hi = xp.clip(xp.logaddexp(0.0, np.log(P) - log_coeff), 1.0, hi_max)
+
+    def wider(s):
+        growth = xp.exp(xp.minimum(log_coeff + s, np.log(np.finfo(float).max)))
+        combo = (growth - other) * (-xp.expm1(-s))
+        return (v + k) * side * s - combo > -P
 
     def double_step(hi):
-        gk = _g_k(side * hi, v, a, b, k, xp)
-        return xp.minimum(xp.where(gk > drop, hi * 2.0, hi), hi_max)
+        return xp.minimum(xp.where(wider(hi), hi * 2.0, hi), hi_max)
 
     hi = _fori(_N_DOUBLE, double_step, hi, xp)
     lo = xp.zeros_like(hi)
@@ -207,9 +198,8 @@ def _edge(v, a, b, side, k, P: float, xp, n_iters: int):
     def bisect_step(carry):
         lo, hi = carry
         mid = 0.5 * (lo + hi)
-        gk = _g_k(side * mid, v, a, b, k, xp)
-        wider = gk > drop
-        return xp.where(wider, mid, lo), xp.where(wider, hi, mid)
+        grow = wider(mid)
+        return xp.where(grow, mid, lo), xp.where(grow, hi, mid)
 
     _, hi = _fori(n_iters, bisect_step, (lo, hi), xp)
     return hi
@@ -223,11 +213,15 @@ def _geometry(v, z, xp, *, log_drop: float, tilt: int, n_iters: int):
     Both searches share one leading axis.
     """
     kappa, a, b = _ab_coeffs(v, z, xp)
-    u0 = xp.arcsinh(v / z)
+    large = xp.abs(v) > z
+    u0 = xp.where(large, xp.sign(v) * (xp.log(kappa + xp.abs(v)) - xp.log(z)),
+                  xp.arcsinh(xp.where(large, 0.0, v) / z))
     side = xp.asarray([1.0, -1.0], dtype=xp.float64).reshape(
         (2,) + (1,) * kappa.ndim,
     )
-    edges = _edge(v, a, b, side, side * int(tilt), float(log_drop), xp, n_iters)
+    log_coeff = xp.log(z) - _LOG_TWO + side * u0
+    edges = _edge(v, a, b, side, side * int(tilt), float(log_drop), xp, n_iters,
+                  log_coeff=log_coeff)
     floor = xp.asarray(BESSEL_PANEL_FLOOR, dtype=xp.float64)
     x_lo = xp.minimum(-edges[1], -floor)
     x_hi = xp.maximum(edges[0], floor)
@@ -237,48 +231,66 @@ def _geometry(v, z, xp, *, log_drop: float, tilt: int, n_iters: int):
 def _nodes_and_logw(x_lo, x_hi, xp, n_nodes: int):
     r"""Two GL panels sharing the mode: :math:`[x_\mathrm{lo},0]\cup[0,x_\mathrm{hi}]`."""
     t, logw = _gl_nodes(xp, n_nodes)
-    jac_l = 0.5 * (-x_lo)
-    jac_r = 0.5 * x_hi
-    x_l = jac_l[..., None] * t + 0.5 * x_lo[..., None]
-    x_r = jac_r[..., None] * t + 0.5 * x_hi[..., None]
-    logw_l = logw + xp.log(jac_l)[..., None]
-    logw_r = logw + xp.log(jac_r)[..., None]
+
+    def panel(edge):
+        width = xp.abs(edge)
+        unresolved = xp.maximum(width - n_nodes // 2, 0.0)
+        a = 1.0 / xp.sqrt(1.0 + unresolved[..., None])
+        denom = xp.sqrt(a + (1.0 - a) * t**2)
+        jac = 0.5 * width
+        nodes = jac[..., None] * (t / denom) + 0.5 * edge[..., None]
+        weights = logw + xp.log((jac[..., None] * a) / denom**3)
+        return nodes, weights
+
+    x_l, logw_l = panel(x_lo)
+    x_r, logw_r = panel(x_hi)
     x = xp.concatenate([x_l, x_r], axis=-1)
     log_w = xp.concatenate([logw_l, logw_r], axis=-1)
     return x, log_w
 
 
-def _moments_from_weights(x, log_w, u0, xp):
-    r"""Cumulants of :math:`s=(x,\mathrm{expm1}(-x),\mathrm{expm1}(x))`.
+def _restore_scale(value, shift, xp):
+    """Apply a log scale even when its exponential exceeds float64 range."""
+    factor = xp.exp(0.25 * shift)
+    return (((value * factor) * factor) * factor) * factor
 
-    ``cov`` is the centered Gram :math:`R^\top R` with
-    :math:`R_i=\sqrt{p_i}\,(s_i-\bar s)`. Argument projections use
 
-    .. math::
+def _moments_from_weights(x, log_w, combo, kappa, z, u0, xp):
+    r"""Centered Gram of the sufficient statistics and argument projections.
 
-        w = 2\sinh(u_0 + x/2)\sinh(x/2) = \cosh(u_0+x)-\cosh u_0,
-
-    so :math:`\mathrm{Var}(w)` retains the :math:`O(1/z^2)` even component
-    that reconstructing ``cov`` from raw moments cancels. The grouping
-    :math:`\cosh u_0\cdot 2\sinh^2(x/2)+\sinh u_0\sinh x` is not used:
-    it cancels in the left tail when :math:`|u_0|` is large.
+    The columns of the Gram factor are :math:`\sqrt{p_i}(s_i-E[s])`.
+    Each column carries a log scale so both factors of a representable
+    cross moment survive the matrix product. ``combo`` holds
+    :math:`z(\cosh(u_0+x)-\cosh u_0)` on the same nodes.
     """
-    log_n = _logsumexp(log_w, xp, axis=-1, keepdims=True)
-    p = xp.exp(log_w - log_n)
-    s = xp.stack([x, xp.expm1(-x), xp.expm1(x)], axis=-1)
-    mean = xp.sum(p[..., None] * s, axis=-2)
-    r = xp.sqrt(p)[..., None] * (s - mean[..., None, :])
-    cov = xp.matmul(xp.swapaxes(r, -1, -2), r)
-    cov = 0.5 * (cov + xp.swapaxes(cov, -1, -2))
+    log_p = log_w - _logsumexp(log_w, xp, axis=-1, keepdims=True)
+    mag = -xp.expm1(-xp.abs(x)) * xp.sign(x)
+    s = xp.stack([x, -mag, mag], axis=-1)
+    growth = xp.stack([xp.zeros_like(x), xp.maximum(-x, 0.0), xp.maximum(x, 0.0)], axis=-1)
+    log_weights = log_p[..., None] + growth
+    shift = _stop_grad(xp.maximum(xp.max(log_weights, axis=-2), 0.0), xp)
+    mean = xp.sum(xp.exp(log_weights - shift[..., None, :]) * s, axis=-2)
 
-    half = 0.5 * x
-    w = 2.0 * xp.sinh(u0[..., None] + half) * xp.sinh(half)
-    ew = xp.sum(p * w, axis=-1)
-    dw = w - ew[..., None]
-    dx = x - mean[..., 0][..., None]
-    d_arg = -(xp.cosh(u0) + ew)
-    d2_arg = xp.sum(p * dw * dw, axis=-1)
-    d2_order_arg = -xp.sum(p * dx * dw, axis=-1)
+    half_log_p = 0.5 * log_p[..., None]
+    peak = xp.max(half_log_p + growth, axis=-2)
+    headroom = xp.clip(xp.max(peak, axis=-1, keepdims=True),
+                       0.0, 0.25 * np.log(np.finfo(float).max))
+    scale = _stop_grad(peak - headroom, xp)
+    r = (xp.exp(half_log_p + growth - scale[..., None, :]) * s
+         - xp.exp(half_log_p + (shift - scale)[..., None, :]) * mean[..., None, :])
+    cov = xp.matmul(xp.swapaxes(r, -1, -2), r)
+    cov = _restore_scale(cov, scale[..., None, :] + scale[..., :, None], xp)
+    mean = _restore_scale(mean, shift, xp)
+
+    p = xp.exp(log_p)
+    ew = xp.sum(p * combo, axis=-1)
+    dw = combo - ew[..., None]
+    dx = x - mean[..., 0, None]
+    d_arg = -(kappa + ew) / z
+    d2_arg = (xp.sqrt(xp.sum(p * dw * dw, axis=-1)) / z) ** 2
+    mixed = xp.sum(p * dx * dw, axis=-1)
+    mixed -= xp.where(u0 == 0.0, _stop_grad(mixed, xp), 0.0)
+    d2_order_arg = -mixed / z
     return mean, cov, d_arg, d2_arg, d2_order_arg
 
 
@@ -290,14 +302,14 @@ def _eval_quad(
     tilt: int = BESSEL_WINDOW_TILT,
     n_iters: int = BESSEL_WINDOW_ITERS,
 ):
-    r"""Return ``(log_k, u0, x, log_f)`` on frozen geometry.
+    r"""Evaluate the log integral and retain its nodes, weights and argument score.
 
     With ``scaled=True``, ``log_k`` includes the shift :math:`+z`.
     """
     v, z = _as_arrays(v, z, xp)
     v0 = _stop_grad(v, xp)
     z0 = _stop_grad(z, xp)
-    u0, kappa0, a0, b0, x_lo, x_hi = _geometry(
+    u0, kappa0, _, _, x_lo, x_hi = _geometry(
         v0, z0, xp, log_drop=log_drop, tilt=tilt, n_iters=n_iters,
     )
     if scaled:
@@ -307,25 +319,20 @@ def _eval_quad(
         x_lo = xp.maximum(x_lo, -radius)
         x_hi = xp.minimum(x_hi, radius)
     x, log_w = _nodes_and_logw(x_lo, x_hi, xp, n_nodes)
-    u0 = _stop_grad(u0, xp)
-    kappa0 = _stop_grad(kappa0, xp)
-    a0 = _stop_grad(a0, xp)
-    b0 = _stop_grad(b0, xp)
-    x = _stop_grad(x, xp)
-    log_w = _stop_grad(log_w, xp)
-    if scaled:
-        half = 0.5 * x
-        combo = (z0[..., None] * xp.sinh(u0[..., None] + half)) * (2.0 * xp.sinh(half))
-        offset = v0 * (v0 / (kappa0 + z0))
-    else:
-        combo = a0[..., None] * xp.expm1(x) + b0[..., None] * xp.expm1(-x)
-        offset = kappa0
+    half = 0.5 * x
+    mid = u0[..., None] + half
+    outward = xp.where(v0[..., None] >= 0.0, x, -x)
+    growth = xp.maximum(xp.maximum(outward, 0.0), -outward - 2.0 * xp.abs(u0[..., None]))
+    envelope = xp.exp((xp.log(kappa0 + xp.abs(v0)) - _LOG_TWO)[..., None] + growth)
+    combo = (envelope * xp.sign(mid) * (-xp.expm1(-2.0 * xp.abs(mid)))
+             * xp.sign(half) * (-xp.expm1(-xp.abs(x))))
+    offset = v0 * (v0 / (kappa0 + z0)) if scaled else kappa0
     scale = z / z0
     log_f = log_w + v[..., None] * x - scale[..., None] * combo
     log_n = _logsumexp(log_f, xp, axis=-1)
     log_two = xp.asarray(_LOG_TWO, dtype=xp.float64)
     log_k = v * u0 - scale * offset + log_n - log_two
-    return log_k, u0, x, log_f
+    return log_k, u0, x, log_f, combo, kappa0, z0
 
 
 def _log_kve(v, z) -> Array:
@@ -334,9 +341,9 @@ def _log_kve(v, z) -> Array:
 
 
 def _moments_xp(v, z, xp, **cfg) -> BesselMoments:
-    log_k, u0, x, log_f = _eval_quad(v, z, xp, **cfg)
+    log_k, u0, x, log_f, combo, kappa, z = _eval_quad(v, z, xp, **cfg)
     mean, cov, d_arg, d2_arg, d2_order_arg = _moments_from_weights(
-        x, log_f, u0, xp,
+        x, log_f, combo, kappa, z, u0, xp,
     )
     return BesselMoments(
         log_k=log_k, u0=u0, mean=mean, cov=cov,
@@ -379,16 +386,19 @@ def log_kv_moments(v, z, backend: str = 'jax') -> BesselMoments:
         \partial_\nu \log K = E[u], \qquad
         \partial_{\nu\nu} \log K = \mathrm{Var}(u) > 0.
 
-    Stated numerical domain: :math:`z \ge 10^{-10}` (GIG never asks below
-    ``GIG_DEGEN_THRESHOLD``), :math:`|\nu| \le 300` tested. The point
-    :math:`(\nu,z)=(0, 10^{-300})` is unresolved at 192 nodes.
+    The reference grid for the first two derivatives covers :math:`10^{-10} \le z
+    \le 10^8` and :math:`|\nu| \le 300`. For smaller arguments,
+    :func:`log_kv` describes the tested orders and first-derivative accuracy.
+    Moment fields can overflow independently. For example, at
+    :math:`\nu=1/2`, :math:`\partial_{zz}\log K=1/(2z^2)`.
 
     Parameters
     ----------
     v : scalar or array
         Order (any real; :math:`\nu=0` is an ordinary point).
     z : scalar or array
-        Argument (must be :math:`> 0`).
+        Positive argument. Subnormal inputs use the smallest normal float64
+        argument for all fields, including the derivative views.
     backend : 'jax' or 'cpu', optional
         Array backend. ``'jax'`` is JIT-able and differentiable; ``'cpu'``
         is the same sums in NumPy.
@@ -405,8 +415,8 @@ def log_kv_moments(v, z, backend: str = 'jax') -> BesselMoments:
 
     Notes
     -----
-    ``jax.grad(lambda z: log_kv(v, z))(z)`` equals ``d_arg``;
-    ``jax.grad`` with respect to ``v`` equals ``d_order``. Both are
+    At normal arguments, ``jax.grad(lambda z: log_kv(v, z))(z)`` equals ``d_arg``.
+    The order gradient equals ``d_order``. Both are
     derivatives of the frozen quadrature, not finite differences. GIG
     uses this bundle so :math:`\eta` and the Fisher come from one pass.
     """
@@ -426,7 +436,9 @@ def log_kv(v, z, backend: str = 'jax') -> jax.Array:
     v : scalar or array
         Order (any real; :math:`K_v = K_{-v}`; :math:`\nu=0` is ordinary).
     z : scalar or array
-        Argument (must be :math:`> 0`). Stated domain :math:`z \ge 10^{-10}`.
+        Positive argument. The lower evaluation limit is the smallest normal
+        float64, approximately :math:`2.225\times10^{-308}`. Positive subnormal
+        inputs return the value at that limit and have zero argument gradient.
     backend : str, optional
         ``'jax'`` (default) or ``'cpu'``. Both use the same quadrature;
         ``'jax'`` is JIT-able and differentiable.
@@ -439,9 +451,16 @@ def log_kv(v, z, backend: str = 'jax') -> jax.Array:
     Notes
     -----
     A 192-point Gauss–Legendre sum of the whole-line integrand for
-    :math:`K_\nu`. ``jax.grad`` with respect to ``z`` equals
+    :math:`K_\nu`. At normal arguments, ``jax.grad`` with respect to ``z`` equals
     :func:`log_kv_moments` ``d_arg``; with respect to ``v`` it equals
-    ``d_order``. Neither is a finite difference.
+    ``d_order``.
+
+    Tiny-argument tests reach the float64 floor at orders
+    :math:`0, 0.3, 0.5, 1, 2.5, -1.7, 50`. On that grid the nonzero orders
+    have relative errors below :math:`10^{-9}` in value and :math:`10^{-7}`
+    in representable first derivatives. At order zero the value and argument
+    derivative have relative errors below :math:`5\times10^{-10}` and
+    :math:`10^{-5}`, respectively.
 
     Examples
     --------

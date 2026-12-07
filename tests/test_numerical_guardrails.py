@@ -1,4 +1,4 @@
-"""Public GH-family regression cases NB-01 through NB-11."""
+"""Public GH-family regression cases NB-01 through NB-12."""
 
 import re
 from pathlib import Path
@@ -139,6 +139,15 @@ def test_divergent_gig_partitions():
     a = jnp.array([1., 1., 0., 1., -0.1])
     b = jnp.array([0., 0., 1., -0.1, 2.])
     assert np.isposinf(jax.jit(jax.vmap(_log_gig_partition))(p, a, b)).all()
+
+
+@pytest.mark.contract
+def test_nb12_nig_prior_log_moment():
+    model = NormalInverseGaussian.from_classical(
+        mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1), mu_ig=1., lam=1e-200,
+    )
+    np.testing.assert_allclose(model.compute_eta_from_model().E_log_Y, -459.2466557533477,
+                               rtol=1e-10)
 
 
 _truncated = pytest.mark.xfail(strict=True, reason="NB-03: PINV truncates tail mass")

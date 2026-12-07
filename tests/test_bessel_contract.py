@@ -316,6 +316,93 @@ def test_log_kv_tiny_z_no_clip(backend):
 
 
 @pytest.mark.contract
+@pytest.mark.parametrize("v, log_ref, dz_ref, dv_ref", [
+    (0.0,
+     [5.845003339141161, 5.871311932005239, 6.132601522201916, 6.537982733881035],
+     [-2.8943250481150954e+147, -2.8191723443959065e+151, -2.170925896099051e+197, -1.4474053577798814e+297],
+     [0.0, 0.0, 0.0, 0.0]),
+    (0.3,
+     [104.22692415315817, 106.99002626475102, 138.76570054806885, 207.84325333789022],
+     [-3e+149, -2.9999999999999998e+153, -3e+199, -2.9999999999999998e+299],
+     [342.57838690746667, 351.78872727944287, 457.7076415571689, 687.9661508565736]),
+    (0.5,
+     [172.91967332719815, 177.52484351318625, 230.48430065204928, 345.6135553017516],
+     [-5e+149, -5e+153, -5e+199, -4.9999999999999995e+299],
+     [344.11740110364536, 353.32774147562156, 459.2466557533477, 689.5051650527522]),
+    (1.0,
+     [345.38776394910684, 354.59810432108304, 460.51701859880916, 690.7755278982137],
+     [-1e+150, -1e+154, -1e+200, -9.999999999999999e+299],
+     [345.50369546476526, 354.71403583674146, 460.6329501144676, 690.8914594138721]),
+    (2.5,
+     [864.79381351408, 887.8196644440204, 1152.6169501383356, 1728.2632233868471],
+     [-2.5e+150, -2.5e+154, -2.5e+200, -2.4999999999999998e+300],
+     [346.78406777031205, 355.99440814228825, 461.9133224200143, 692.171831719419]),
+    (-1.7,
+     [587.5485940424666, 603.206172674826, 783.2683269469604, 1174.7077927559483],
+     [-1.7e+150, -1.7e+154, -1.7e+200, -1.6999999999999998e+300],
+     [-346.2894590045403, -355.4997993765165, -461.4187136542426, -691.6772229536472]),
+    (50.0,
+     [17447.918153249124, 17908.435171847934, 23204.380885734237, 34717.306350704464],
+     [-5e+151, -5e+155, -5.000000000000001e+201, -4.999999999999999e+301],
+     [349.9829008030947, 359.19324117507085, 465.11215545279697, 695.3706647522015]),
+])
+def test_tiny_z_reference(v, log_ref, dz_ref, dv_ref):
+    """70-digit mpmath values, argument recurrence and order derivatives."""
+    zs = np.array([1e-150, 1e-154, 1e-200, 1e-300])
+    vs = np.full_like(zs, v)
+    value, (dv, dz) = jax.jit(jax.vmap(jax.value_and_grad(log_kv, (0, 1))))(vs, zs)
+    mj = jax.jit(jax.vmap(log_kv_moments))(vs, zs)
+    with np.errstate(over="ignore"):
+        mc = log_kv_moments(vs, zs, backend="cpu")
+    for got in (value, mj.log_k, mc.log_k):
+        np.testing.assert_allclose(got, log_ref, rtol=5e-10 if v == 0 else 1e-9)
+    for got in (dv, mj.d_order, mc.d_order):
+        np.testing.assert_allclose(got, dv_ref, rtol=1e-7, atol=1e-12)
+    for got in (dz, mj.d_arg, mc.d_arg):
+        np.testing.assert_allclose(got, dz_ref, rtol=1e-5 if v == 0 else 1e-7)
+    for field_j, field_c in zip(jax.tree.leaves(mj), jax.tree.leaves(mc), strict=True):
+        assert not np.isnan(field_j).any()
+        np.testing.assert_allclose(field_j, field_c, rtol=1e-8, atol=1e-12)
+    curvature = np.asarray(mj.d2_arg)
+    if v:
+        with np.errstate(over="ignore"):
+            expected = (np.sqrt(abs(v)) / zs) ** 2
+        np.testing.assert_allclose(curvature, expected, rtol=1e-7)
+    else:
+        np.testing.assert_array_equal(np.isfinite(curvature), [True, True, False, False])
+        np.testing.assert_array_equal(mj.d2_order_arg, 0.0)
+    if v == 0.5:
+        np.testing.assert_allclose(mj.mean[:, 1], 1 / zs, rtol=1e-3)
+        np.testing.assert_allclose(mj.cov[:, 1, 2], -1 / zs, rtol=1e-3)
+        assert np.isposinf(mj.cov[:, 1, 1]).all()
+
+
+@pytest.mark.contract
+def test_float64_argument_floor():
+    tiny = np.finfo(float).tiny
+    vs = np.array([0., 0.3, 0.5, 1., 2.5, -1.7, 50.])
+    zs = np.full_like(vs, tiny)
+    evaluate = jax.jit(jax.vmap(jax.value_and_grad(log_kv, (0, 1))))
+    values, (dv, dz) = evaluate(vs, zs)
+    np.testing.assert_allclose(values, [
+        6.563167490239112, 213.12952052810533, 354.4240006187768, 708.3964185322641,
+        1772.315449971973, 1204.6633068338338, 35598.35088240699,
+    ], rtol=5e-10)
+    np.testing.assert_allclose(dv, [
+        0., 705.587041490624, 707.1260556868026, 708.5123500479225,
+        709.7927223534693, -709.2981135876976, 712.9915553862519,
+    ], atol=1e-12, rtol=1e-7)
+    np.testing.assert_allclose(dz[0], -6.343196186843896e304, rtol=1e-5)
+    np.testing.assert_allclose(dz[1:-1], -np.abs(vs[1:-1]) / tiny, rtol=1e-7)
+    assert np.isneginf(dz[-1])
+    below = np.full_like(vs, np.nextafter(0., 1.))
+    clipped, (_, clipped_dz) = evaluate(vs, below)
+    np.testing.assert_array_equal(clipped, values)
+    np.testing.assert_array_equal(clipped_dz, 0.0)
+    np.testing.assert_allclose(log_kv(vs, below, backend="cpu"), values, rtol=1e-12)
+
+
+@pytest.mark.contract
 @pytest.mark.parametrize("backend", _BACKEND_NAMES)
 def test_gig_degen_psi_via_moments(backend):
     """GIG(-2, 1, 1e-22) log-partition via the Bessel formula, both backends."""

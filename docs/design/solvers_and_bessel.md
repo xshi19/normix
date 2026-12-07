@@ -230,7 +230,14 @@ the log-sum-exp. They agree to $\sim 10^{-11}$
 $H=D\,\mathrm{cov}\,D$ use the moment bundle so both come from one pass.
 
 `backend='jax'` and `backend='cpu'` are the same sums in JAX and NumPy.
-The exponent uses $\mathrm{expm1}$ with $\kappa-\nu=z(z/(\kappa+\lvert\nu\rvert))$.
+The growing exponential on each side has log coefficient
+$\log(z/2)\pm u_0$. Using that logarithm in the window search preserves
+the far tail when the coefficient itself underflows. For panels wider than their node count, the map
+$t\mapsto t/\sqrt{a+(1-a)t^2}$ concentrates nodes near both ends.
+For panel width $L$ and $n$ nodes, $a=(1+\max(L-n,0))^{-1/2}$, so the
+usual affine map applies for $L\le n$. The exponent uses $z[\cosh(u_0+x)-\cosh u_0]$. Combining $z$ with
+the exponential factors of the two hyperbolic sines below keeps this
+difference representable.
 
 `log_kv_moments` returns `BesselMoments` of
 $(x, e^{-x}-1, e^{x}-1)$: `log_k`, $u_0$, `mean`, `cov` (centered Gram),
