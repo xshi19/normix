@@ -595,13 +595,17 @@ old recomputation of model moments; measured deltas belong to the task report.
 
 ## GH exception scope (E17)
 
-Status: existing contract enforced on 2026-11-20; no new fallback policy.
-Authority: owner's audit task, session-reported, no durable source.
-Both GH CPU instance updates catch only `SolverDidNotConverge` and `ValueError`.
-The constructor path still propagates failures. A broad `Exception` catch had
-hidden `TypeError` and `RuntimeError` as successful reuse of the old GIG.
+Status: corrected on 2026-12-07. The 2026-11-20 inner catch is superseded.
+Authority: NB-05, session-reported, no durable source beyond this change.
+Both GH CPU instance updates propagate `SolverDidNotConverge` and `ValueError`.
+`BatchEMFitter._fit_loop` catches those two exceptions, sets `solver_failed`,
+and keeps the last finite model. The inner catch hid that handler, so a
+one-step GIG solve reported `converged=True` with unchanged `(p, a, b)`.
+A finite GIG outside the clamp still falls back to the previous subordinator
+and is not a failure. `TypeError` and `RuntimeError` still propagate out of EM.
 `test_gh_warm_failure_exception_contract` injects all four classes into full and
-factor GH and checks either exact retention or propagation of the same exception.
+factor GH and checks that the same exception propagates.
+Not selected: keep the inner catch and continue EM with the previous GIG.
 Reopen only if a further numerical exception gets an explicit recovery contract.
 
 ## Posterior floor scope (E12)

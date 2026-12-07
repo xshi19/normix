@@ -32,7 +32,6 @@ import jax
 import jax.numpy as jnp
 
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
-from normix.fitting.solvers import SolverDidNotConverge
 
 from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
 from normix.exponential_family import ExponentialFamily
@@ -219,10 +218,9 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         r"""Fit GIG subordinator from :math:`(E[\log Y], E[1/Y], E[Y])`.
 
         Forwards ``theta0`` (warm-start), ``backend``, ``method``, and
-        ``maxiter`` to :meth:`GIG.from_expectation`. Exceptions propagate
-        from this constructor. The CPU EM instance path in
-        :meth:`GeneralizedHyperbolic.m_step_subordinator` retains its
-        previous subordinator on ``SolverDidNotConverge`` or ``ValueError``.
+        ``maxiter`` to :meth:`GIG.from_expectation`.
+        :class:`~normix.fitting.solvers.SolverDidNotConverge` and
+        ``ValueError`` propagate to the caller.
         """
         from normix.distributions.generalized_inverse_gaussian import GIG
         return GIG.from_expectation(
@@ -366,23 +364,22 @@ class GeneralizedHyperbolic(NormalMixture):
         return self._joint.b
 
     def m_step(self, eta, **kwargs) -> "GeneralizedHyperbolic":
-        r"""Full M-step with warm-started + sanity-checked subordinator solve.
+        r"""Full M-step with a warm-started subordinator solve.
 
-        Overrides the base ``cls.from_expectation(eta)`` because the GIG
-        solver benefits substantially from warm-starting at the current
-        :math:`\theta` and from a fall-back when the solver wanders into
-        unsane regions; both are managed by
-        :meth:`m_step_subordinator`.
+        Overrides ``from_expectation`` so the GIG solve starts at the
+        current :math:`\theta`. A finite solve outside the clamp keeps
+        the current subordinator. A failed solve propagates.
         """
         return self.m_step_normal(eta).m_step_subordinator(eta, **kwargs)
 
     def m_step_subordinator(self, eta, **kwargs) -> "GeneralizedHyperbolic":
         """Warm-start the GIG solve from the current subordinator.
 
-        On CPU, ``SolverDidNotConverge`` or ``ValueError`` keeps this GIG
-        and EM continues. Other exceptions propagate.
-        A finite solve outside the clamp does the same.
-        A non-finite JAX solve is left in place so EM can set
+        :class:`~normix.fitting.solvers.SolverDidNotConverge` and
+        ``ValueError`` propagate. Batch EM records them as
+        ``solver_failed`` and keeps the last finite model.
+        A finite solve outside the clamp keeps this GIG.
+        A non-finite JAX solve stays non-finite so EM can set
         ``solver_failed``.
         """
         from normix.distributions.generalized_inverse_gaussian import GIG
@@ -395,16 +392,12 @@ class GeneralizedHyperbolic(NormalMixture):
         current_gig = GIG(p=j.p, a=j.a, b=j.b)
 
         if backend == 'cpu':
-            try:
-                gig_new = GIG.from_expectation(
-                    gig_eta,
-                    theta0=current_gig.natural_params(),
-                    backend='cpu', method=method, maxiter=maxiter,
-                )
-            except (SolverDidNotConverge, ValueError):
-                gig_new = current_gig
-            else:
-                gig_new = _cpu_gig_or_previous(gig_new, current_gig)
+            gig_new = GIG.from_expectation(
+                gig_eta,
+                theta0=current_gig.natural_params(),
+                backend='cpu', method=method, maxiter=maxiter,
+            )
+            gig_new = _cpu_gig_or_previous(gig_new, current_gig)
         else:
             gig_new = GIG.from_expectation(
                 gig_eta,
@@ -650,21 +643,21 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
         )
 
     def m_step(self, eta, **kwargs) -> "FactorGeneralizedHyperbolic":
-        r"""Full M-step with warm-started, sanity-checked GIG solve.
+        r"""Full M-step with a warm-started GIG solve.
 
-        Mirrors :meth:`GeneralizedHyperbolic.m_step`: do the closed-form
-        factor M-step first, then run the subordinator update with
-        warm-start and fall-back.
+        Mirrors :meth:`GeneralizedHyperbolic.m_step`. The closed-form
+        factor update runs first. A failed GIG solve propagates.
         """
         return self.m_step_normal(eta).m_step_subordinator(eta, **kwargs)
 
     def m_step_subordinator(self, eta, **kwargs) -> "FactorGeneralizedHyperbolic":
         """Warm-start the GIG solve from the current subordinator.
 
-        On CPU, ``SolverDidNotConverge`` or ``ValueError`` keeps this GIG
-        and EM continues. Other exceptions propagate.
-        A finite solve outside the clamp does the same.
-        A non-finite JAX solve is left in place so EM can set
+        :class:`~normix.fitting.solvers.SolverDidNotConverge` and
+        ``ValueError`` propagate. Batch EM records them as
+        ``solver_failed`` and keeps the last finite model.
+        A finite solve outside the clamp keeps this GIG.
+        A non-finite JAX solve stays non-finite so EM can set
         ``solver_failed``.
         """
         from normix.distributions.generalized_inverse_gaussian import GIG
@@ -676,16 +669,12 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
         current_gig = self._subordinator
 
         if backend == 'cpu':
-            try:
-                gig_new = GIG.from_expectation(
-                    gig_eta,
-                    theta0=current_gig.natural_params(),
-                    backend='cpu', method=method, maxiter=maxiter,
-                )
-            except (SolverDidNotConverge, ValueError):
-                gig_new = current_gig
-            else:
-                gig_new = _cpu_gig_or_previous(gig_new, current_gig)
+            gig_new = GIG.from_expectation(
+                gig_eta,
+                theta0=current_gig.natural_params(),
+                backend='cpu', method=method, maxiter=maxiter,
+            )
+            gig_new = _cpu_gig_or_previous(gig_new, current_gig)
         else:
             gig_new = GIG.from_expectation(
                 gig_eta,

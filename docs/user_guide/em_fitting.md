@@ -38,7 +38,7 @@ non-decreasing over accepted steps. A failed attempt records NaN.
 `solver_failed` and `diverged` are separate flags on that result.
 A non-finite mixing distribution sets `solver_failed`.
 On the Python loop, `SolverDidNotConverge` or `ValueError` sets that flag too.
-A CPU GH warm start does not: a failed GIG solve keeps the previous GIG, and EM continues.
+A failed CPU GH warm start sets `solver_failed` the same way.
 
 A non-finite normal-block update sets `diverged`.
 Each flag keeps the last finite model.

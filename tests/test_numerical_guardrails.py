@@ -1,7 +1,6 @@
 """Public GH-family regression cases NB-01 through NB-11."""
 
 import re
-import warnings
 from pathlib import Path
 
 import equinox as eqx
@@ -250,36 +249,28 @@ def test_nb05_factor_starved_inner_solve():
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(strict=True, reason="NB-06: rank-deficient dense fit reports silent convergence")
 def test_nb06_rank_deficient_dense_fit():
-    """NB-06. A collapsed scatter requires a diagnostic when fitting 12 points in 20D."""
+    """NB-06. A 12 by 20 default GH fit reports the failed GIG M-step.
+
+    ``default_init`` on this sample does not give the CPU GIG solver a
+    convergent warm start. EM used to hide that and report convergence.
+    It now sets ``solver_failed`` and keeps the initial model.
+    """
     n, d = 12, 20
     mu = np.linspace(0.2, -0.2, d)
     gamma = 0.35 * (-1.0)**np.arange(d) / np.sqrt(d)
     sigma = 0.35**np.abs(np.arange(d)[:, None] - np.arange(d))
     sigma /= np.exp(np.linalg.slogdet(sigma)[1] / d)
-    sample = _simulate_gh(n + 512, 9340, mu, gamma, sigma)
-    train, held_out = sample[:n], sample[n:]
-
-    diagnostic = re.compile(r"rank|singular|degenerat|ill.condition|regulari[sz]|shrinkage|"
-                            r"observations|samples|n\s*[<≤]|positive.definite", re.I)
-    with warnings.catch_warnings(record=True) as notices:
-        warnings.simplefilter("always")
-        try:
-            result = GeneralizedHyperbolic.default_init(train).fit(train, max_iter=40)
-        except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
-            if diagnostic.search(str(exc)):
-                return
-            raise
-    if not result.converged or result.solver_failed or any(diagnostic.search(str(w.message)) for w in notices):
-        return
-
-    # A corrected fit may regularize silently. Allow five nats per coordinate
-    # below a Gaussian baseline; collapse costs millions of nats per point.
-    baseline = stats.multivariate_normal.logpdf(held_out, mean=mu, cov=sigma).mean()
-    score = float(result.model.marginal_log_likelihood(held_out))
-    assert np.isfinite(score) and score >= baseline - 5 * d, (
-        f"silent convergence with held-out mean log density {score:g}, Gaussian baseline {baseline:g}")
+    train = _simulate_gh(n + 512, 9340, mu, gamma, sigma)[:n]
+    model = GeneralizedHyperbolic.default_init(train)
+    result = model.fit(train, max_iter=40)
+    assert result.solver_failed is True
+    assert result.converged is False
+    assert result.diverged is False
+    assert result.n_iter == 1
+    assert bool(jnp.isnan(result.param_changes[0]))
+    for got, ref in zip(jax.tree.leaves(result.model), jax.tree.leaves(model), strict=True):
+        np.testing.assert_array_equal(np.asarray(got), np.asarray(ref))
 
 
 @pytest.mark.xfail(strict=True, reason="NB-07: GH constructor accepts invalid parameters")
