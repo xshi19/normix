@@ -40,12 +40,16 @@ from normix.utils.constants import (
 if BESSEL_QUAD_NODES % 2 != 0:
     raise ValueError("BESSEL_QUAD_NODES must be even (two equal GL panels)")
 
-_N_HALF = BESSEL_QUAD_NODES // 2
-_GL_T_NP, _GL_W_NP = np.polynomial.legendre.leggauss(_N_HALF)
-_GL_T_NP = np.asarray(_GL_T_NP, dtype=np.float64)
-_GL_LOGW_NP = np.log(np.asarray(_GL_W_NP, dtype=np.float64))
-_GL_T_J = jnp.asarray(_GL_T_NP)
-_GL_LOGW_J = jnp.asarray(_GL_LOGW_NP)
+
+def _gl_nodes(n_nodes: int):
+    n_half = n_nodes // 2
+    t, w = np.polynomial.legendre.leggauss(n_half)
+    t = np.tile(t, 2)
+    return t, t**2, np.tile(np.log(w), 2), np.arange(t.size) < n_half
+
+
+_GL_NP = _gl_nodes(BESSEL_QUAD_NODES)
+_GL_J = tuple(jnp.asarray(arr) for arr in _GL_NP)
 _N_DOUBLE = 8
 _LOG_TWO = np.log(2.0)
 
@@ -108,20 +112,6 @@ def _stop_grad(x, xp):
     if _is_jax(xp):
         return jax.lax.stop_gradient(x)
     return x
-
-
-def _gl_nodes(xp, n_nodes: int):
-    if n_nodes == BESSEL_QUAD_NODES:
-        if _is_jax(xp):
-            return _GL_T_J, _GL_LOGW_J
-        return _GL_T_NP, _GL_LOGW_NP
-    n_half = n_nodes // 2
-    t, w = np.polynomial.legendre.leggauss(n_half)
-    t = np.asarray(t, dtype=np.float64)
-    logw = np.log(np.asarray(w, dtype=np.float64))
-    if _is_jax(xp):
-        return jnp.asarray(t), jnp.asarray(logw)
-    return t, logw
 
 
 def _logsumexp(a, xp, axis: int = -1, keepdims: bool = False):
@@ -231,18 +221,27 @@ def _geometry(v, z, xp, *, log_drop: float, tilt: int, n_iters: int):
 
 
 def _nodes_and_logw(x_lo, x_hi, xp, n_nodes: int):
-    r"""Two GL panels sharing the origin: :math:`[x_\mathrm{lo},0]\cup[0,x_\mathrm{hi}]`."""
-    t, logw = _gl_nodes(xp, n_nodes)
-    left = xp.arange(2 * t.size) < t.size
+    r"""Return GL nodes and factored weights on :math:`[x_\mathrm{lo},0]\cup[0,x_\mathrm{hi}]`.
+
+    Each weight is the exponential of its base log weight times the node's Jacobian factor.
+    """
+    if n_nodes == BESSEL_QUAD_NODES:
+        t, t_sq, logw, left = _GL_J if _is_jax(xp) else _GL_NP
+    else:
+        t, t_sq, logw, left = _gl_nodes(n_nodes)
+    width_lo, width_hi = xp.abs(x_lo), xp.abs(x_hi)
+    a_lo = 1.0 / xp.sqrt(1.0 + xp.maximum(width_lo - n_nodes // 2, 0.0))
+    a_hi = 1.0 / xp.sqrt(1.0 + xp.maximum(width_hi - n_nodes // 2, 0.0))
+    log_ja_lo = xp.log(0.5 * width_lo * a_lo)
+    log_ja_hi = xp.log(0.5 * width_hi * a_hi)
+
     edge = xp.where(left, x_lo[..., None], x_hi[..., None])
-    width = xp.abs(edge)
-    a = 1.0 / xp.sqrt(1.0 + xp.maximum(width - n_nodes // 2, 0.0))
-    t = xp.tile(t, 2)
-    denom = xp.sqrt(a + (1.0 - a) * t**2)
-    jac = 0.5 * width
-    nodes = jac * (t / denom) + 0.5 * edge
-    log_w = xp.tile(logw, 2) + xp.log((jac * a) / denom**3)
-    return nodes, log_w
+    width = xp.where(left, width_lo[..., None], width_hi[..., None])
+    a = xp.where(left, a_lo[..., None], a_hi[..., None])
+    log_ja = xp.where(left, log_ja_lo[..., None], log_ja_hi[..., None])
+    inv_d = 1.0 / xp.sqrt(a + (1.0 - a) * t_sq)
+    nodes = (0.5 * width) * (t * inv_d) + 0.5 * edge
+    return nodes, logw + log_ja, inv_d * inv_d * inv_d
 
 
 def _restore_scale(value, shift, xp):
@@ -322,8 +321,9 @@ def _eval_quad(
     wide = xp.clip(xp.maximum(-x_lo, x_hi) / (n_nodes // 2) - 1.0, 0.0, 1.0)
     paired = wide * (1.0 - xp.tanh(v0 * u0) ** 2)
     radius_u = xp.maximum(-x_lo - u0, x_hi + u0)
-    x, log_w = _nodes_and_logw(x_lo - paired * (radius_u + x_lo),
-                               x_hi + paired * (radius_u - x_hi), xp, n_nodes)
+    x, log_w_base, inv_d3 = _nodes_and_logw(
+        x_lo - paired * (radius_u + x_lo), x_hi + paired * (radius_u - x_hi), xp, n_nodes,
+    )
     x = x - (paired * u0)[..., None]
     half = 0.5 * x
     mid = u0[..., None] + half
@@ -334,15 +334,15 @@ def _eval_quad(
              * xp.sign(half) * (-xp.expm1(-xp.abs(x))))
     offset = v0 * (v0 / (kappa0 + z0)) if scaled else kappa0
     scale = z / z0
-    log_weights = log_w + v[..., None] * x - scale[..., None] * combo
-    peak = _stop_grad(xp.max(log_weights, axis=-1, keepdims=True), xp)
-    alive = log_weights >= peak - log_drop
-    log_f = xp.where(alive, log_weights - peak, -np.inf)
-    log_n = peak[..., 0] + xp.log(xp.sum(xp.exp(log_f), axis=-1))
+    log_weights_base = log_w_base + v[..., None] * x - scale[..., None] * combo
+    peak = _stop_grad(xp.max(log_weights_base, axis=-1, keepdims=True), xp)
+    alive = log_weights_base >= peak - log_drop
+    log_f = xp.where(alive, log_weights_base - peak, -np.inf)
+    log_n = peak[..., 0] + xp.log(xp.sum(inv_d3 * xp.exp(log_f), axis=-1))
     log_two = xp.asarray(_LOG_TWO, dtype=xp.float64)
     log_k = v * u0 - scale * offset + log_n - log_two
     # An exponential tilt in the Gram can recover mass outside the value mask.
-    return log_k, u0, x, log_weights, combo, kappa0, z0
+    return log_k, u0, x, log_weights_base, inv_d3, combo, kappa0, z0
 
 
 def _log_kve(v, z) -> Array:
@@ -351,9 +351,10 @@ def _log_kve(v, z) -> Array:
 
 
 def _moments_xp(v, z, xp, **cfg) -> BesselMoments:
-    log_k, u0, x, log_f, combo, kappa, z = _eval_quad(v, z, xp, **cfg)
+    log_k, u0, x, log_weights_base, inv_d3, combo, kappa, z = _eval_quad(v, z, xp, **cfg)
+    log_weights = log_weights_base + xp.log(inv_d3)
     mean, cov, d_arg, d2_arg, d2_order_arg = _moments_from_weights(
-        x, log_f, combo, kappa, z, u0, xp,
+        x, log_weights, combo, kappa, z, u0, xp,
     )
     return BesselMoments(
         log_k=log_k, u0=u0, mean=mean, cov=cov,
