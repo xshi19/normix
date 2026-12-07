@@ -207,8 +207,8 @@ $$
 $$
 
 ({ref}`DLMF <dlmf>` [10.32.9](https://dlmf.nist.gov/10.32#E9)). Production
-`log_kv` is this integral as a **192-point Gauss–Legendre sum** (96 nodes
-on each side of the peak). That is the kernel: a weighted sum, not a
+`log_kv` is this integral as a **192-point Gauss–Legendre sum** (two
+96-node panels). That is the kernel: a weighted sum, not a
 library Bessel call and not a finite-difference stencil.
 
 The integrand peaks at $u_0=\operatorname{asinh}(\nu/z)$. The code shifts
@@ -238,6 +238,21 @@ For panel width $L$ and $n$ nodes, $a=(1+\max(L-n,0))^{-1/2}$, so the
 usual affine map applies for $L\le n$. The exponent uses $z[\cosh(u_0+x)-\cosh u_0]$. Combining $z$ with
 the exponential factors of the two hyperbolic sines below keeps this
 difference representable.
+
+For wide windows, the panels approach reflections across $u=0$ as
+$\nu u_0$ approaches zero. This resolves the cancellation between the two
+tails in $\operatorname{Cov}(x,z[\cosh(u_0+x)-\cosh u_0])$.
+Positive subnormal $z$ is clamped to `finfo(float64).tiny`. Below this
+floor the value equals the floor value, `jax.grad` in $z$ is zero, and
+`log_kv_moments().d_arg` gives the derivative at the floor.
+
+At $\nu=1/2$ on float64 JAX 0.9.1 CPU, the argument Hessian is NaN from
+the normal floor through $2.2013224863670844\times10^{-307}$ inclusive.
+From the next float through approximately $5.27384330743153\times10^{-155}$,
+it returns $+\infty$ for the overflowing curvature $1/(2z^2)$.
+The lower transition depends on $\nu$. Autodiff multiplies the retained
+nodes' scaled cosh differences by $1/z$ before weighting them. A live
+node can overflow there even when its weighted contribution is finite.
 
 `log_kv_moments` returns `BesselMoments` of
 $(x, e^{-x}-1, e^{x}-1)$: `log_k`, $u_0$, `mean`, `cov` (centered Gram),

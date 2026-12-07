@@ -31,7 +31,8 @@ $$
 ($\nu\ge 0$; mirror for $\nu<0$). The grouping $\kappa\cdot 2\sinh^2(x/2)+\nu\sinh x$
 cancels in the left tail when $\kappa\approx\nu$ and is not used.
 
-Two GL panels share the mode: $[x_\mathrm{lo},0]\cup[0,x_\mathrm{hi}]$. The
+Two GL panels share the mode on resolved windows. Wide, nearly symmetric
+windows use panels paired about $u=0$. The
 window is the smallest interval that drops $g_c(x)+kx$ by `BESSEL_QUAD_LOG_DROP`
 for every tilt $|k|\le$ `BESSEL_WINDOW_TILT`. The exponent increases with $k$
 for $x>0$ and decreases with $k$ for $x<0$, so only the extreme tilts need
@@ -84,9 +85,13 @@ NIG $E[\log Y]=\texttt{log\_kv\_moments}(-0.5,\lambda/\mu).\texttt{d\_order}+\lo
 `BESSEL_WINDOW_ITERS=40`. Sweep: `benchmarks/bench_bessel.py --accuracy`.
 128 nodes fails the 1e-12 scaled-error contract at $\partial_z(0,10^{-10})$.
 
-Stated domain: $z\ge 10^{-10}$, $|\nu|\le 300$. $(0,10^{-300})$ unresolved at
-192 nodes. `log_kv(1,10^{-50})\approx 115.129$ (the old small-$z$ branch
-clipped $z$ to `LOG_EPS` and returned $\sim 69$).
+The second-derivative reference grid covers $10^{-10}\le z\le10^8$ and
+$|\nu|\le300$. Value and first-derivative tests reach the float64 normal
+floor at $\nu=0,0.3,0.5,1,2.5,-1.7,50$. At $(0,10^{-300})$ the value and
+argument derivative agree with mpmath to relative errors below
+$5\times10^{-10}$ and $10^{-5}$, respectively. At $(1,10^{-50})$,
+$\log K_1\approx115.129$ (the old small-$z$ branch clipped $z$ to
+`LOG_EPS` and returned $\sim69$).
 
 Near a Gamma limit, a 20-step GIG Newton solve can leave a free
 $\theta$-gradient of order $10^{-6}$ and a bound multiplier of order

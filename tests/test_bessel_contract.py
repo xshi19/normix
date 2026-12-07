@@ -378,6 +378,25 @@ def test_tiny_z_reference(v, log_ref, dz_ref, dv_ref):
 
 
 @pytest.mark.contract
+def test_half_order_tiny_z_hessian():
+    """The half-order argument curvature 1/(2 z²) overflows to positive infinity."""
+    zs = np.logspace(-306, -300, 7)
+    curvature = jax.vmap(jax.hessian(lambda z: log_kv(0.5, z)))(zs)
+    assert np.isposinf(curvature).all()
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("backend", _BACKEND_NAMES)
+def test_tiny_z_mixed_derivative_near_zero_order(backend):
+    """70-digit mpmath.diff in order of -(K_{ν-1} + K_{ν+1}) / (2 K_ν)."""
+    m = log_kv_moments(np.array([1e-4, 1e-8]), 1e-300, backend=backend)
+    np.testing.assert_allclose(
+        m.d2_order_arg, [-4.603013664559928e298, -4.605943079518419e294],
+        rtol=5e-5, atol=0,
+    )
+
+
+@pytest.mark.contract
 def test_float64_argument_floor():
     tiny = np.finfo(float).tiny
     vs = np.array([0., 0.3, 0.5, 1., 2.5, -1.7, 50.])

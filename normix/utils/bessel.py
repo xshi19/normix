@@ -12,6 +12,8 @@ backend='cpu'           : the same sums in NumPy.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -229,7 +231,7 @@ def _geometry(v, z, xp, *, log_drop: float, tilt: int, n_iters: int):
 
 
 def _nodes_and_logw(x_lo, x_hi, xp, n_nodes: int):
-    r"""Two GL panels sharing the mode: :math:`[x_\mathrm{lo},0]\cup[0,x_\mathrm{hi}]`."""
+    r"""Two GL panels sharing the origin: :math:`[x_\mathrm{lo},0]\cup[0,x_\mathrm{hi}]`."""
     t, logw = _gl_nodes(xp, n_nodes)
 
     def panel(edge):
@@ -252,7 +254,8 @@ def _nodes_and_logw(x_lo, x_hi, xp, n_nodes: int):
 def _restore_scale(value, shift, xp):
     """Apply a log scale even when its exponential exceeds float64 range."""
     factor = xp.exp(0.25 * shift)
-    return (((value * factor) * factor) * factor) * factor
+    with np.errstate(over="ignore") if xp is np else nullcontext():
+        return (((value * factor) * factor) * factor) * factor
 
 
 def _moments_from_weights(x, log_w, combo, kappa, z, u0, xp):
@@ -285,10 +288,13 @@ def _moments_from_weights(x, log_w, combo, kappa, z, u0, xp):
     p = xp.exp(log_p)
     ew = xp.sum(p * combo, axis=-1)
     dw = combo - ew[..., None]
-    dx = x - mean[..., 0, None]
     d_arg = -(kappa + ew) / z
-    d2_arg = (xp.sqrt(xp.sum(p * dw * dw, axis=-1)) / z) ** 2
-    mixed = xp.sum(p * dx * dw, axis=-1)
+    ratio = xp.sqrt(xp.sum(p * dw * dw, axis=-1)) / z
+    overflow = ratio > np.sqrt(np.finfo(np.float64).max)
+    safe = xp.where(overflow, 1.0, ratio)
+    d2_arg = xp.where(overflow, xp.inf, safe * safe)
+    rw = xp.exp(0.5 * log_p - scale[..., :1]) * dw
+    mixed = _restore_scale(xp.sum(r[..., 0] * rw, axis=-1), 2 * scale[..., 0], xp)
     mixed -= xp.where(u0 == 0.0, _stop_grad(mixed, xp), 0.0)
     d2_order_arg = -mixed / z
     return mean, cov, d_arg, d2_arg, d2_order_arg
@@ -318,7 +324,13 @@ def _eval_quad(
         radius = (t + xp.hypot(t, xp.sqrt(2.0 * log_drop))) / root
         x_lo = xp.maximum(x_lo, -radius)
         x_hi = xp.minimum(x_hi, radius)
-    x, log_w = _nodes_and_logw(x_lo, x_hi, xp, n_nodes)
+    # Pair wide panels across u=0 when both signs carry mass.
+    wide = xp.clip(xp.maximum(-x_lo, x_hi) / (n_nodes // 2) - 1.0, 0.0, 1.0)
+    paired = wide * (1.0 - xp.tanh(v0 * u0) ** 2)
+    radius_u = xp.maximum(-x_lo - u0, x_hi + u0)
+    x, log_w = _nodes_and_logw(x_lo - paired * (radius_u + x_lo),
+                               x_hi + paired * (radius_u - x_hi), xp, n_nodes)
+    x = x - (paired * u0)[..., None]
     half = 0.5 * x
     mid = u0[..., None] + half
     outward = xp.where(v0[..., None] >= 0.0, x, -x)
@@ -328,11 +340,15 @@ def _eval_quad(
              * xp.sign(half) * (-xp.expm1(-xp.abs(x))))
     offset = v0 * (v0 / (kappa0 + z0)) if scaled else kappa0
     scale = z / z0
-    log_f = log_w + v[..., None] * x - scale[..., None] * combo
+    base = log_w + v0[..., None] * x - combo
+    alive = _stop_grad(base >= xp.max(base, axis=-1, keepdims=True) - log_drop, xp)
+    log_weights = log_w + v[..., None] * x - scale[..., None] * combo
+    log_f = xp.where(alive, log_weights, -np.inf)
     log_n = _logsumexp(log_f, xp, axis=-1)
     log_two = xp.asarray(_LOG_TWO, dtype=xp.float64)
     log_k = v * u0 - scale * offset + log_n - log_two
-    return log_k, u0, x, log_f, combo, kappa0, z0
+    # An exponential tilt in the Gram can recover mass outside the value mask.
+    return log_k, u0, x, log_weights, combo, kappa0, z0
 
 
 def _log_kve(v, z) -> Array:
@@ -461,6 +477,13 @@ def log_kv(v, z, backend: str = 'jax') -> jax.Array:
     in representable first derivatives. At order zero the value and argument
     derivative have relative errors below :math:`5\times10^{-10}` and
     :math:`10^{-5}`, respectively.
+
+    At :math:`\nu=1/2` on float64 JAX 0.9.1 CPU, the argument Hessian is
+    NaN from the normal floor through :math:`2.2013224863670844\times10^{-307}`.
+    It is :math:`+\infty` from the next float through approximately
+    :math:`5.27384330743153\times10^{-155}`, where :math:`1/(2z^2)` overflows.
+    The NaN boundary depends on the order. It occurs when a retained node's
+    scaled cosh difference times :math:`1/z` overflows during autodiff.
 
     Examples
     --------
