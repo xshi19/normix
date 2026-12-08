@@ -29,7 +29,7 @@ all-encompassing {doc}`GeneralizedHyperbolic <generalized_hyperbolic>`. The
 {doc}`factor variants <factor_variants>` swap the dense covariance for a
 low-rank-plus-diagonal structure.
 
-For the equivalent `scipy.stats` calls, see {doc}`scipy_conversion`.
+For equivalent calls in other packages, see {doc}`scipy_conversion` and {doc}`ghyp_comparison`.
 
 ```{code-cell} python
 :tags: [hide-input]
@@ -114,6 +114,7 @@ plt.show()
 | {doc}`NormalInverseGaussian <normal_inverse_gaussian>` | $\mathbb{R}^d$ | mixture with an InverseGaussian subordinator |
 | {doc}`GeneralizedHyperbolic <generalized_hyperbolic>` | $\mathbb{R}^d$ | mixture with a GIG subordinator — nests them all |
 | {doc}`Factor variants <factor_variants>` | $\mathbb{R}^d$ | low-rank-plus-diagonal covariance for high dimensions |
+| {doc}`R ghyp comparison <ghyp_comparison>` | $\mathbb{R}^d$ | Parameter conversions and fits to Swiss stock returns |
 
 ```{toctree}
 :hidden:
@@ -129,4 +130,5 @@ normal_inverse_gaussian
 generalized_hyperbolic
 factor_variants
 scipy_conversion
+ghyp_comparison
 ```

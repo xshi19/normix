@@ -8,6 +8,7 @@ myst:
 
 The table gives the [SciPy](https://docs.scipy.org/doc/scipy/) call for each
 normix distribution in the {doc}`gallery <index>`, using classical parameters.
+For the R package `ghyp`, see {doc}`ghyp_comparison`.
 In the calls below, `stats` stands for `scipy.stats` and `sqrt` is the square root.
 For Gamma and Inverse Gamma, `beta` is the rate of the underlying Gamma law.
 
