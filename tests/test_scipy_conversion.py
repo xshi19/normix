@@ -131,3 +131,8 @@ def test_normal_inverse_gamma_scipy_boundary(rng):
         np.testing.assert_array_equal(boundary.sf(x), 1)
         with pytest.raises(ValueError):
             boundary.ppf(0.5)
+        with pytest.raises((ValueError, RuntimeError)):
+            boundary.ppf(0.75)
+        assert np.isneginf(boundary.ppf(0)) and np.isposinf(boundary.ppf(1))
+        with pytest.raises(ValueError):
+            boundary.rvs(size=3, random_state=np.random.default_rng(0))

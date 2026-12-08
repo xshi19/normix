@@ -47,7 +47,9 @@ For {doc}`Normal Inverse Gamma <normal_inverse_gamma>` with $\gamma\ne0$, the GI
 $a\to0$ with $p=-\alpha$ and $b=2\beta$ gives $a_{\rm SciPy}=\lvert b_{\rm SciPy}\rvert>0$.
 SciPy includes this boundary in the domain for $p<0$, but `genhyperbolic` is numerically
 unusable there in SciPy 1.17.0. Its `logpdf`, `pdf`, and `mean` return `NaN`,
-both `cdf` and `sf` return 1, and `ppf` raises `ValueError`.
+both `cdf` and `sf` return 1, `ppf(q)` for $q\in(0,1)$ raises `ValueError` or
+`RuntimeError`, `ppf(0)` and `ppf(1)` return the support endpoints, and `rvs`
+raises `ValueError`.
 Use normix's `UnivariateNormalInverseGamma` directly to evaluate the finite, closed-form
 limiting density. [SciPy 1.17 GH reference](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.genhyperbolic.html)
 
