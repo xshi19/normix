@@ -23,11 +23,12 @@ To move a fitted model from R, export `coef(fit, type = "chi.psi")`.
 | Both | `fit.ghypmv`, `fit.NIGmv`, `fit.VGmv`, `fit.tmv` | Pass an $(n,d)$ array to `fit`. ghyp uses multi-cycle ECM (MCECM). normix offers batch EM or MCECM. See {doc}`/design/em_framework`. |
 | Both | `logLik(fit)`, `ghyp.fit.info(fit)` | `marginal_log_likelihood(X)` gives the **mean** log-likelihood. Multiply by $n$ for the unweighted total. The fit result records convergence and iteration count. |
 | Both | `transform(model, multiplier=w)` for a portfolio | {py:meth}`~normix.mixtures.marginal.NormalMixture.project` returns the univariate law of $w^\top X$. ghyp also accepts an affine matrix transform. |
-| Both | `qghyp` for a quantile, `ESghyp` for expected shortfall | For return $X$ and lower-tail probability $q$, `CVaR(q).var(model)` corresponds to `-qghyp(q, obj)`. `CVaR(q).value(model)` corresponds to `-ESghyp(q, obj, distr="return")`. ghyp has no exported `VaRghyp`. See {doc}`/theory/cvar_derivatives`. |
+| Both | `qghyp` for a quantile, `ESghyp` for expected shortfall | For return $X$ and lower-tail probability $q$, `CVaR(q).var(model)` corresponds to `-qghyp(q, obj)`. `CVaR(q).value(model)` corresponds to `-ESghyp(q, obj, distr="return")`. Both sides take a univariate law: project a multivariate model first, with `project` in normix or `transform` in ghyp. ghyp has no exported `VaRghyp`. See {doc}`/theory/cvar_derivatives`. |
 | Both | `portfolio.optimize` with standard deviation, VaR or expected shortfall | {py:class}`~normix.finance.optimization.MeanRiskProblem` computes efficient frontiers with {py:class}`~normix.finance.risk.CVaR`. ghyp also offers tangency portfolios for standard deviation. VaR and expected-shortfall tangency require an elliptical law. |
 | Only ghyp | `fit.hypuv`, `fit.hypmv`, `opt.pars` to fix parameters, `symmetric=TRUE` | The GH constructor accepts the hyperbolic shape. A general GH fit estimates that shape. |
 | Only ghyp | `AIC`, `stepAIC.ghyp`, `lik.ratio.test`, `qqghyp` | No built-in AIC selection or likelihood-ratio test. For quantile plots, see {doc}`/tutorials/stats/02_goodness_of_fit`. |
-| Only ghyp | Multivariate `pghyp` by Monte Carlo, `ghyp.moment` for general univariate orders, `ghyp.omega` | No corresponding mixture methods. |
+| Only ghyp | Multivariate `pghyp` by Monte Carlo, `ghyp.moment` for general univariate orders | No corresponding mixture methods. |
+| Only ghyp | `ghyp.omega`, the Omega performance ratio $\Omega(L)=C(L)/P(L)$ of call to put price at threshold $L$ | No corresponding performance measure. |
 | Only normix | — | [JAX](https://docs.jax.dev/en/latest/) JIT compilation, automatic differentiation and GPU execution for density kernels. Joint $(X,Y)$ models expose {doc}`natural and expectation parameters <../design/exponential_family>`. |
 | Only normix | — | {doc}`Factor mixtures <factor_variants>` with low-rank-plus-diagonal dispersion, incremental EM and expectation-parameter {doc}`shrinkage <../theory/shrinkage>`. |
 
@@ -88,7 +89,7 @@ p=\lambda,\quad b=\delta^2,\quad a=\alpha^2-\beta^\top\Delta\beta,
 $$
 
 The interior GH law requires $a,b>0$. VG has $\delta=0$ and Student has
-$\alpha^2=\beta^\top\Delta\beta$. For the reverse conversion, put $c=|\Sigma|^{1/d}$. Rescaling the mixer to
+$\alpha^2=\beta^\top\Delta\beta$. For the reverse conversion, put $c=\det(\Sigma)^{1/d}$. Rescaling the mixer to
 $cY$ gives $\Delta=\Sigma/c$, so
 $\beta=\Sigma^{-1}\gamma$, $\delta=\sqrt{bc}$ and
 $\alpha=\sqrt{a/c+\beta^\top\Delta\beta}$. The location stays $\mu$.
@@ -149,7 +150,7 @@ The normix fits stopped on an extrapolated remaining gain of $10^{-6}$ nats per 
 Repeating from the same starts at $10^{-9}$ increased the four normix totals by
 0.00074 to 0.00153. This was enough to exceed the corresponding ghyp totals
 by 0.000007 to 0.00062. At identical fitted parameters, the largest discrepancy
-between the two evaluators was $1.28\times10^{-11}$ in the total.
+between the two evaluators was about $1.3\times10^{-11}$ in the total.
 
 ## Reproduce the comparison
 
