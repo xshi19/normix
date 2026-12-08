@@ -29,19 +29,27 @@ The conversions and limits below apply to those projected parameters.
 | `MultivariateNormal.from_classical(mu=[m], sigma=[[s2]])` | `stats.norm(loc=m, scale=sqrt(s2))` |
 | `UnivariateGeneralizedHyperbolic` with `mu, gamma, sigma, p, a, b` | `stats.genhyperbolic(p=p, a=sqrt(A*b), b=gamma*sqrt(b/sigma), loc=mu, scale=sqrt(sigma*b))` |
 | `UnivariateNormalInverseGaussian` with `mu, gamma, sigma, mu_ig, lam` | Set `a = lam/mu_ig**2` and `b = lam` in the GH conversion. Use `stats.norminvgauss(a=sqrt(A*b), b=gamma*sqrt(b/sigma), loc=mu, scale=sqrt(sigma*b))`. |
-| `UnivariateNormalInverseGamma` with `mu, gamma, sigma, alpha, beta` | For $\gamma=0$, use `stats.t(df=2*alpha, loc=mu, scale=sqrt(beta/alpha*sigma))`. For $\gamma\ne0$, see the boundary below. |
+| `UnivariateNormalInverseGamma` with `mu, gamma, sigma, alpha, beta` | For $\gamma=0$, use the Student-t distribution `stats.t(df=2*alpha, loc=mu, scale=sqrt(beta * sigma / alpha))`. For $\gamma\ne0$, see the boundary below. |
 | `UnivariateVarianceGamma` with `mu, gamma, sigma, alpha, beta` | SciPy has no variance-gamma class. |
+
+Since SciPy 1.15, `scipy.stats.normal_inverse_gamma` is the conjugate prior for a
+normal mean and variance, a joint law of $(x,\sigma^2)$. It is a pure variance
+mixture.
+The normix `UnivariateNormalInverseGamma` row above is instead the marginal law of
+$X$ in a GH variance-mean mixture. [SciPy normal-inverse-gamma reference](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.normal_inverse_gamma.html)
 
 Use `genhyperbolic` for general $p$. Normal inverse Gaussian (NIG) is the
 $p=-1/2$ case, and `norminvgauss` is its specialized SciPy name.
 
 ## Limits of the GH conversion
 
-For {doc}`Normal Inverse Gamma <normal_inverse_gamma>`, take $p=-\alpha$,
-$a\to0$, and $b=2\beta$ in the GIG mixing law. The GH conversion then gives
-$a_{\rm SciPy}=\lvert b_{\rm SciPy}\rvert$ exactly. SciPy 1.17 allows this
-boundary for $p<0$ in its documented domain, but `genhyperbolic.logpdf`
-returns `NaN` there. [SciPy 1.17 GH reference](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.genhyperbolic.html)
+For {doc}`Normal Inverse Gamma <normal_inverse_gamma>` with $\gamma\ne0$, the GIG limit
+$a\to0$ with $p=-\alpha$ and $b=2\beta$ gives $a_{\rm SciPy}=\lvert b_{\rm SciPy}\rvert>0$.
+SciPy includes this boundary in the domain for $p<0$, but `genhyperbolic` is numerically
+unusable there in SciPy 1.17.0. Its `logpdf`, `pdf`, and `mean` return `NaN`,
+both `cdf` and `sf` return 1, and `ppf` raises `ValueError`.
+Use normix's `UnivariateNormalInverseGamma` directly to evaluate the finite, closed-form
+limiting density. [SciPy 1.17 GH reference](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.genhyperbolic.html)
 
 For {doc}`Variance Gamma <variance_gamma>`, the scale $\delta$ in the
 {ref}`Barndorff-Nielsen GH parametrization <barndorffnielsen1977>` tends to
