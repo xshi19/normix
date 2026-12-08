@@ -26,6 +26,7 @@ uv run python benchmarks/compare.py benchmarks/results/OLD.json benchmarks/resul
 | `bench_quadrature_cvar.py` | Independent-reference VaR/CVaR/mean/derivative errors, MC seed RMSE, warm CPU costs, equal-accuracy counts, optimized portfolios and near-step diagnostics |
 | `quadrature_reference.py` | Independent NumPy/SciPy adaptive integrals; regenerates `tests/data/quadrature_cvar_reference.json` |
 | `compare_finance_demos.py` | Executes finance MyST pages 04–07 and saves numeric before/after snapshots |
+| [ghyp comparison](ghyp_comparison/README.md) | Cross-package NIG and GH fits, likelihoods and CPU timings on Swiss stock returns |
 
 ```bash
 uv run python benchmarks/bench_quadrature_cvar.py --save --output /tmp/quadrature-cvar.json

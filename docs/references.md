@@ -239,6 +239,16 @@ measurement. Report of the Lehrstuhl für mathematische Statistik, TU München.
 **Tortora2013.** Tortora, C., McNicholas, P. D., & Browne, R. P. (2013).
 Mixtures of multivariate generalized hyperbolic distributions.
 
+(ghyp-cran)=
+**ghyp.** Weibel, M., Luethi, D., & Breymann, H.-E. (2024).
+*Generalized Hyperbolic Distribution and Its Special Cases*. R package,
+version 1.6.5. [CRAN](https://CRAN.R-project.org/package=ghyp).
+
+(ghyp-vignette)=
+**ghyp vignette.** Weibel, M., Breymann, H.-E., & Lüthi, D. (2024).
+*ghyp: A package on generalized hyperbolic distributions*.
+[Package vignette](https://cran.r-project.org/web/packages/ghyp/vignettes/Generalized_Hyperbolic_Distribution.pdf).
+
 (wilsonhilferty1931)=
 **WilsonHilferty1931.** Wilson, E. B. & Hilferty, M. M. (1931). The distribution
 of chi-square. *Proceedings of the National Academy of Sciences*, 17(12),
