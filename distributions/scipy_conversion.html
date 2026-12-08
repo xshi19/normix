@@ -12,7 +12,7 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/distributions/scipy_conversion.html" />
 <meta property="og:site_name" content="normix" />
-<meta property="og:description" content="The table gives the SciPy call for each normix distribution in the gallery, using classical parameters. In the calls below, stats stands for scipy.stats and sqrt is the square root. For Gamma and I..." />
+<meta property="og:description" content="The table gives the SciPy call for each normix distribution in the gallery, using classical parameters. For the R package ghyp, see Comparing normix with the R package ghyp. In the calls below, sta..." />
 
     <title>Parameter conversion to SciPy &#8212; normix</title>
   
@@ -65,7 +65,7 @@
     <link rel="canonical" href="https://xshi19.github.io/normix/distributions/scipy_conversion.html" />
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Tutorials" href="../tutorials/index.html" />
+    <link rel="next" title="Comparing normix with the R package ghyp" href="ghyp_comparison.html" />
     <link rel="prev" title="Factor variants" href="factor_variants.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
@@ -198,6 +198,7 @@
 <li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="factor_variants.html">Factor variants</a></li>
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">Parameter conversion to SciPy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ghyp_comparison.html">Comparing normix with the R package ghyp</a></li>
 </ul>
 </details></li>
 </ul>
@@ -489,6 +490,7 @@
 <h1>Parameter conversion to SciPy<a class="headerlink" href="#parameter-conversion-to-scipy" title="Link to this heading">#</a></h1>
 <p>The table gives the <a class="reference external" href="https://docs.scipy.org/doc/scipy/">SciPy</a> call for each
 normix distribution in the <a class="reference internal" href="index.html"><span class="doc">gallery</span></a>, using classical parameters.
+For the R package <code class="docutils literal notranslate"><span class="pre">ghyp</span></code>, see <a class="reference internal" href="ghyp_comparison.html"><span class="doc">Comparing normix with the R package ghyp</span></a>.
 In the calls below, <code class="docutils literal notranslate"><span class="pre">stats</span></code> stands for <code class="docutils literal notranslate"><span class="pre">scipy.stats</span></code> and <code class="docutils literal notranslate"><span class="pre">sqrt</span></code> is the square root.
 For Gamma and Inverse Gamma, <code class="docutils literal notranslate"><span class="pre">beta</span></code> is the rate of the underlying Gamma law.</p>
 <p>For a univariate mixture with mixing variable <span class="math notranslate nohighlight">\(Y\)</span>, <code class="docutils literal notranslate"><span class="pre">sigma</span></code> is the scalar
@@ -528,7 +530,7 @@ The conversions and limits below apply to those projected parameters.</p>
 <td><p>Set <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">=</span> <span class="pre">lam/mu_ig**2</span></code> and <code class="docutils literal notranslate"><span class="pre">b</span> <span class="pre">=</span> <span class="pre">lam</span></code> in the GH conversion. Use <code class="docutils literal notranslate"><span class="pre">stats.norminvgauss(a=sqrt(A*b),</span> <span class="pre">b=gamma*sqrt(b/sigma),</span> <span class="pre">loc=mu,</span> <span class="pre">scale=sqrt(sigma*b))</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">UnivariateNormalInverseGamma</span></code> with <code class="docutils literal notranslate"><span class="pre">mu,</span> <span class="pre">gamma,</span> <span class="pre">sigma,</span> <span class="pre">alpha,</span> <span class="pre">beta</span></code></p></td>
-<td><p>For <span class="math notranslate nohighlight">\(\gamma=0\)</span>, use <code class="docutils literal notranslate"><span class="pre">stats.t(df=2*alpha,</span> <span class="pre">loc=mu,</span> <span class="pre">scale=sqrt(beta/alpha*sigma))</span></code>. For <span class="math notranslate nohighlight">\(\gamma\ne0\)</span>, see the boundary below.</p></td>
+<td><p>For <span class="math notranslate nohighlight">\(\gamma=0\)</span>, use the Student-t distribution <code class="docutils literal notranslate"><span class="pre">stats.t(df=2*alpha,</span> <span class="pre">loc=mu,</span> <span class="pre">scale=sqrt(beta</span> <span class="pre">*</span> <span class="pre">sigma</span> <span class="pre">/</span> <span class="pre">alpha))</span></code>. For <span class="math notranslate nohighlight">\(\gamma\ne0\)</span>, see the boundary below.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">UnivariateVarianceGamma</span></code> with <code class="docutils literal notranslate"><span class="pre">mu,</span> <span class="pre">gamma,</span> <span class="pre">sigma,</span> <span class="pre">alpha,</span> <span class="pre">beta</span></code></p></td>
 <td><p>SciPy has no variance-gamma class.</p></td>
@@ -536,15 +538,24 @@ The conversions and limits below apply to those projected parameters.</p>
 </tbody>
 </table>
 </div>
+<p>Since SciPy 1.15, <code class="docutils literal notranslate"><span class="pre">scipy.stats.normal_inverse_gamma</span></code> is the conjugate prior for a
+normal mean and variance, a joint law of <span class="math notranslate nohighlight">\((x,\sigma^2)\)</span>. It is a pure variance
+mixture.
+The normix <code class="docutils literal notranslate"><span class="pre">UnivariateNormalInverseGamma</span></code> row above is instead the marginal law of
+<span class="math notranslate nohighlight">\(X\)</span> in a GH variance-mean mixture. <a class="reference external" href="https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.normal_inverse_gamma.html">SciPy normal-inverse-gamma reference</a></p>
 <p>Use <code class="docutils literal notranslate"><span class="pre">genhyperbolic</span></code> for general <span class="math notranslate nohighlight">\(p\)</span>. Normal inverse Gaussian (NIG) is the
 <span class="math notranslate nohighlight">\(p=-1/2\)</span> case, and <code class="docutils literal notranslate"><span class="pre">norminvgauss</span></code> is its specialized SciPy name.</p>
 <section id="limits-of-the-gh-conversion">
 <h2>Limits of the GH conversion<a class="headerlink" href="#limits-of-the-gh-conversion" title="Link to this heading">#</a></h2>
-<p>For <a class="reference internal" href="normal_inverse_gamma.html"><span class="doc">Normal Inverse Gamma</span></a>, take <span class="math notranslate nohighlight">\(p=-\alpha\)</span>,
-<span class="math notranslate nohighlight">\(a\to0\)</span>, and <span class="math notranslate nohighlight">\(b=2\beta\)</span> in the GIG mixing law. The GH conversion then gives
-<span class="math notranslate nohighlight">\(a_{\rm SciPy}=\lvert b_{\rm SciPy}\rvert\)</span> exactly. SciPy 1.17 allows this
-boundary for <span class="math notranslate nohighlight">\(p&lt;0\)</span> in its documented domain, but <code class="docutils literal notranslate"><span class="pre">genhyperbolic.logpdf</span></code>
-returns <code class="docutils literal notranslate"><span class="pre">NaN</span></code> there. <a class="reference external" href="https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.genhyperbolic.html">SciPy 1.17 GH reference</a></p>
+<p>For <a class="reference internal" href="normal_inverse_gamma.html"><span class="doc">Normal Inverse Gamma</span></a> with <span class="math notranslate nohighlight">\(\gamma\ne0\)</span>, the GIG limit
+<span class="math notranslate nohighlight">\(a\to0\)</span> with <span class="math notranslate nohighlight">\(p=-\alpha\)</span> and <span class="math notranslate nohighlight">\(b=2\beta\)</span> gives <span class="math notranslate nohighlight">\(a_{\rm SciPy}=\lvert b_{\rm SciPy}\rvert&gt;0\)</span>.
+SciPy includes this boundary in the domain for <span class="math notranslate nohighlight">\(p&lt;0\)</span>, but <code class="docutils literal notranslate"><span class="pre">genhyperbolic</span></code> is numerically
+unusable there in SciPy 1.17.0. Its <code class="docutils literal notranslate"><span class="pre">logpdf</span></code>, <code class="docutils literal notranslate"><span class="pre">pdf</span></code>, and <code class="docutils literal notranslate"><span class="pre">mean</span></code> return <code class="docutils literal notranslate"><span class="pre">NaN</span></code>,
+both <code class="docutils literal notranslate"><span class="pre">cdf</span></code> and <code class="docutils literal notranslate"><span class="pre">sf</span></code> return 1, <code class="docutils literal notranslate"><span class="pre">ppf(q)</span></code> for <span class="math notranslate nohighlight">\(q\in(0,1)\)</span> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> or
+<code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>, <code class="docutils literal notranslate"><span class="pre">ppf(0)</span></code> and <code class="docutils literal notranslate"><span class="pre">ppf(1)</span></code> return the support endpoints, and <code class="docutils literal notranslate"><span class="pre">rvs</span></code>
+raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.
+Use normix’s <code class="docutils literal notranslate"><span class="pre">UnivariateNormalInverseGamma</span></code> directly to evaluate the finite, closed-form
+limiting density. <a class="reference external" href="https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.genhyperbolic.html">SciPy 1.17 GH reference</a></p>
 <p>For <a class="reference internal" href="variance_gamma.html"><span class="doc">Variance Gamma</span></a>, the scale <span class="math notranslate nohighlight">\(\delta\)</span> in the
 <a class="reference internal" href="../references.html#barndorffnielsen1977"><span class="std std-ref">Barndorff-Nielsen GH parametrization</span></a> tends to
 zero. SciPy uses <span class="math notranslate nohighlight">\(\delta\)</span> as its <code class="docutils literal notranslate"><span class="pre">scale</span></code> and requires a positive value, so
@@ -598,11 +609,11 @@ zero. SciPy uses <span class="math notranslate nohighlight">\(\delta\)</span> as
       </div>
     </a>
     <a class="right-next"
-       href="../tutorials/index.html"
+       href="ghyp_comparison.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Tutorials</p>
+        <p class="prev-next-title">Comparing normix with the R package ghyp</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
