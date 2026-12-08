@@ -1,11 +1,13 @@
 """Log-density checks for the gallery's classical-to-SciPy conversions."""
 
+import warnings
 from math import sqrt
 
 import jax
 import numpy as np
 import pytest
 from scipy import stats
+from scipy.integrate import IntegrationWarning, quad
 
 from normix import (
     GIG,
@@ -92,17 +94,45 @@ def test_normal_inverse_gamma_student_t(rng):
     model = UnivariateNormalInverseGamma.from_classical(
         mu=mu, gamma=0.0, sigma=sigma, alpha=alpha, beta=beta,
     )
-    ref = stats.t(df=2*alpha, loc=mu, scale=sqrt(beta/alpha*sigma))
+    ref = stats.t(df=2*alpha, loc=mu, scale=sqrt(beta * sigma / alpha))
     _assert_logpdf(model, ref, np.linspace(-3, 3, 9))
 
 
 def test_normal_inverse_gamma_scipy_boundary(rng):
     mu, gamma = rng.normal(size=2)
     sigma, alpha, beta = rng.uniform(0.3, 4.0, size=3)
-    b = 2*beta
-    b_scipy = gamma*sqrt(b/sigma)
-    ref = stats.genhyperbolic(
-        p=-alpha, a=abs(b_scipy), b=b_scipy, loc=mu, scale=sqrt(sigma*b),
+    model = UnivariateNormalInverseGamma.from_classical(
+        mu=mu, gamma=gamma, sigma=sigma, alpha=alpha, beta=beta,
     )
-    with np.errstate(divide="ignore", invalid="ignore"):
-        assert np.isnan(ref.logpdf(np.linspace(-3, 3, 9))).all()
+    mixing = stats.invgamma(a=alpha, scale=beta)
+
+    def integrand(w, value):
+        return stats.norm.pdf(value, loc=mu + gamma*w, scale=sqrt(sigma*w)) * mixing.pdf(w)
+
+    x = np.linspace(-3, 3, 9)
+    density = [
+        quad(integrand, 0, np.inf, args=(value,), epsabs=1e-12, epsrel=1e-12)[0]
+        for value in x
+    ]
+    np.testing.assert_allclose(
+        jax.vmap(model.log_prob)(x), np.log(density), rtol=1e-10, atol=1e-10, equal_nan=False,
+    )
+
+    params = _scipy_gh_params(mu, gamma, sigma, a=0.0, b=2*beta)
+    params["a"] = abs(params["b"])
+    boundary = stats.genhyperbolic(p=-alpha, **params)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", IntegrationWarning)
+        warnings.simplefilter("ignore", RuntimeWarning)
+        assert np.isnan(boundary.logpdf(x)).all()
+        assert np.isnan(boundary.pdf(x)).all()
+        assert np.isnan(boundary.mean())
+        np.testing.assert_array_equal(boundary.cdf(x), 1)
+        np.testing.assert_array_equal(boundary.sf(x), 1)
+        with pytest.raises(ValueError):
+            boundary.ppf(0.5)
+        with pytest.raises((ValueError, RuntimeError)):
+            boundary.ppf(0.75)
+        assert np.isneginf(boundary.ppf(0)) and np.isposinf(boundary.ppf(1))
+        with pytest.raises(ValueError):
+            boundary.rvs(size=3, random_state=np.random.default_rng(0))
