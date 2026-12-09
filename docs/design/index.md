@@ -13,6 +13,7 @@ em_framework
 solvers_and_bessel
 why_not_gradient_descent
 quadrature_scenarios
+student_t
 ```
 
 ## Quick lookups
