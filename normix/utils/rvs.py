@@ -119,9 +119,18 @@ def build_pinv_table(
 
     t_left = _tail_extent(log_kernel, mode, -scale, thresh)
     t_right = _tail_extent(log_kernel, mode, scale, thresh)
-    t_grid, dt = jnp.linspace(-t_left, t_right, n_grid, retstep=True)
-    t_grid += jnp.where(at_pole, jnp.remainder(t_left, dt) - dt / 2, 0.0)
-    w_grid = mode + scale * jnp.sinh(t_grid)
+    steps = jnp.asarray(n_grid - 1, dtype=mode.dtype)
+    dt = (t_left + t_right) / steps
+    shift = jnp.where(at_pole, jnp.remainder(t_left, dt) - dt / 2, 0.0)
+    left = t_left - shift
+    right = t_right + shift
+    finfo = jnp.finfo(mode.dtype)
+    span = jnp.maximum(jnp.maximum(left, right), finfo.tiny)
+    u = jnp.linspace(-left / span, right / span, n_grid)
+    z = u * span
+    # scale * sinh(u * span) = (scale * span) * u * sinh(z) / z
+    small = jnp.abs(z) <= jnp.sqrt(6 * finfo.eps)
+    w_grid = mode + (scale * span) * (u * jnp.where(small, 1.0, jnp.sinh(z) / z))
 
     log_f = jax.vmap(log_kernel)(w_grid)
     f = jnp.exp(log_f - jnp.max(log_f))

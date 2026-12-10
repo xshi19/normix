@@ -158,9 +158,11 @@ def _quantiles_and_cdfs(model, q, reference):
     return x, model.cdf(jnp.stack([reference, x]))
 
 
-def test_nb03_normal_with_wide_search_scale():
+@pytest.mark.parametrize("scale", [1e20, 1e305, 1e308])
+def test_nb03_normal_with_wide_search_scale(scale):
     """The 4000 knots span 16 standard deviations, with second-order interpolation error."""
-    u, x = build_pinv_table(lambda w: -w**2 / 2, 0., scale=1e20)
+    u, x = jax.jit(lambda s: build_pinv_table(lambda w: -w**2 / 2, 0.0, scale=s))(
+        jnp.asarray(scale))
     q = np.array([0.001, 0.5, 0.999])
     np.testing.assert_allclose(jnp.interp(q, u, x), stats.norm.ppf(q), rtol=5e-6, atol=1e-12)
 
