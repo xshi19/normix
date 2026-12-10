@@ -368,6 +368,63 @@ def test_nb06_gh_default_init_warns_once():
     assert len(record) == 1
 
 
+def test_nb06_vector_scatter_weight_does_not_abort():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    tau = jax.tree.map(jnp.zeros_like, model.compute_eta_from_model())
+    positive = eqx.tree_at(lambda t: t.E_XXT_inv_Y, tau, jnp.ones(3))
+    partial = eqx.tree_at(lambda t: t.E_XXT_inv_Y, tau, jnp.array([1.0, 0.0, 1.0]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        result = model.fit(
+            x, eta_update=Shrinkage(IdentityUpdate(), tau=positive), max_iter=1)
+    assert result.n_iter == 1
+    assert not result.solver_failed and not result.diverged
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        warned = model.fit(
+            x, eta_update=Shrinkage(IdentityUpdate(), tau=partial), max_iter=1)
+    assert warned.n_iter == 1
+
+
+def test_nb06_nonsquare_affine_scatter_warns():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    prior = eqx.tree_at(
+        lambda t: t.E_XXT_inv_Y, model.compute_eta_from_model(), jnp.ones((3, 2)))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        result = model.fit(x, eta_update=AffineUpdate(a=prior), max_iter=0)
+    assert result.n_iter == 0
+
+
+def test_nb06_nonexistent_scatter_moment_still_warns():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    source = NormalInverseGamma.from_classical(
+        mu=np.ones(3), gamma=np.array([0.2, -0.1, 0.05]),
+        sigma=np.eye(3), alpha=0.4, beta=1.0)
+    prior = source.compute_eta_from_model()
+    assert not np.all(np.isfinite(prior.E_XXT_inv_Y))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        result = model.fit(x, eta_update=AffineUpdate(a=prior), max_iter=0)
+    assert result.n_iter == 0
+
+
+@pytest.mark.parametrize("bad", [
+    np.array([]),
+    np.array(0.0),
+    np.zeros((0, 2)),
+    np.array([[np.nan, 1.0], [0.0, -0.2]]),
+])
+def test_nb06_gh_default_init_rejects_bad_samples(bad):
+    model = NormalInverseGaussian.from_classical(
+        mu=np.zeros(2), gamma=np.zeros(2), sigma=np.eye(2), mu_ig=1.0, lam=1.0)
+    with pytest.raises(ValueError) as fit_error:
+        model.fit(bad, max_iter=0)
+    with pytest.raises(ValueError) as init_error:
+        GeneralizedHyperbolic.default_init(bad)
+    assert str(init_error.value) == str(fit_error.value)
+
+
 @pytest.mark.xfail(strict=True, reason="NB-07: GH constructor accepts invalid parameters")
 @pytest.mark.parametrize("sigma,a,b", [
     pytest.param([[1.0, 2.0], [2.0, 1.0]], 2.0, 1.0, id="indefinite-scatter"),

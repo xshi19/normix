@@ -90,9 +90,19 @@ def _has_scatter_prior(rule) -> bool:
         return True
     scatter = jnp.asarray(scatter)
     if isinstance(rule, Shrinkage):
-        if scatter.ndim < 2:
-            return bool(scatter > 0)
-        return bool(jnp.all(jnp.diag(scatter) > 0))
+        if scatter.ndim == 2 and scatter.shape[0] == scatter.shape[1]:
+            positive = jnp.diag(scatter) > 0
+        else:
+            positive = scatter > 0
+        return bool(scatter.size) and bool(jnp.all(positive))
+    square = (
+        scatter.ndim == 2
+        and scatter.shape[0] == scatter.shape[1]
+        and scatter.shape[0] > 0
+        and bool(jnp.all(jnp.isfinite(scatter)))
+    )
+    if not square:
+        return False
     scatter = 0.5 * (scatter + scatter.T)
     return bool(jnp.linalg.eigvalsh(scatter)[0] > 0)
 

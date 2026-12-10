@@ -483,6 +483,7 @@ class GeneralizedHyperbolic(NormalMixture):
         from normix.fitting.em import BatchEMFitter, _validate_fit_data
 
         X = jnp.asarray(X, dtype=jnp.float64)
+        _validate_fit_data(X, sample_weight)
         nig_init = NormalInverseGaussian.default_init(X, sample_weight=sample_weight)
         weights = _validate_fit_data(X, sample_weight, model=nig_init)
 
