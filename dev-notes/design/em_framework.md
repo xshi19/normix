@@ -611,12 +611,15 @@ Reopen only if a further numerical exception gets an explicit recovery contract.
 ## Scatter support (E17)
 
 NB-06 (2026-12-09) adds a host-side warning at the start of a dense fit
-without a scatter prior. With $n$ positive-weight observations in the whole
+without a scatter prior, also from `GH.default_init`, which warns once for
+its internal sub-model fits. With $n$ positive-weight observations in the whole
 sample, centering bounds the rank by $n-1$. When $n \le d$, this bound rules
 out full rank in $d$ dimensions, independently of whether an M-step succeeds.
 A warning lets callers inspect the fit or promote the warning to an error.
-Factor models estimate a positive diagonal residual, and shrinkage can supply
-scatter in directions absent from the sample.
+Factor models estimate a positive diagonal residual. Shrinkage is exempt only
+when its scatter weight is positive for a scalar, or positive on every
+diagonal entry for a per-field weight. An `AffineUpdate` is exempt only when
+its additive scatter block is positive definite.
 
 ## Posterior floor scope (E12)
 

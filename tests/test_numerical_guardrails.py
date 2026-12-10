@@ -1,6 +1,7 @@
 """Public GH-family regression cases NB-01 through NB-12."""
 
 import re
+import warnings
 from pathlib import Path
 
 import equinox as eqx
@@ -13,6 +14,7 @@ from scipy import integrate, special, stats
 from normix import (
     GIG,
     FactorGeneralizedHyperbolic,
+    AffineUpdate,
     FactorNormalInverseGaussian,
     GeneralizedHyperbolic,
     IdentityUpdate,
@@ -270,7 +272,8 @@ def test_nb06_rank_deficient_dense_fit():
     sigma = 0.35**np.abs(np.arange(d)[:, None] - np.arange(d))
     sigma /= np.exp(np.linalg.slogdet(sigma)[1] / d)
     train = _simulate_gh(n + 512, 9340, mu, gamma, sigma)[:n]
-    model = GeneralizedHyperbolic.default_init(train)
+    with pytest.warns(UserWarning, match=r"n=12\b.*d=20\b.*shrinkage.*factor.*more data"):
+        model = GeneralizedHyperbolic.default_init(train)
     with pytest.warns(UserWarning, match=r"n=12\b.*d=20\b.*shrinkage.*factor.*more data"):
         result = model.fit(train, max_iter=40)
     assert result.solver_failed is True
@@ -320,7 +323,7 @@ def test_nb06_factor_and_shrinkage_fit_small_samples():
     ):
         assert result.n_iter == 1
         assert not result.solver_failed and not result.diverged
-        assert np.linalg.eigvalsh(result.model.sigma()).min() > 0
+        assert np.linalg.eigvalsh(result.model.sigma()).min() > 1e-6
 
 
 @pytest.mark.filterwarnings("error::UserWarning")
@@ -333,6 +336,36 @@ def test_nb06_per_field_shrinkage_needs_a_scatter_weight():
         model.fit(x, eta_update=Shrinkage(IdentityUpdate(), tau=no_scatter), max_iter=1)
     result = model.fit(x, eta_update=Shrinkage(IdentityUpdate(), tau=tau), max_iter=1)
     assert not result.solver_failed and not result.diverged
+
+
+def test_nb06_shrinkage_with_one_positive_scatter_weight_warns():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    tau = jax.tree.map(jnp.ones_like, model.compute_eta_from_model())
+    one_entry = jnp.diag(jnp.array([1.0, 0.0, 0.0]))
+    partial = eqx.tree_at(lambda t: t.E_XXT_inv_Y, tau, one_entry)
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        model.fit(x, eta_update=Shrinkage(IdentityUpdate(), tau=partial), max_iter=1)
+
+
+def test_nb06_affine_update_needs_a_positive_definite_scatter_prior():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    prior = model.compute_eta_from_model()
+    rank_one = eqx.tree_at(lambda t: t.E_XXT_inv_Y, prior, jnp.ones((3, 3)))
+    full_rank = eqx.tree_at(lambda t: t.E_XXT_inv_Y, prior, jnp.eye(3))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        model.fit(x, eta_update=AffineUpdate(a=rank_one), max_iter=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        model.fit(x, eta_update=AffineUpdate(a=full_rank), max_iter=1)
+
+
+def test_nb06_gh_default_init_warns_once():
+    x = np.random.default_rng(9).normal(size=(3, 4))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=4\b") as record:
+        GeneralizedHyperbolic.default_init(x)
+    assert len(record) == 1
 
 
 @pytest.mark.xfail(strict=True, reason="NB-07: GH constructor accepts invalid parameters")

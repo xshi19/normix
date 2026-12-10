@@ -86,7 +86,15 @@ def _has_scatter_prior(rule) -> bool:
         scatter = rule.a.E_XXT_inv_Y
     else:
         return False
-    return isinstance(scatter, jax.core.Tracer) or bool(jnp.any(jnp.asarray(scatter) > 0))
+    if isinstance(scatter, jax.core.Tracer):
+        return True
+    scatter = jnp.asarray(scatter)
+    if isinstance(rule, Shrinkage):
+        if scatter.ndim < 2:
+            return bool(scatter > 0)
+        return bool(jnp.all(jnp.diag(scatter) > 0))
+    scatter = 0.5 * (scatter + scatter.T)
+    return bool(jnp.linalg.eigvalsh(scatter)[0] > 0)
 
 
 def _validate_fit_data(

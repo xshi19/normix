@@ -471,6 +471,8 @@ class GeneralizedHyperbolic(NormalMixture):
         initialization, EM updates, and likelihood ranking.
 
         Ranking has no data-dependent Python branch.
+        Like :meth:`fit`, it warns once when the positive-weight sample has
+        at most as many observations as dimensions.
         NIG, VG, and NInvG each call :class:`~normix.fitting.em.BatchEMFitter`.
         The moment candidate does not.
         That fit is not traceable.
@@ -481,7 +483,8 @@ class GeneralizedHyperbolic(NormalMixture):
         from normix.fitting.em import BatchEMFitter, _validate_fit_data
 
         X = jnp.asarray(X, dtype=jnp.float64)
-        weights = _validate_fit_data(X, sample_weight)
+        nig_init = NormalInverseGaussian.default_init(X, sample_weight=sample_weight)
+        weights = _validate_fit_data(X, sample_weight, model=nig_init)
 
         fitter = BatchEMFitter(
             max_iter=5, tol=1e-6, verbose=0,
@@ -490,9 +493,7 @@ class GeneralizedHyperbolic(NormalMixture):
         )
 
         # --- NIG: p=-0.5, a=λ/μ², b=λ ---
-        nig = fitter._fit_validated(
-            NormalInverseGaussian.default_init(X, sample_weight=sample_weight),
-            X, weights).model
+        nig = fitter._fit_validated(nig_init, X, weights).model
         j_nig = nig._joint
         p_nig = jnp.float64(-0.4999)
         a_nig = jnp.clip(j_nig.lam / (j_nig.mu_ig ** 2), GIG_CLAMP_LO, GIG_CLAMP_HI)
