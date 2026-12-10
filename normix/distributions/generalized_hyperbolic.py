@@ -478,9 +478,10 @@ class GeneralizedHyperbolic(NormalMixture):
         from normix.distributions.normal_inverse_gaussian import NormalInverseGaussian
         from normix.distributions.variance_gamma import VarianceGamma
         from normix.distributions.normal_inverse_gamma import NormalInverseGamma
-        from normix.fitting.em import BatchEMFitter
+        from normix.fitting.em import BatchEMFitter, _validate_fit_data
 
         X = jnp.asarray(X, dtype=jnp.float64)
+        weights = _validate_fit_data(X, sample_weight)
 
         fitter = BatchEMFitter(
             max_iter=5, tol=1e-6, verbose=0,
@@ -489,9 +490,9 @@ class GeneralizedHyperbolic(NormalMixture):
         )
 
         # --- NIG: p=-0.5, a=λ/μ², b=λ ---
-        nig = fitter.fit(
+        nig = fitter._fit_validated(
             NormalInverseGaussian.default_init(X, sample_weight=sample_weight),
-            X, sample_weight=sample_weight).model
+            X, weights).model
         j_nig = nig._joint
         p_nig = jnp.float64(-0.4999)
         a_nig = jnp.clip(j_nig.lam / (j_nig.mu_ig ** 2), GIG_CLAMP_LO, GIG_CLAMP_HI)
@@ -499,9 +500,9 @@ class GeneralizedHyperbolic(NormalMixture):
         ll_nig = nig.marginal_log_likelihood(X, sample_weight=sample_weight)
 
         # --- VG: p=α, a=2β, b≈0 ---
-        vg = fitter.fit(
+        vg = fitter._fit_validated(
             VarianceGamma.default_init(X, sample_weight=sample_weight),
-            X, sample_weight=sample_weight).model
+            X, weights).model
         j_vg = vg._joint
         p_vg = j_vg.alpha
         a_vg = jnp.clip(2.0 * j_vg.beta, GIG_CLAMP_LO, GIG_CLAMP_HI)
@@ -509,9 +510,9 @@ class GeneralizedHyperbolic(NormalMixture):
         ll_vg = vg.marginal_log_likelihood(X, sample_weight=sample_weight)
 
         # --- NInvG: p=-α, a≈0, b=2β ---
-        ninvg = fitter.fit(
+        ninvg = fitter._fit_validated(
             NormalInverseGamma.default_init(X, sample_weight=sample_weight),
-            X, sample_weight=sample_weight).model
+            X, weights).model
         j_ninvg = ninvg._joint
         p_ninvg = -j_ninvg.alpha
         a_ninvg = jnp.float64(1e-4)

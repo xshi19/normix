@@ -10,6 +10,7 @@ update rules.
 from __future__ import annotations
 
 import time
+import warnings
 from dataclasses import dataclass, replace
 from typing import Any, NamedTuple, Optional
 
@@ -21,6 +22,8 @@ from normix.exponential_family import _check_backend, _normalize_sample_weight, 
 from normix.fitting.shrinkage_targets import _em_reference_eta
 from normix.fitting.solvers import SolverDidNotConverge
 from normix.fitting.eta import _pack_gig_eta
+from normix.fitting.eta_rules import AffineUpdate, Shrinkage
+from normix.mixtures.marginal import NormalMixture
 
 
 
@@ -73,21 +76,49 @@ def _recenter_eta_update(model, rule, center: jax.Array):
     return type(rule)(base, eta0, rule.tau)
 
 
-def _validate_fit_data(
-    X: jax.Array, sample_weight: Optional[jax.Array] = None,
-) -> Optional[jax.Array]:
-    """Reject an empty or non-finite sample at the host boundary.
+def _has_scatter_prior(rule) -> bool:
+    """Does the update explicitly blend prior second moments into the scatter?"""
+    if isinstance(rule, Shrinkage):
+        if _has_scatter_prior(rule.base):
+            return True
+        scatter = getattr(rule.tau, "E_XXT_inv_Y", rule.tau)
+    elif isinstance(rule, AffineUpdate) and rule.a is not None:
+        scatter = rule.a.E_XXT_inv_Y
+    else:
+        return False
+    return isinstance(scatter, jax.core.Tracer) or bool(jnp.any(jnp.asarray(scatter) > 0))
 
-    Return normalized weights. A traced ``X`` skips the data check;
-    traced weights retain a runtime domain check.
+
+def _validate_fit_data(
+    X: jax.Array, sample_weight: Optional[jax.Array] = None, *, model=None, eta_update=None,
+) -> Optional[jax.Array]:
+    """Validate observations and weights, and check sample support for a dense fit.
+
+    Return normalized weights. The scatter warning needs concrete data and
+    weights. Traced weights retain their runtime domain check.
     """
     if isinstance(X, jax.core.Tracer):
         return _normalize_sample_weight(sample_weight, X.shape[0])
     if X.ndim == 0 or X.size == 0 or X.shape[0] == 0:
         raise ValueError("fit received an empty sample")
-    if not bool(jnp.all(jnp.isfinite(X))):
+    finite = jnp.all(jnp.isfinite(X))
+    if isinstance(finite, jax.core.Tracer):
+        return _normalize_sample_weight(sample_weight, X.shape[0])
+    if not bool(finite):
         raise ValueError("fit requires every observation to be finite")
-    return _normalize_sample_weight(sample_weight, X.shape[0])
+    weights = _normalize_sample_weight(sample_weight, X.shape[0])
+    if isinstance(model, NormalMixture) and not isinstance(weights, jax.core.Tracer):
+        n = X.shape[0]
+        if weights is not None:
+            n = int(jnp.count_nonzero(jnp.asarray(sample_weight, dtype=jnp.float64) > 0))
+        if n <= model.d and not _has_scatter_prior(eta_update):
+            warnings.warn(
+                f"With n={n} positive-weight observations in d={model.d} dimensions, "
+                "the centered sample scatter is singular. Use covariance shrinkage, "
+                "a factor model, or more data to estimate the dispersion.",
+                UserWarning, stacklevel=4,
+            )
+    return weights
 
 
 def _inexact_finite(tree) -> jax.Array:
@@ -294,6 +325,14 @@ class BatchEMFitter:
         -------
         EMResult with fitted model, convergence diagnostics, and timing.
 
+        Warns
+        -----
+        UserWarning
+            A full-covariance fit without a scatter prior has at most as
+            many positive-weight observations as dimensions.
+
+        Notes
+        -----
         ``X`` is centered at its sample mean before any statistic is
         accumulated, and that mean is added back onto ``mu``. ``gamma``,
         ``Sigma``, and the subordinator are unchanged by the shift. A
@@ -301,7 +340,12 @@ class BatchEMFitter:
         coordinates. An explicit prior is translated to the fit coordinates.
         """
         X = jnp.asarray(X, dtype=jnp.float64)
-        sample_weight = _validate_fit_data(X, sample_weight)
+        sample_weight = _validate_fit_data(
+            X, sample_weight, model=model, eta_update=self.eta_update)
+        return self._fit_validated(model, X, sample_weight)
+
+    def _fit_validated(self, model, X, sample_weight) -> EMResult:
+        """Fit a validated sample with normalized observation weights."""
         center = _weighted_mean(X, sample_weight)
         X = X - center
         model = model.replace(mu=model.mu - center)
@@ -866,9 +910,11 @@ class IncrementalEMFitter:
         ``X`` is centered at its sample mean for the whole stream, and
         that mean is added back onto ``mu``. Model-based shrinkage uses
         the finite reference to the centered initial model.
+        A full-covariance fit without a scatter prior warns when the
+        whole sample has at most as many observations as dimensions.
         """
         X = jnp.asarray(X, dtype=jnp.float64)
-        _validate_fit_data(X)
+        _validate_fit_data(X, model=model, eta_update=self.eta_update)
         center = jnp.mean(X, axis=0)
         X = X - center
         model = model.replace(mu=model.mu - center)
