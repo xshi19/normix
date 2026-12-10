@@ -618,8 +618,11 @@ out full rank in $d$ dimensions, independently of whether an M-step succeeds.
 A warning lets callers inspect the fit or promote the warning to an error.
 Factor models estimate a positive diagonal residual. Shrinkage is exempt only
 when its scatter weight is positive for a scalar, or positive on every
-diagonal entry for a per-field weight. An `AffineUpdate` is exempt only when
-its additive scatter block is positive definite.
+diagonal entry for a per-field weight. A vector scatter weight counts only
+when every entry is positive. An `AffineUpdate` is exempt only when its
+additive scatter block is positive definite. A non-square or non-finite block
+is not, and the check returns without raising. `GH.default_init` rejects an
+empty or non-finite sample before the moment initializer.
 
 ## Posterior floor scope (E12)
 
