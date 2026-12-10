@@ -44,38 +44,39 @@ class QuantileTable(eqx.Module):
         return rvs_pinv(key, self.u_grid, self.x_grid, n)
 
 
-def _bisect_w(
+def _tail_extent(
     log_kernel: Callable[[jax.Array], jax.Array],
     mode: jax.Array,
+    signed_scale: jax.Array,
     thresh: jax.Array,
-    *,
-    shrink_hi: bool,
 ) -> jax.Array:
-    """Bisect in :math:`w`-space to find where ``log_kernel`` crosses ``thresh``."""
-    lo0 = jnp.where(shrink_hi, mode, mode - 200.0)
-    hi0 = jnp.where(shrink_hi, mode + 200.0, mode)
+    """Grow the search from the body, then bisect the density cutoff in sinh coordinates."""
+    t_max = 0.5 * jnp.log(jnp.finfo(mode.dtype).max)
 
     def body(_, carry):
         lo, hi = carry
-        mid = 0.5 * (lo + hi)
-        below = log_kernel(mid) < thresh
-        lo = jnp.where(below, jnp.where(shrink_hi, lo, mid), jnp.where(shrink_hi, mid, lo))
-        hi = jnp.where(below, jnp.where(shrink_hi, mid, hi), jnp.where(shrink_hi, hi, mid))
-        return lo, hi
+        t = jnp.minimum(0.5 * (lo + hi), 2.0 * lo + 1.0)
+        below = ~(log_kernel(mode + signed_scale * jnp.sinh(t)) >= thresh)
+        return jnp.where(below, lo, t), jnp.where(below, t, hi)
 
-    lo, hi = jax.lax.fori_loop(0, 200, body, (lo0, hi0))
-    return jnp.where(shrink_hi, hi, lo)
+    lo, _ = jax.lax.fori_loop(0, 64, body, (0.0, t_max))
+    return lo
 
 
 def build_pinv_table(
     log_kernel: Callable[[jax.Array], jax.Array],
     mode: jax.Array,
     *,
+    scale: float | jax.Array = 1.0,
     x_of_w: Optional[Callable[[jax.Array], jax.Array]] = None,
     n_grid: int = 4000,
     tail_eps: float = 1e-14,
 ) -> tuple[jax.Array, jax.Array]:
-    r"""Build a PINV quantile table in pure JAX.
+    r"""Build a PINV quantile table on a grid uniform in :math:`t`.
+
+    The trapezoidal rule integrates on :math:`w = m + s\sinh(t)`,
+    where :math:`m` is the anchor and :math:`s` is the body width.
+    If the anchor is an integrable pole, it lies halfway between two knots in :math:`t`.
 
     Parameters
     ----------
@@ -86,15 +87,17 @@ def build_pinv_table(
         For support :math:`\mathbb{R}` with :math:`w = x`, pass
         ``log_kernel(w) = log_prob(w)``.
     mode
-        Mode of the density on the :math:`w`-axis (starting point for tail
-        bisection).
+        Anchor on the :math:`w`-axis for the two tail searches.
+    scale
+        Positive body width in :math:`w` units.
     x_of_w
         Map internal :math:`w` to the observation axis (default identity).
         Use ``jnp.exp`` when :math:`w = \log x`.
     n_grid
         Number of grid points for the trapezoidal CDF.
     tail_eps
-        Tail mass below which bisection stops.
+        Density at each grid edge as a fraction of the anchor density.
+        At a pole, the reference density is taken one body width to the right.
 
     Returns
     -------
@@ -107,16 +110,20 @@ def build_pinv_table(
         x_of_w = lambda w: w
 
     mode = jnp.asarray(mode, dtype=jnp.float64)
-    log_f_mode = log_kernel(mode)
-    thresh = log_f_mode + jnp.log(jnp.asarray(tail_eps, dtype=jnp.float64))
+    scale = jnp.asarray(scale, dtype=jnp.float64)
+    log_anchor = log_kernel(mode)
+    at_pole = jnp.isposinf(log_anchor)
+    log_ref = jax.lax.cond(at_pole, lambda: log_kernel(mode + scale), lambda: log_anchor)
+    thresh = log_ref + jnp.log(tail_eps)
 
-    w_min = _bisect_w(log_kernel, mode, thresh, shrink_hi=False)
-    w_max = _bisect_w(log_kernel, mode, thresh, shrink_hi=True)
+    t_left = _tail_extent(log_kernel, mode, -scale, thresh)
+    t_right = _tail_extent(log_kernel, mode, scale, thresh)
+    t_grid, dt = jnp.linspace(-t_left, t_right, n_grid, retstep=True)
+    t_grid += jnp.where(at_pole, jnp.remainder(t_left, dt) - dt / 2, 0.0)
+    w_grid = mode + scale * jnp.sinh(t_grid)
 
-    w_grid = jnp.linspace(w_min, w_max, n_grid)
     log_f = jax.vmap(log_kernel)(w_grid)
-    log_f0 = log_kernel(mode)
-    f = jnp.exp(log_f - log_f0)
+    f = jnp.exp(log_f - jnp.max(log_f))
     dw = jnp.diff(w_grid)
     avg_f = 0.5 * (f[:-1] + f[1:])
     cdf_inner = jnp.cumsum(avg_f * dw)

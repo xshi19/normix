@@ -19,6 +19,7 @@ from normix import (
     NormalInverseGaussian,
     UnivariateGeneralizedHyperbolic,
     UnivariateNormalInverseGamma,
+    UnivariateVarianceGamma,
     VarianceGamma,
 )
 from normix.distributions.generalized_inverse_gaussian import _log_gig_partition
@@ -150,36 +151,92 @@ def test_nb12_nig_prior_log_moment():
                                rtol=1e-10)
 
 
-_truncated = pytest.mark.xfail(strict=True, reason="NB-03: PINV truncates tail mass")
+@jax.jit
+def _quantiles_and_cdfs(model, q, reference):
+    x = model.ppf(q)
+    return x, model.cdf(jnp.stack([reference, x]))
 
 
-@pytest.mark.parametrize("method", ["ppf", "cdf"])
 @pytest.mark.parametrize("df,scale", [
     pytest.param(3, 1.0, id="unit-t3"),
-    pytest.param(1, 1.0, marks=_truncated, id="cauchy"),
-    pytest.param(3, 100.0, marks=_truncated, id="wide-t3"),
+    pytest.param(1, 1.0, id="cauchy"),
+    pytest.param(3, 100.0, id="wide-t3"),
 ])
-def test_nb03_student_t_tails(df, scale, method):
+def test_nb03_student_t_tails(df, scale):
     """NB-03. Symmetric normal–inverse-gamma tails have Student quantiles."""
     model = UnivariateNormalInverseGamma.from_classical(
         mu=0.0, gamma=0.0, sigma=scale**2, alpha=df / 2, beta=df / 2)
-    q = np.array([0.99, 0.999])
+    q = np.array([0.001, 0.99, 0.999, 0.9999])
     x = stats.t.ppf(q, df=df, scale=scale)
-    if method == "ppf":
-        np.testing.assert_allclose(model.ppf(q), x, rtol=1e-3, atol=1e-8)
-    else:
-        np.testing.assert_allclose(1 - model.cdf(x), 1 - q, rtol=3e-3, atol=1e-8)
+    actual, (cdf, round_trip) = _quantiles_and_cdfs(model, q, x)
+    np.testing.assert_allclose(actual, x, rtol=1e-3, atol=1e-8)
+    np.testing.assert_allclose(np.where(q < 0.5, cdf, 1 - cdf), np.minimum(q, 1 - q),
+                               rtol=3e-3, atol=1e-8)
+    np.testing.assert_allclose(round_trip, q, rtol=0, atol=1e-14)
 
 
-@pytest.mark.xfail(strict=True, reason="NB-03: wide interior GH tail exceeds the PINV bracket")
-def test_nb03_wide_gh_quantiles():
+@pytest.mark.parametrize("sigma", [1., 1e4], ids=["unit", "wide"])
+def test_nb03_wide_gh_quantiles(sigma):
     """NB-03. The interior GH quantiles scale with the Gaussian dispersion."""
     model = UnivariateGeneralizedHyperbolic.from_classical(
-        mu=0.0, gamma=0.0, sigma=1e4, p=-0.5, a=2.0, b=2.0)
-    q = np.array([0.99, 0.999])
+        mu=0.0, gamma=0.0, sigma=sigma, p=-0.5, a=2.0, b=2.0)
+    q = np.array([0.75, 0.99, 0.999])
     # SciPy fixes the reciprocal GIG rate at 1, so its scale absorbs sqrt(b).
-    expected = stats.genhyperbolic.ppf(q, p=-0.5, a=2.0, b=0.0, scale=np.sqrt(2 * 1e4))
-    np.testing.assert_allclose(model.ppf(q), expected, rtol=1e-3, atol=1e-8)
+    expected = stats.genhyperbolic.ppf(q, p=-0.5, a=2.0, b=0.0, scale=np.sqrt(2 * sigma))
+    actual, (cdf, _) = _quantiles_and_cdfs(model, q, expected)
+    np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-8)
+    np.testing.assert_allclose(1 - cdf, 1 - q, rtol=5e-5, atol=1e-10)
+
+
+def test_nb03_cauchy_sample_tails():
+    """Both samplers' exceedance counts lie within five binomial standard deviations."""
+    model = UnivariateNormalInverseGamma.from_classical(
+        mu=0., gamma=0., sigma=1., alpha=0.5, beta=0.5)
+    q = np.array([0.99, 0.999])
+    cutoffs = stats.cauchy.ppf(q)
+    n = 100_000
+    for sampler in (model, model.quantile_table()):
+        draws = np.asarray(sampler.rvs(n, seed=817))
+        counts = np.count_nonzero(draws[:, None] > cutoffs, axis=0)
+        assert np.all(np.abs(counts - n * (1 - q)) <= 5 * np.sqrt(n * q * (1 - q)))
+
+
+def test_nb03_skewed_inverse_gamma_tail():
+    """Integrate the conditional normal survival probability over the mixing precision."""
+    gamma = 0.8
+    model = UnivariateNormalInverseGamma.from_classical(
+        mu=0., gamma=gamma, sigma=1., alpha=1.5, beta=1.5)
+    precision = stats.gamma(a=1.5, scale=1 / 1.5)
+    q = np.array([0.9, 0.99, 0.999])
+
+    def integrand(v, x):
+        return special.ndtr((gamma - x * v) / np.sqrt(v)) * precision.pdf(v)
+
+    for x, tail in zip(np.asarray(model.ppf(q)), 1 - q, strict=True):
+        prob, _ = integrate.quad(integrand, 0., np.inf, args=(x,), epsabs=1e-12)
+        np.testing.assert_allclose(prob, tail, rtol=1e-3, atol=0)
+
+
+def test_nb03_student_quantiles_scale_linearly():
+    q = jnp.array([0.001, 0.25, 0.75, 0.999])
+    ppf = jax.jit(lambda model: jax.vmap(model.ppf)(q))
+    expected = stats.t.ppf(q, df=3)
+    for scale in (1e-6, 1e-3, 1e3, 1e6):
+        model = UnivariateNormalInverseGamma.from_classical(
+            mu=0., gamma=0., sigma=scale**2, alpha=1.5, beta=1.5)
+        np.testing.assert_allclose(ppf(model) / scale, expected, rtol=1e-3, atol=0)
+
+
+@pytest.mark.parametrize("alpha", [0.25, 0.5])
+def test_nb03_vg_pole_quantiles(alpha):
+    model = UnivariateVarianceGamma.from_classical(
+        mu=0., gamma=0., sigma=1., alpha=alpha, beta=1.)
+    lower, median, upper = np.asarray(model.ppf(np.array([0.01, 0.5, 0.99])))
+    np.testing.assert_allclose([lower, median], [-upper, 0.], rtol=0, atol=1e-11)
+    mixing = stats.gamma(a=alpha)
+    tail, _ = integrate.quad(lambda y: special.ndtr(-upper / np.sqrt(y)) * mixing.pdf(y),
+                             0., np.inf, epsabs=1e-12)
+    np.testing.assert_allclose(tail, 0.01, rtol=0.02, atol=0)
 
 
 @pytest.mark.parametrize("lam", [
