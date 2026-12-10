@@ -983,7 +983,11 @@ class _UnivariateNormalMixtureMixin:
     The PINV grid is centred at the marginal mean, or at :math:`\mu` when
     the mean does not exist. Its body width is
     :math:`\sigma\sqrt{y_0} + |\gamma|y_0`, where
-    :math:`y_0 = \exp(E[\log Y])` is the geometric mean of the mixing variable.
+    :math:`y_0 = \exp(E[\log Y])` is the geometric mean of the mixing variable
+    clipped to the float64 normal range. For Gamma mixing with finite :math:`E[Y]`,
+    the Gaussian width is at least :math:`\sigma\sqrt{E[Y]/(-2\log\epsilon)}`.
+    At this width the Gaussian density one RMS displacement :math:`\sigma\sqrt{E[Y]}`
+    from the centre is machine epsilon times its peak.
     """
 
     def __init__(self, joint):
@@ -1009,9 +1013,14 @@ class _UnivariateNormalMixtureMixin:
         log_kernel = lambda w: self.log_prob(jnp.atleast_1d(w))
         m = self.mean()
         anchor = jnp.where(jnp.isfinite(m), m, self._mu_scalar)
-        E_log_Y, _, _ = self._subordinator_expectations()
-        y0 = jnp.exp(E_log_Y)
-        scale = self._sigma_scalar * jnp.sqrt(y0) + jnp.abs(self._gamma_scalar) * y0
+        E_log_Y, _, E_Y = self._subordinator_expectations()
+        finfo = jnp.finfo(jnp.float64)
+        y0 = jnp.exp(jnp.clip(E_log_Y, jnp.log(finfo.tiny), jnp.log(finfo.max)))
+        gamma_mixing = self.subordinator().to_gig().b == 0
+        mean_y = jnp.where(gamma_mixing & jnp.isfinite(E_Y), E_Y, 0.)
+        width = self._sigma_scalar * jnp.sqrt(jnp.maximum(y0, mean_y / (-2 * jnp.log(finfo.eps))))
+        gamma_abs = jnp.abs(self._gamma_scalar)
+        scale = width + jnp.where(gamma_abs == 0, 0., gamma_abs * y0)
         return build_pinv_table(log_kernel, anchor, scale=scale)
 
     def quantile_table(self) -> QuantileTable:

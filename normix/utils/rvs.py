@@ -50,17 +50,18 @@ def _tail_extent(
     signed_scale: jax.Array,
     thresh: jax.Array,
 ) -> jax.Array:
-    """Grow the search from the body, then bisect the density cutoff in sinh coordinates."""
-    t_max = 0.5 * jnp.log(jnp.finfo(mode.dtype).max)
+    r"""Find the density cutoff along a sinh grid by bisecting in :math:`\log t`."""
+    finfo = jnp.finfo(mode.dtype)
+    t_max = 0.5 * jnp.log(finfo.max)
 
     def body(_, carry):
         lo, hi = carry
-        t = jnp.minimum(0.5 * (lo + hi), 2.0 * lo + 1.0)
-        below = ~(log_kernel(mode + signed_scale * jnp.sinh(t)) >= thresh)
-        return jnp.where(below, lo, t), jnp.where(below, t, hi)
+        mid = 0.5 * (lo + hi)
+        below = ~(log_kernel(mode + signed_scale * jnp.sinh(jnp.exp(mid))) >= thresh)
+        return jnp.where(below, lo, mid), jnp.where(below, mid, hi)
 
-    lo, _ = jax.lax.fori_loop(0, 64, body, (0.0, t_max))
-    return lo
+    lo, _ = jax.lax.fori_loop(0, 64, body, (jnp.log(finfo.tiny), jnp.log(t_max)))
+    return jnp.exp(lo)
 
 
 def build_pinv_table(

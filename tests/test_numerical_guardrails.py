@@ -24,6 +24,7 @@ from normix import (
 )
 from normix.distributions.generalized_inverse_gaussian import _log_gig_partition
 from normix.utils.bessel import _log_kve
+from normix.utils.rvs import build_pinv_table
 
 
 @pytest.mark.parametrize("d,p,a,b,x,g", [
@@ -155,6 +156,25 @@ def test_nb12_nig_prior_log_moment():
 def _quantiles_and_cdfs(model, q, reference):
     x = model.ppf(q)
     return x, model.cdf(jnp.stack([reference, x]))
+
+
+def test_nb03_normal_with_wide_search_scale():
+    """The 4000 knots span 16 standard deviations, with second-order interpolation error."""
+    u, x = build_pinv_table(lambda w: -w**2 / 2, 0., scale=1e20)
+    q = np.array([0.001, 0.5, 0.999])
+    np.testing.assert_allclose(jnp.interp(q, u, x), stats.norm.ppf(q), rtol=5e-6, atol=1e-12)
+
+
+@pytest.mark.parametrize("family,alpha,beta", [
+    pytest.param(UnivariateNormalInverseGamma, 0.006, 0.006, id="t-df-0.012"),
+    pytest.param(UnivariateNormalInverseGamma, 0.001, 0.001, id="t-df-0.002"),
+    pytest.param(UnivariateVarianceGamma, 0.001, 1., id="vg-0.001"),
+])
+def test_nb03_extreme_shape_quantiles(family, alpha, beta):
+    model = family.from_classical(mu=0., gamma=0., sigma=1., alpha=alpha, beta=beta)
+    x = np.asarray(model.ppf(jnp.array([0.01, 0.5, 0.99])))
+    assert np.isfinite(x).all()
+    assert np.all(np.diff(x) > 0)
 
 
 @pytest.mark.parametrize("df,scale", [
