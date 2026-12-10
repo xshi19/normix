@@ -116,7 +116,7 @@ def _validate_fit_data(
                 f"With n={n} positive-weight observations in d={model.d} dimensions, "
                 "the centered sample scatter is singular. Use covariance shrinkage, "
                 "a factor model, or more data to estimate the dispersion.",
-                UserWarning, stacklevel=4,
+                UserWarning, stacklevel=2,
             )
     return weights
 
@@ -325,19 +325,18 @@ class BatchEMFitter:
         -------
         EMResult with fitted model, convergence diagnostics, and timing.
 
+        ``X`` is centered at its sample mean before any statistic is
+        accumulated, and that mean is added back onto ``mu``. ``gamma``,
+        ``Sigma``, and the subordinator are unchanged by the shift. A
+        model-based shrinkage target uses a finite reference in these
+        coordinates. An explicit prior is translated to the fit coordinates.
+
         Warns
         -----
         UserWarning
             A full-covariance fit without a scatter prior has at most as
             many positive-weight observations as dimensions.
 
-        Notes
-        -----
-        ``X`` is centered at its sample mean before any statistic is
-        accumulated, and that mean is added back onto ``mu``. ``gamma``,
-        ``Sigma``, and the subordinator are unchanged by the shift. A
-        model-based shrinkage target uses a finite reference in these
-        coordinates. An explicit prior is translated to the fit coordinates.
         """
         X = jnp.asarray(X, dtype=jnp.float64)
         sample_weight = _validate_fit_data(
