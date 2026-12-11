@@ -385,8 +385,8 @@ pseudo-observations"):
 | Regime | Suggested $\tau$ | Notes |
 |---|---|---|
 | $n \gg d$ | $0$ – $0.05$ | Shrinkage rarely helps |
-| $n \approx d$ | $0.1$ – $1$ | Sample $\Sigma$ ill-conditioned |
-| $n < d$ | $\geq 1$ | Required for invertibility |
+| $n$ just above $d$ | $0.1$ – $1$ | Sample $\Sigma$ can be ill-conditioned |
+| $n \le d$ | $\geq 1$ | Centered sample scatter is singular. A positive-definite shrinkage target supplies the missing directions. |
 | Online streaming | match base rule's horizon | E.g. $\tau \sim 1/T$ |
 
 Cross-validation on held-out $\log f(x_{\text{test}})$ is the default;
@@ -607,6 +607,22 @@ and is not a failure. `TypeError` and `RuntimeError` still propagate out of EM.
 factor GH and checks that the same exception propagates.
 Not selected: keep the inner catch and continue EM with the previous GIG.
 Reopen only if a further numerical exception gets an explicit recovery contract.
+
+## Scatter support (E17)
+
+NB-06 (2026-12-09) adds a host-side warning at the start of a dense fit
+without a scatter prior, also from `GH.default_init`, which warns once for
+its internal sub-model fits. With $n$ positive-weight observations in the whole
+sample, centering bounds the rank by $n-1$. When $n \le d$, this bound rules
+out full rank in $d$ dimensions, independently of whether an M-step succeeds.
+A warning lets callers inspect the fit or promote the warning to an error.
+Factor models estimate a positive diagonal residual. Shrinkage is exempt only
+when its scatter weight is positive for a scalar, or positive on every
+diagonal entry for a per-field weight. A vector scatter weight counts only
+when every entry is positive. An `AffineUpdate` is exempt only when its
+additive scatter block is positive definite. A non-square or non-finite block
+is not, and the check returns without raising. `GH.default_init` rejects an
+empty or non-finite sample before the moment initializer.
 
 ## Posterior floor scope (E12)
 

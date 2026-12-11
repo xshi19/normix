@@ -45,6 +45,14 @@ Each flag keeps the last finite model.
 `fit` raises `ValueError` when the sample is empty or non-finite.
 It also raises `ValueError` when a backend is not `'jax'` or `'cpu'`.
 
+For a full-covariance mixture, let $n$ count the positive-weight observations
+and $d$ be the number of dimensions. The centered sample scatter has rank at
+most $n-1$. When $n \le d$, batch and incremental EM issue a `UserWarning`
+before fitting unless the update supplies a scatter prior. Incremental EM
+counts the whole input sample. Use a longer window, shrink the scatter toward
+a positive-definite target, or fit a factor model with positive diagonal
+residual variances. See {doc}`../theory/shrinkage` and {doc}`../theory/factor_analysis`.
+
 ## Batch EM
 
 For full control, build a `BatchEMFitter` directly:

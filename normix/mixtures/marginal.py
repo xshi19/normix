@@ -343,6 +343,13 @@ class MarginalMixture(eqx.Module):
             the likelihood bounded for every :math:`\alpha`). When set, it is
             merged into ``m_step_kwargs`` and wins over any
             ``alpha_min`` already present there.
+
+        Warns
+        -----
+        UserWarning
+            For a full-covariance fit without a scatter prior, the
+            centered sample scatter is singular when the number of
+            positive-weight observations is at most the dimension.
         """
         from normix.fitting.em import BatchEMFitter
         kwargs = {**type(self)._fit_defaults(), **fitter_kwargs}
