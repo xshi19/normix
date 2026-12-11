@@ -453,7 +453,7 @@ class _FullCovarianceMixture[JointT: _JointLocationScaleMixture](MarginalMixture
           (e.g. ``alpha, beta`` for VG / NInvG, ``mu_ig, lam`` for NIG,
           ``p, a, b`` for GH, ``nu`` for Student-t).
 
-        The actual storage lives in :attr:`joint`; this method does an
+        The actual storage lives in ``joint``; this method does an
         immutable update via :func:`equinox.tree_at`.
 
         Examples
