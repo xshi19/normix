@@ -40,9 +40,11 @@ import jax.numpy as jnp
 from normix.distributions.gamma import Gamma
 from normix.distributions.inverse_gamma import InverseGamma
 from normix.fitting.eta import NormalMixtureEta
+from normix.mixtures.factor import FactorNormalMixture
+from normix.mixtures.marginal import NormalMixture
 
 if TYPE_CHECKING:  # pragma: no cover
-    from normix.mixtures.marginal import MarginalMixture, NormalMixture
+    from normix.mixtures.marginal import MarginalMixture
 
 
 __all__ = [
@@ -56,6 +58,9 @@ __all__ = [
 def _em_reference_eta(model: "MarginalMixture") -> NormalMixtureEta:
     """Build the running-state or shrinkage reference at the model's own shape."""
     if isinstance(model.subordinator(), (Gamma, InverseGamma)):
+        if not isinstance(model, (NormalMixture, FactorNormalMixture)):
+            raise NotImplementedError(
+                f"EM reference for {type(model).__name__} is not yet supported.")
         return model._prior_eta(model.sigma(), em_reference=True)
     return model.compute_eta_from_model()
 

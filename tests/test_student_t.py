@@ -9,6 +9,8 @@ from normix import (
     InverseGamma, JointStudentT, StudentT, StudentTEta, affine_combine,
     kl_divergence, squared_hellinger,
 )
+from normix.fitting.em import _em_reference_eta
+from normix.fitting.eta_rules import IdentityUpdate, Shrinkage
 
 
 def _model(nu=3.0, d=2):
@@ -220,7 +222,11 @@ def test_fitting_is_unavailable():
     model = _model()
     X = jnp.ones((4, model.d))
     eta = model.compute_eta_from_model()
-    for method, arg in [(model.e_step, X), (model.m_step, eta), (model.m_step_normal, eta),
-                        (model.m_step_subordinator, eta), (model.fit, X)]:
-        with pytest.raises(NotImplementedError, match="StudentT fitting"):
-            method(arg)
+    shrinkage = Shrinkage(IdentityUpdate(), None, tau=0.1)
+    for call in [lambda: model.e_step(X), lambda: model.m_step(eta),
+                 lambda: model.m_step_normal(eta), lambda: model.m_step_subordinator(eta),
+                 lambda: model.fit(X), lambda: model.fit(X, eta_update=shrinkage),
+                 lambda: model.joint.conditional_expectations(X[0]),
+                 lambda: _em_reference_eta(model)]:
+        with pytest.raises(NotImplementedError, match="StudentT"):
+            call()

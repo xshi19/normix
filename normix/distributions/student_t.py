@@ -99,9 +99,6 @@ class JointStudentT(_JointLocationScaleMixture):
         return jnp.concatenate([jnp.array([jnp.log(y), 1 / y]),
                                 MultivariateNormal.sufficient_statistics(x) / y])
 
-    def _ambient_moment_contract(self) -> bool:
-        return True
-
     def _moments(self, origin: jax.Array) -> StudentTEta:
         a = self.nu / 2
         mu = self.mu - origin
@@ -218,6 +215,9 @@ class JointStudentT(_JointLocationScaleMixture):
         return self.to_joint_normal_inverse_gamma().to_joint_generalized_hyperbolic(
             boundary_eps=boundary_eps)
 
+    def conditional_expectations(self, x: jax.Array) -> dict[str, jax.Array]:
+        raise NotImplementedError("StudentT fitting is not yet supported.")
+
     def _divergence_eta(self, backend: str = "jax") -> tuple[jax.Array, jax.Array, jax.Array]:
         r"""Use the GH statistic layout with :math:`E[Y]` split off for KL."""
         return self.to_joint_normal_inverse_gamma()._divergence_eta(backend=backend)
@@ -326,6 +326,9 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
     def em_convergence_params(self) -> tuple[jax.Array, jax.Array]:
         """Return the normal parameters without the subordinator."""
         return self.mu, self.L_Sigma
+
+    def fit(self, X: jax.Array, **kwargs) -> StudentT:
+        raise NotImplementedError("StudentT fitting is not yet supported.")
 
     def e_step(self, X: jax.Array, *, backend: str = "jax",
                sample_weight: jax.Array | None = None) -> None:
