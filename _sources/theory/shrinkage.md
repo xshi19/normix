@@ -1,12 +1,12 @@
 # Shrinkage with Penalized Likelihood
 
-By setting $|\Sigma| = 1$ we ensure that the covariance matrix is
-numerically invertible in each iteration of the EM algorithm. However, this
-does not guarantee that the matrix inversion is well-conditioned. The formula
-for $\Sigma_{k+1}$ in {eq}`m-step` has the same problem as the sample
-covariance: the condition number of $\Sigma_k$ can be huge when the
-sample size is relatively small. Shrinkage estimators based on penalized
-likelihood ({ref}`Shi2016 <shi2016>`) can improve the conditioning.
+Setting $|\Sigma| = 1$ fixes the scale of a positive-definite dispersion
+matrix and preserves its condition number. The update for $\Sigma_{k+1}$
+in {eq}`m-step` can be ill-conditioned when the sample size is close to the
+dimension. With $n$ positive-weight observations in $d$ dimensions and
+$n \le d$, the centered sample scatter is singular. Shrinking toward a
+positive-definite target can supply dispersion in the missing directions
+({ref}`Shi2016 <shi2016>`).
 
 ## Penalized Likelihood Framework
 

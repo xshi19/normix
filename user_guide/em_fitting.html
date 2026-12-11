@@ -535,6 +535,13 @@ A failed CPU GH warm start sets <code class="docutils literal notranslate"><span
 Each flag keeps the last finite model.
 <code class="docutils literal notranslate"><span class="pre">fit</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the sample is empty or non-finite.
 It also raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when a backend is not <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> or <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>.</p>
+<p>For a full-covariance mixture, let <span class="math notranslate nohighlight">\(n\)</span> count the positive-weight observations
+and <span class="math notranslate nohighlight">\(d\)</span> be the number of dimensions. The centered sample scatter has rank at
+most <span class="math notranslate nohighlight">\(n-1\)</span>. When <span class="math notranslate nohighlight">\(n \le d\)</span>, batch and incremental EM issue a <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code>
+before fitting unless the update supplies a scatter prior. Incremental EM
+counts the whole input sample. Use a longer window, shrink the scatter toward
+a positive-definite target, or fit a factor model with positive diagonal
+residual variances. See <a class="reference internal" href="../theory/shrinkage.html"><span class="doc">Shrinkage with Penalized Likelihood</span></a> and <a class="reference internal" href="../theory/factor_analysis.html"><span class="doc">Factor Analysis for Generalized Hyperbolic Distributions</span></a>.</p>
 </section>
 <section id="batch-em">
 <h2>Batch EM<a class="headerlink" href="#batch-em" title="Link to this heading">#</a></h2>

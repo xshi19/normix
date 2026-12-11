@@ -3435,6 +3435,8 @@ with the highest marginal log-likelihood.  A moment-based fallback
 <p><code class="docutils literal notranslate"><span class="pre">sample_weight</span></code> follows <code class="xref py py-meth docutils literal notranslate"><span class="pre">fit()</span></code> and weights candidate
 initialization, EM updates, and likelihood ranking.</p>
 <p>Ranking has no data-dependent Python branch.
+Like <code class="xref py py-meth docutils literal notranslate"><span class="pre">fit()</span></code>, it warns once when the positive-weight sample has
+at most as many observations as dimensions.
 NIG, VG, and NInvG each call <a class="reference internal" href="fitting.html#normix.fitting.em.BatchEMFitter" title="normix.fitting.em.BatchEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a>.
 The moment candidate does not.
 That fit is not traceable.</p>

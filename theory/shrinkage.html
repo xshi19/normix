@@ -11,8 +11,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/theory/shrinkage.html" />
 <meta property="og:site_name" content="normix" />
-<meta property="og:description" content="By setting|\Sigma| = 1 we ensure that the covariance matrix is numerically invertible in each iteration of the EM algorithm. However, this does not guarantee that the matrix inversion is well-condi..." />
-<meta name="description" content="By setting|\Sigma| = 1 we ensure that the covariance matrix is numerically invertible in each iteration of the EM algorithm. However, this does not guarantee that the matrix inversion is well-condi..." />
+<meta property="og:description" content="Setting|\Sigma| = 1 fixes the scale of a positive-definite dispersion matrix and preserves its condition number. The update for\Sigma_{k+1} in(3) can be ill-conditioned when the sample size is clos..." />
+<meta name="description" content="Setting|\Sigma| = 1 fixes the scale of a positive-definite dispersion matrix and preserves its condition number. The update for\Sigma_{k+1} in(3) can be ill-conditioned when the sample size is clos..." />
 
     <title>Shrinkage with Penalized Likelihood &#8212; normix</title>
   
@@ -489,13 +489,13 @@
                   
   <section class="tex2jax_ignore mathjax_ignore" id="shrinkage-with-penalized-likelihood">
 <h1>Shrinkage with Penalized Likelihood<a class="headerlink" href="#shrinkage-with-penalized-likelihood" title="Link to this heading">#</a></h1>
-<p>By setting <span class="math notranslate nohighlight">\(|\Sigma| = 1\)</span> we ensure that the covariance matrix is
-numerically invertible in each iteration of the EM algorithm. However, this
-does not guarantee that the matrix inversion is well-conditioned. The formula
-for <span class="math notranslate nohighlight">\(\Sigma_{k+1}\)</span> in <a class="reference internal" href="em_algorithm.html#equation-m-step">(3)</a> has the same problem as the sample
-covariance: the condition number of <span class="math notranslate nohighlight">\(\Sigma_k\)</span> can be huge when the
-sample size is relatively small. Shrinkage estimators based on penalized
-likelihood (<a class="reference internal" href="../references.html#shi2016"><span class="std std-ref">Shi2016</span></a>) can improve the conditioning.</p>
+<p>Setting <span class="math notranslate nohighlight">\(|\Sigma| = 1\)</span> fixes the scale of a positive-definite dispersion
+matrix and preserves its condition number. The update for <span class="math notranslate nohighlight">\(\Sigma_{k+1}\)</span>
+in <a class="reference internal" href="em_algorithm.html#equation-m-step">(3)</a> can be ill-conditioned when the sample size is close to the
+dimension. With <span class="math notranslate nohighlight">\(n\)</span> positive-weight observations in <span class="math notranslate nohighlight">\(d\)</span> dimensions and
+<span class="math notranslate nohighlight">\(n \le d\)</span>, the centered sample scatter is singular. Shrinking toward a
+positive-definite target can supply dispersion in the missing directions
+(<a class="reference internal" href="../references.html#shi2016"><span class="std std-ref">Shi2016</span></a>).</p>
 <section id="penalized-likelihood-framework">
 <h2>Penalized Likelihood Framework<a class="headerlink" href="#penalized-likelihood-framework" title="Link to this heading">#</a></h2>
 <p>Consider a general exponential family with density:</p>

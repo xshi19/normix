@@ -803,8 +803,12 @@ Eta update rules receive the effective sample size
 </ul>
 </p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult"><em>EMResult</em></a></p>
+<dt class="field-odd">Warns<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>UserWarning</strong> – A full-covariance fit without a scatter prior has at most as
+many positive-weight observations as dimensions.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult"><em>EMResult</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -847,7 +851,9 @@ side effects each step.</p>
 <dd><p>Run incremental EM. Returns <a class="reference internal" href="#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult"><code class="xref py py-class docutils literal notranslate"><span class="pre">EMResult</span></code></a>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">X</span></code> is centered at its sample mean for the whole stream, and
 that mean is added back onto <code class="docutils literal notranslate"><span class="pre">mu</span></code>. Model-based shrinkage uses
-the finite reference to the centered initial model.</p>
+the finite reference to the centered initial model.
+A full-covariance fit without a scatter prior warns when the
+whole sample has at most as many observations as dimensions.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

@@ -1142,8 +1142,13 @@ merged into <code class="docutils literal notranslate"><span class="pre">m_step_
 <li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a>)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="fitting.html#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult">EMResult</a></p>
+<dt class="field-even">Warns<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>UserWarning</strong> – For a full-covariance fit without a scatter prior, the
+centered sample scatter is singular when the number of
+positive-weight observations is at most the dimension.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="fitting.html#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult">EMResult</a></p>
 </dd>
 </dl>
 </dd></dl>
