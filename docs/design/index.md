@@ -15,6 +15,7 @@ why_not_gradient_descent
 quadrature_scenarios
 symmetric_and_student_t
 symmetric_and_student_t_agy
+symmetric_and_student_t_gpt63
 ```
 
 ## Quick lookups
@@ -28,7 +29,7 @@ symmetric_and_student_t_agy
 | Why CPU backend for Bessel and GIG solve? | {doc}`solvers_and_bessel` § 3–4 |
 | Is `jax.grad(log_kv)` the same as `log_kv_moments.d_arg`? | {doc}`solvers_and_bessel` § 3.1; {doc}`../tutorials/core/03_bessel_and_log_kv` |
 | Why not Adam / L-BFGS on the observed NLL? | {doc}`why_not_gradient_descent` |
-| How should normix fit symmetric mixtures and the multivariate Student-t? | {doc}`symmetric_and_student_t`; independent second design: {doc}`symmetric_and_student_t_agy` |
+| How should normix fit symmetric mixtures and the multivariate Student-t? | {doc}`symmetric_and_student_t`; independent second design: {doc}`symmetric_and_student_t_agy`; independent third design: {doc}`symmetric_and_student_t_gpt63` |
 
 ## See also
 
