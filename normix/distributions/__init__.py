@@ -7,6 +7,7 @@ from normix.distributions.variance_gamma import (
     VarianceGamma, JointVarianceGamma, FactorVarianceGamma)
 from normix.distributions.normal_inverse_gamma import (
     NormalInverseGamma, JointNormalInverseGamma, FactorNormalInverseGamma)
+from normix.distributions.student_t import JointStudentT, StudentT
 from normix.distributions.normal_inverse_gaussian import (
     NormalInverseGaussian, JointNormalInverseGaussian,
     FactorNormalInverseGaussian)
@@ -27,6 +28,8 @@ __all__ = [
     "NormalInverseGamma",
     "JointNormalInverseGamma",
     "FactorNormalInverseGamma",
+    "StudentT",
+    "JointStudentT",
     "NormalInverseGaussian",
     "JointNormalInverseGaussian",
     "FactorNormalInverseGaussian",

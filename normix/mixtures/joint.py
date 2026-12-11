@@ -70,11 +70,11 @@ returns :math:`\\nabla\\psi`, which agrees with them in the interior.
     \\Sigma = E[XX^\\top/Y] - E[X/Y]\\mu^\\top - \\mu E[X/Y]^\\top
     + E[1/Y]\\mu\\mu^\\top - E[Y]\\gamma\\gamma^\\top
 """
-from __future__ import annotations
 
 import abc
 from typing import Dict, Tuple
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 
@@ -89,7 +89,102 @@ from normix.exponential_family import ExponentialFamily, _check_backend
 from normix.utils.constants import B_POST_FLOOR, SAFE_DENOMINATOR, SIGMA_REG
 
 
-class JointNormalMixture(ExponentialFamily):
+class _JointLocationScaleMixture(ExponentialFamily):
+    r"""Joint normal mixtures with location :math:`\mu` and scatter :math:`\Sigma`.
+
+    Subclasses place the Cholesky field in their own pytree order.
+    """
+
+    mu: jax.Array
+    L_Sigma: eqx.AbstractVar[jax.Array]
+
+    @abc.abstractmethod
+    def subordinator(self) -> ExponentialFamily:
+        """Return the fitted subordinator distribution."""
+
+    @property
+    def d(self) -> int:
+        return int(self.mu.shape[0])
+
+    def sigma(self) -> jax.Array:
+        r"""Scatter matrix :math:`\Sigma = L_\Sigma L_\Sigma^\top`."""
+        return self.L_Sigma @ self.L_Sigma.T
+
+    def log_det_sigma(self) -> jax.Array:
+        r""":math:`\log|\Sigma| = 2\sum_i \log L_{ii}`, via Cholesky diagonal."""
+        return 2.0 * jnp.sum(jnp.log(jnp.diag(self.L_Sigma)))
+
+    def _log_base_measure_constant(self) -> jax.Array:
+        r""":math:`\log h(x,y) = -\tfrac{d}{2}\log(2\pi)`, constant on :math:`y>0`.
+
+        Feeds the constant-base-measure information-theoretic formulas in
+        :class:`~normix.exponential_family.ExponentialFamily`. Scaling the
+        joint natural parameter by :math:`\alpha` maps the GIG subordinator to
+        :math:`(p_\alpha, \alpha a, \alpha b)` with
+        :math:`p_\alpha = 1 + d/2 + \alpha(p - 1 - d/2)` and :math:`\Sigma \to
+        \Sigma/\alpha`, so :meth:`~normix.exponential_family.ExponentialFamily.varentropy`
+        reproduces :math:`V_H(X,Y) = d/2 + (L_d^2 - L_d)\log K_p(\sqrt{ab})`.
+        """
+        return jnp.asarray(-0.5 * self.d * jnp.log(2.0 * jnp.pi),
+                           dtype=jnp.float64)
+
+    @staticmethod
+    def log_base_measure(xy: jax.Array) -> jax.Array:
+        d = xy.shape[0] - 1
+        y = xy[d]
+        return jnp.where(
+            y > 0,
+            -0.5 * d * jnp.log(2.0 * jnp.pi),
+            -jnp.inf,
+        )
+
+    def _standardized_residual(self, x: jax.Array) -> jax.Array:
+        r"""Return :math:`L_\Sigma^{-1}(x-\mu)`."""
+        return jax.scipy.linalg.solve_triangular(self.L_Sigma, x - self.mu, lower=True)
+
+    @staticmethod
+    def _pair_block(v: jax.Array, sigma: jax.Array) -> jax.Array:
+        r"""Rows :math:`K_{i,(j,k)} = v_j\Sigma_{ik} + v_k\Sigma_{ij}`."""
+        d = v.shape[0]
+        v_f = jnp.where(jnp.isfinite(v), v, 0.0)
+        K = jnp.einsum("j,ik->ijk", v_f, sigma) + jnp.einsum("k,ij->ijk", v_f, sigma)
+        v_bad = ~jnp.isfinite(v)
+        sig_nz = sigma != 0.0
+        hit = (
+            (v_bad[None, :, None] & sig_nz[:, None, :])
+            | (v_bad[None, None, :] & sig_nz[:, :, None])
+        )
+        return jnp.where(hit, jnp.inf, K).reshape(d, d * d)
+
+    @staticmethod
+    def _quad_block(M: jax.Array, sigma: jax.Array) -> jax.Array:
+        r"""Covariance block of :math:`\mathrm{vec}(xx^\top/y)`, averaged over :math:`Y`."""
+        d = sigma.shape[0]
+        M_f = jnp.where(jnp.isfinite(M), M, 0.0)
+        T = (
+            jnp.einsum("jl,km->jklm", M_f, sigma)
+            + jnp.einsum("jm,kl->jklm", M_f, sigma)
+            + jnp.einsum("kl,jm->jklm", M_f, sigma)
+            + jnp.einsum("km,jl->jklm", M_f, sigma)
+            + jnp.einsum("jl,km->jklm", sigma, sigma)
+            + jnp.einsum("jm,kl->jklm", sigma, sigma)
+        )
+        M_bad = ~jnp.isfinite(M)
+        sig_nz = sigma != 0.0
+        hit = (
+            (M_bad[:, None, :, None] & sig_nz[None, :, None, :])
+            | (M_bad[:, None, None, :] & sig_nz[None, :, :, None])
+            | (M_bad[None, :, :, None] & sig_nz[:, None, None, :])
+            | (M_bad[None, :, None, :] & sig_nz[:, None, :, None])
+        )
+        return jnp.where(hit, jnp.inf, T).reshape(d * d, d * d)
+
+    def _divergence_lift(self) -> "JointNormalMixture":
+        """Divergence gauge is JointGH (``boundary_eps = 0``)."""
+        return self.to_joint_generalized_hyperbolic(boundary_eps=0.0)
+
+
+class JointNormalMixture(_JointLocationScaleMixture):
     r"""
     Abstract joint distribution :math:`f(x, y)` for normal variance-mean mixtures.
 
@@ -97,17 +192,8 @@ class JointNormalMixture(ExponentialFamily):
     Subordinator parameters defined by concrete subclasses.
     """
 
-    mu: jax.Array         # (d,) location
     gamma: jax.Array      # (d,) skewness
     L_Sigma: jax.Array    # (d,d) lower Cholesky of Σ
-
-    # ------------------------------------------------------------------
-    # Abstract: subordinator
-    # ------------------------------------------------------------------
-
-    @abc.abstractmethod
-    def subordinator(self) -> ExponentialFamily:
-        """Return the fitted subordinator distribution."""
 
     # ------------------------------------------------------------------
     # Gauge lift / divergence η (DEC-1)
@@ -126,10 +212,6 @@ class JointNormalMixture(ExponentialFamily):
             mu=self.mu, gamma=self.gamma, L_Sigma=self.L_Sigma,
             p=gig.p, a=gig.a, b=gig.b,
         )
-
-    def _divergence_lift(self) -> "JointNormalMixture":
-        """Divergence gauge is JointGH (``boundary_eps = 0``)."""
-        return self.to_joint_generalized_hyperbolic(boundary_eps=0.0)
 
     def _ambient_moment_contract(self) -> bool:
         """VG, NInvG, and NIG report ambient moments; Joint GH stays on the triad."""
@@ -272,43 +354,6 @@ class JointNormalMixture(ExponentialFamily):
         )
 
     @staticmethod
-    def _pair_block(v: jax.Array, sigma: jax.Array) -> jax.Array:
-        r"""Rows :math:`K_{i,(j,k)} = v_j\Sigma_{ik} + v_k\Sigma_{ij}`."""
-        d = v.shape[0]
-        v_f = jnp.where(jnp.isfinite(v), v, 0.0)
-        K = jnp.einsum("j,ik->ijk", v_f, sigma) + jnp.einsum("k,ij->ijk", v_f, sigma)
-        v_bad = ~jnp.isfinite(v)
-        sig_nz = sigma != 0.0
-        hit = (
-            (v_bad[None, :, None] & sig_nz[:, None, :])
-            | (v_bad[None, None, :] & sig_nz[:, :, None])
-        )
-        return jnp.where(hit, jnp.inf, K).reshape(d, d * d)
-
-    @staticmethod
-    def _quad_block(M: jax.Array, sigma: jax.Array) -> jax.Array:
-        r"""Covariance block of :math:`\mathrm{vec}(xx^\top/y)`, averaged over :math:`Y`."""
-        d = sigma.shape[0]
-        M_f = jnp.where(jnp.isfinite(M), M, 0.0)
-        T = (
-            jnp.einsum("jl,km->jklm", M_f, sigma)
-            + jnp.einsum("jm,kl->jklm", M_f, sigma)
-            + jnp.einsum("kl,jm->jklm", M_f, sigma)
-            + jnp.einsum("km,jl->jklm", M_f, sigma)
-            + jnp.einsum("jl,km->jklm", sigma, sigma)
-            + jnp.einsum("jm,kl->jklm", sigma, sigma)
-        )
-        M_bad = ~jnp.isfinite(M)
-        sig_nz = sigma != 0.0
-        hit = (
-            (M_bad[:, None, :, None] & sig_nz[None, :, None, :])
-            | (M_bad[:, None, None, :] & sig_nz[None, :, :, None])
-            | (M_bad[None, :, :, None] & sig_nz[:, None, None, :])
-            | (M_bad[None, :, None, :] & sig_nz[:, None, :, None])
-        )
-        return jnp.where(hit, jnp.inf, T).reshape(d * d, d * d)
-
-    @staticmethod
     def _expected_conditional_cov(
         mu: jax.Array,
         gamma: jax.Array,
@@ -350,32 +395,6 @@ class JointNormalMixture(ExponentialFamily):
     # ------------------------------------------------------------------
     # Derived from subclass
     # ------------------------------------------------------------------
-
-    @property
-    def d(self) -> int:
-        return int(self.mu.shape[0])
-
-    def sigma(self) -> jax.Array:
-        r"""Covariance matrix :math:`\Sigma = L_\Sigma L_\Sigma^\top`."""
-        return self.L_Sigma @ self.L_Sigma.T
-
-    def log_det_sigma(self) -> jax.Array:
-        r""":math:`\log|\Sigma| = 2\sum_i \log L_{ii}`, via Cholesky diagonal."""
-        return 2.0 * jnp.sum(jnp.log(jnp.diag(self.L_Sigma)))
-
-    def _log_base_measure_constant(self) -> jax.Array:
-        r""":math:`\log h(x,y) = -\tfrac{d}{2}\log(2\pi)`, constant on :math:`y>0`.
-
-        Feeds the constant-base-measure information-theoretic formulas in
-        :class:`~normix.exponential_family.ExponentialFamily`. Scaling the
-        joint natural parameter by :math:`\alpha` maps the GIG subordinator to
-        :math:`(p_\alpha, \alpha a, \alpha b)` with
-        :math:`p_\alpha = 1 + d/2 + \alpha(p - 1 - d/2)` and :math:`\Sigma \to
-        \Sigma/\alpha`, so :meth:`~normix.exponential_family.ExponentialFamily.varentropy`
-        reproduces :math:`V_H(X,Y) = d/2 + (L_d^2 - L_d)\log K_p(\sqrt{ab})`.
-        """
-        return jnp.asarray(-0.5 * self.d * jnp.log(2.0 * jnp.pi),
-                           dtype=jnp.float64)
 
     def _mu_Lambda_gamma(self) -> jax.Array:
         r""":math:`\mu^\top \Sigma^{-1} \gamma` via Cholesky."""
@@ -428,8 +447,7 @@ class JointNormalMixture(ExponentialFamily):
         d = self.d
 
         # Residual r = x - μ, solve L_Sigma z = r
-        r = x - self.mu
-        z = jax.scipy.linalg.solve_triangular(self.L_Sigma, r, lower=True)
+        z = self._standardized_residual(x)
         # Solve L_Sigma w = γ
         w = jax.scipy.linalg.solve_triangular(self.L_Sigma, self.gamma, lower=True)
 
@@ -554,8 +572,7 @@ class JointNormalMixture(ExponentialFamily):
         Compute :math:`z = L_\Sigma^{-1}(x-\mu)`, :math:`w = L_\Sigma^{-1}\gamma`.
         Returns :math:`z, w, \|z\|^2, \|w\|^2, z^\top w`.
         """
-        r = x - self.mu
-        z = jax.scipy.linalg.solve_triangular(self.L_Sigma, r, lower=True)
+        z = self._standardized_residual(x)
         w = jax.scipy.linalg.solve_triangular(self.L_Sigma, self.gamma, lower=True)
         return z, w, jnp.dot(z, z), jnp.dot(w, w), jnp.dot(z, w)
 
@@ -641,16 +658,6 @@ class JointNormalMixture(ExponentialFamily):
             x / y,
             jnp.outer(x, x).ravel() / y,
         ])
-
-    @staticmethod
-    def log_base_measure(xy: jax.Array) -> jax.Array:
-        d = xy.shape[0] - 1
-        y = xy[d]
-        return jnp.where(
-            y > 0,
-            -0.5 * d * jnp.log(2.0 * jnp.pi),
-            -jnp.inf,
-        )
 
     # ------------------------------------------------------------------
     # η → model: closed-form M-step as exponential-family inversion

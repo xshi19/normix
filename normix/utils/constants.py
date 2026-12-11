@@ -82,6 +82,9 @@ SIGMA_INIT_REG: float = 1e-4
 #: (H_α = H − ½ V_H (α−1) + O((α−1)²)); keeps jax.grad(renyi) defined at α = 1
 RENYI_TAYLOR_EPS: float = 1e-6
 
+#: Use log beta for the Student-t gamma ratio once subtraction loses precision.
+STUDENT_T_BETALN_MIN: float = 1024.0
+
 # ── Bessel moment-quadrature kernel (S10) ─────────────────────────────
 
 #: Gauss–Legendre nodes per whole-line integral (two equal panels at the mode).

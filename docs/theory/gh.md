@@ -279,5 +279,26 @@ Bessel-ratio expansion and the comparison are derived in the GH note
   {class}`~normix.distributions.variance_gamma.VarianceGamma`.
 - Normal-inverse gamma: $a \to 0$, class
   {class}`~normix.distributions.normal_inverse_gamma.NormalInverseGamma`.
-- Student-$t$: $p < 0$, $a = 0$, $\gamma = 0$.
+- {doc}`Student-t <../distributions/student_t>`: $p<0$, $a=0$, $\gamma=0$.
+  The canonical parametrization takes $b=\nu=-2p$.
 - Hyperbolic: order $p = 1$. This is not a separate class.
+
+### Student-t joint statistics
+
+In {eq}`gh-natural-params` the coefficients of $y$ and $x$ vanish for
+the Student-$t$ parameters. Removing those blocks gives
+
+$$
+t(x,y)=(\log y,1/y,x/y,\mathrm{vec}(xx^\top/y)).
+$$
+
+Write $c=\nu/2$ and let $\psi_0$ denote the digamma function. Since
+$1/Y\sim\mathrm{Gamma}(c,c)$ has mean one, conditioning on $Y$ gives
+
+$$
+E[t(X,Y)] = (\log c-\psi_0(c),1,\mu,\mathrm{vec}(\Sigma+\mu\mu^\top)).
+$$
+
+These are the four blocks returned by
+{py:meth}`~normix.distributions.student_t.JointStudentT.expectation_params`.
+Neither $E[Y]$ nor $E[X]$ is needed.
