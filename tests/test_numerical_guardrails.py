@@ -1,6 +1,7 @@
 """Public GH-family regression cases NB-01 through NB-12."""
 
 import re
+import warnings
 from pathlib import Path
 
 import equinox as eqx
@@ -13,16 +14,23 @@ from scipy import integrate, special, stats
 from normix import (
     GIG,
     FactorGeneralizedHyperbolic,
+    AffineUpdate,
+    FactorNormalInverseGaussian,
     GeneralizedHyperbolic,
+    IdentityUpdate,
+    IncrementalEMFitter,
     InverseGaussian,
     NormalInverseGamma,
     NormalInverseGaussian,
+    Shrinkage,
     UnivariateGeneralizedHyperbolic,
     UnivariateNormalInverseGamma,
+    UnivariateVarianceGamma,
     VarianceGamma,
 )
 from normix.distributions.generalized_inverse_gaussian import _log_gig_partition
 from normix.utils.bessel import _log_kve
+from normix.utils.rvs import build_pinv_table
 
 
 @pytest.mark.parametrize("d,p,a,b,x,g", [
@@ -150,36 +158,113 @@ def test_nb12_nig_prior_log_moment():
                                rtol=1e-10)
 
 
-_truncated = pytest.mark.xfail(strict=True, reason="NB-03: PINV truncates tail mass")
+@jax.jit
+def _quantiles_and_cdfs(model, q, reference):
+    x = model.ppf(q)
+    return x, model.cdf(jnp.stack([reference, x]))
 
 
-@pytest.mark.parametrize("method", ["ppf", "cdf"])
+@pytest.mark.parametrize("scale", [1e20, 1e305, 1e308])
+def test_nb03_normal_with_wide_search_scale(scale):
+    """The 4000 knots span 16 standard deviations, with second-order interpolation error."""
+    u, x = jax.jit(lambda s: build_pinv_table(lambda w: -w**2 / 2, 0.0, scale=s))(
+        jnp.asarray(scale))
+    q = np.array([0.001, 0.5, 0.999])
+    np.testing.assert_allclose(jnp.interp(q, u, x), stats.norm.ppf(q), rtol=5e-6, atol=1e-12)
+
+
+@pytest.mark.parametrize("family,alpha,beta", [
+    pytest.param(UnivariateNormalInverseGamma, 0.006, 0.006, id="t-df-0.012"),
+    pytest.param(UnivariateNormalInverseGamma, 0.001, 0.001, id="t-df-0.002"),
+    pytest.param(UnivariateVarianceGamma, 0.001, 1., id="vg-0.001"),
+])
+def test_nb03_extreme_shape_quantiles(family, alpha, beta):
+    model = family.from_classical(mu=0., gamma=0., sigma=1., alpha=alpha, beta=beta)
+    x = np.asarray(model.ppf(jnp.array([0.01, 0.5, 0.99])))
+    assert np.isfinite(x).all()
+    assert np.all(np.diff(x) > 0)
+
+
 @pytest.mark.parametrize("df,scale", [
     pytest.param(3, 1.0, id="unit-t3"),
-    pytest.param(1, 1.0, marks=_truncated, id="cauchy"),
-    pytest.param(3, 100.0, marks=_truncated, id="wide-t3"),
+    pytest.param(1, 1.0, id="cauchy"),
+    pytest.param(3, 100.0, id="wide-t3"),
 ])
-def test_nb03_student_t_tails(df, scale, method):
+def test_nb03_student_t_tails(df, scale):
     """NB-03. Symmetric normal–inverse-gamma tails have Student quantiles."""
     model = UnivariateNormalInverseGamma.from_classical(
         mu=0.0, gamma=0.0, sigma=scale**2, alpha=df / 2, beta=df / 2)
-    q = np.array([0.99, 0.999])
+    q = np.array([0.001, 0.99, 0.999, 0.9999])
     x = stats.t.ppf(q, df=df, scale=scale)
-    if method == "ppf":
-        np.testing.assert_allclose(model.ppf(q), x, rtol=1e-3, atol=1e-8)
-    else:
-        np.testing.assert_allclose(1 - model.cdf(x), 1 - q, rtol=3e-3, atol=1e-8)
+    actual, (cdf, round_trip) = _quantiles_and_cdfs(model, q, x)
+    np.testing.assert_allclose(actual, x, rtol=1e-3, atol=1e-8)
+    np.testing.assert_allclose(np.where(q < 0.5, cdf, 1 - cdf), np.minimum(q, 1 - q),
+                               rtol=3e-3, atol=1e-8)
+    np.testing.assert_allclose(round_trip, q, rtol=0, atol=1e-14)
 
 
-@pytest.mark.xfail(strict=True, reason="NB-03: wide interior GH tail exceeds the PINV bracket")
-def test_nb03_wide_gh_quantiles():
+@pytest.mark.parametrize("sigma", [1., 1e4], ids=["unit", "wide"])
+def test_nb03_wide_gh_quantiles(sigma):
     """NB-03. The interior GH quantiles scale with the Gaussian dispersion."""
     model = UnivariateGeneralizedHyperbolic.from_classical(
-        mu=0.0, gamma=0.0, sigma=1e4, p=-0.5, a=2.0, b=2.0)
-    q = np.array([0.99, 0.999])
+        mu=0.0, gamma=0.0, sigma=sigma, p=-0.5, a=2.0, b=2.0)
+    q = np.array([0.75, 0.99, 0.999])
     # SciPy fixes the reciprocal GIG rate at 1, so its scale absorbs sqrt(b).
-    expected = stats.genhyperbolic.ppf(q, p=-0.5, a=2.0, b=0.0, scale=np.sqrt(2 * 1e4))
-    np.testing.assert_allclose(model.ppf(q), expected, rtol=1e-3, atol=1e-8)
+    expected = stats.genhyperbolic.ppf(q, p=-0.5, a=2.0, b=0.0, scale=np.sqrt(2 * sigma))
+    actual, (cdf, _) = _quantiles_and_cdfs(model, q, expected)
+    np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-8)
+    np.testing.assert_allclose(1 - cdf, 1 - q, rtol=5e-5, atol=1e-10)
+
+
+def test_nb03_cauchy_sample_tails():
+    """Both samplers' exceedance counts lie within five binomial standard deviations."""
+    model = UnivariateNormalInverseGamma.from_classical(
+        mu=0., gamma=0., sigma=1., alpha=0.5, beta=0.5)
+    q = np.array([0.99, 0.999])
+    cutoffs = stats.cauchy.ppf(q)
+    n = 100_000
+    for sampler in (model, model.quantile_table()):
+        draws = np.asarray(sampler.rvs(n, seed=817))
+        counts = np.count_nonzero(draws[:, None] > cutoffs, axis=0)
+        assert np.all(np.abs(counts - n * (1 - q)) <= 5 * np.sqrt(n * q * (1 - q)))
+
+
+def test_nb03_skewed_inverse_gamma_tail():
+    """Integrate the conditional normal survival probability over the mixing precision."""
+    gamma = 0.8
+    model = UnivariateNormalInverseGamma.from_classical(
+        mu=0., gamma=gamma, sigma=1., alpha=1.5, beta=1.5)
+    precision = stats.gamma(a=1.5, scale=1 / 1.5)
+    q = np.array([0.9, 0.99, 0.999])
+
+    def integrand(v, x):
+        return special.ndtr((gamma - x * v) / np.sqrt(v)) * precision.pdf(v)
+
+    for x, tail in zip(np.asarray(model.ppf(q)), 1 - q, strict=True):
+        prob, _ = integrate.quad(integrand, 0., np.inf, args=(x,), epsabs=1e-12)
+        np.testing.assert_allclose(prob, tail, rtol=1e-3, atol=0)
+
+
+def test_nb03_student_quantiles_scale_linearly():
+    q = jnp.array([0.001, 0.25, 0.75, 0.999])
+    ppf = jax.jit(lambda model: jax.vmap(model.ppf)(q))
+    expected = stats.t.ppf(q, df=3)
+    for scale in (1e-6, 1e-3, 1e3, 1e6):
+        model = UnivariateNormalInverseGamma.from_classical(
+            mu=0., gamma=0., sigma=scale**2, alpha=1.5, beta=1.5)
+        np.testing.assert_allclose(ppf(model) / scale, expected, rtol=1e-3, atol=0)
+
+
+@pytest.mark.parametrize("alpha", [0.25, 0.5])
+def test_nb03_vg_pole_quantiles(alpha):
+    model = UnivariateVarianceGamma.from_classical(
+        mu=0., gamma=0., sigma=1., alpha=alpha, beta=1.)
+    lower, median, upper = np.asarray(model.ppf(np.array([0.01, 0.5, 0.99])))
+    np.testing.assert_allclose([lower, median], [-upper, 0.], rtol=0, atol=1e-11)
+    mixing = stats.gamma(a=alpha)
+    tail, _ = integrate.quad(lambda y: special.ndtr(-upper / np.sqrt(y)) * mixing.pdf(y),
+                             0., np.inf, epsabs=1e-12)
+    np.testing.assert_allclose(tail, 0.01, rtol=0.02, atol=0)
 
 
 @pytest.mark.parametrize("lam", [
@@ -256,23 +341,20 @@ def test_nb05_factor_starved_inner_solve():
         D=np.ones(2), p=-0.5, a=1.5, b=1.0)
     _assert_starved_gig_fit(model, true.rvs(32, seed=0))
 
-
 @pytest.mark.slow
+@pytest.mark.filterwarnings("error::UserWarning")
 def test_nb06_rank_deficient_dense_fit():
-    """NB-06. A 12 by 20 default GH fit reports the failed GIG M-step.
-
-    ``default_init`` on this sample does not give the CPU GIG solver a
-    convergent warm start. EM used to hide that and report convergence.
-    It now sets ``solver_failed`` and keeps the initial model.
-    """
+    """NB-06. Warn before fitting even when the CPU GIG M-step later fails."""
     n, d = 12, 20
     mu = np.linspace(0.2, -0.2, d)
     gamma = 0.35 * (-1.0)**np.arange(d) / np.sqrt(d)
     sigma = 0.35**np.abs(np.arange(d)[:, None] - np.arange(d))
     sigma /= np.exp(np.linalg.slogdet(sigma)[1] / d)
     train = _simulate_gh(n + 512, 9340, mu, gamma, sigma)[:n]
-    model = GeneralizedHyperbolic.default_init(train)
-    result = model.fit(train, max_iter=40)
+    with pytest.warns(UserWarning, match=r"n=12\b.*d=20\b.*shrinkage.*factor.*more data"):
+        model = GeneralizedHyperbolic.default_init(train)
+    with pytest.warns(UserWarning, match=r"n=12\b.*d=20\b.*shrinkage.*factor.*more data"):
+        result = model.fit(train, max_iter=40)
     assert result.solver_failed is True
     assert result.converged is False
     assert result.diverged is False
@@ -280,6 +362,146 @@ def test_nb06_rank_deficient_dense_fit():
     assert bool(jnp.isnan(result.param_changes[0]))
     for got, ref in zip(jax.tree.leaves(result.model), jax.tree.leaves(model), strict=True):
         np.testing.assert_array_equal(np.asarray(got), np.asarray(ref))
+
+
+@pytest.mark.parametrize("weights,n", [(None, 3), ([1, 0, 2, 0, 3], 5)])
+def test_nb06_counts_positive_weight_observations(weights, n):
+    x = np.random.default_rng(9).normal(size=(n, 3))
+    model = NormalInverseGaussian.default_init(x, sample_weight=weights)
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        model.fit(x, sample_weight=weights, max_iter=1)
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_nb06_weight_concentration_does_not_reduce_the_count():
+    x = np.random.default_rng(9).normal(size=(4, 3))
+    weights = [10, 1, 1, 1]
+    result = NormalInverseGaussian.default_init(x).fit(x, sample_weight=weights, max_iter=1)
+    assert not result.solver_failed and not result.diverged
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_nb06_incremental_uses_whole_sample_size():
+    x = np.random.default_rng(9).normal(size=(5, 3))
+    model = NormalInverseGaussian.default_init(x)
+    key = jax.random.key(0)
+    fitter = IncrementalEMFitter(batch_size=2, max_steps=1)
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        fitter.fit(model, x[:3], key=key)
+    assert fitter.fit(model, x, key=key).n_iter == 1
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_nb06_factor_and_shrinkage_fit_small_samples():
+    x = np.random.default_rng(9).normal(size=(2, 3))
+    dense = NormalInverseGaussian.default_init(x)
+    factor = FactorNormalInverseGaussian.default_init(x, r=1)
+    for result in (
+        factor.fit(x, max_iter=1),
+        dense.fit(x, eta_update=Shrinkage(IdentityUpdate(), tau=1.0), max_iter=1),
+    ):
+        assert result.n_iter == 1
+        assert not result.solver_failed and not result.diverged
+        assert np.linalg.eigvalsh(result.model.sigma()).min() > 1e-6
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_nb06_per_field_shrinkage_needs_a_scatter_weight():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    tau = jax.tree.map(jnp.ones_like, model.compute_eta_from_model())
+    no_scatter = eqx.tree_at(lambda t: t.E_XXT_inv_Y, tau, jnp.zeros((3, 3)))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        model.fit(x, eta_update=Shrinkage(IdentityUpdate(), tau=no_scatter), max_iter=1)
+    result = model.fit(x, eta_update=Shrinkage(IdentityUpdate(), tau=tau), max_iter=1)
+    assert not result.solver_failed and not result.diverged
+
+
+def test_nb06_shrinkage_with_one_positive_scatter_weight_warns():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    tau = jax.tree.map(jnp.ones_like, model.compute_eta_from_model())
+    one_entry = jnp.diag(jnp.array([1.0, 0.0, 0.0]))
+    partial = eqx.tree_at(lambda t: t.E_XXT_inv_Y, tau, one_entry)
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        model.fit(x, eta_update=Shrinkage(IdentityUpdate(), tau=partial), max_iter=1)
+
+
+def test_nb06_affine_update_needs_a_positive_definite_scatter_prior():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    prior = model.compute_eta_from_model()
+    rank_one = eqx.tree_at(lambda t: t.E_XXT_inv_Y, prior, jnp.ones((3, 3)))
+    full_rank = eqx.tree_at(lambda t: t.E_XXT_inv_Y, prior, jnp.eye(3))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        model.fit(x, eta_update=AffineUpdate(a=rank_one), max_iter=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        model.fit(x, eta_update=AffineUpdate(a=full_rank), max_iter=1)
+
+
+def test_nb06_gh_default_init_warns_once():
+    x = np.random.default_rng(9).normal(size=(3, 4))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=4\b") as record:
+        GeneralizedHyperbolic.default_init(x)
+    assert len(record) == 1
+
+
+def test_nb06_vector_scatter_weight_does_not_abort():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    tau = jax.tree.map(jnp.zeros_like, model.compute_eta_from_model())
+    positive = eqx.tree_at(lambda t: t.E_XXT_inv_Y, tau, jnp.ones(3))
+    partial = eqx.tree_at(lambda t: t.E_XXT_inv_Y, tau, jnp.array([1.0, 0.0, 1.0]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        result = model.fit(
+            x, eta_update=Shrinkage(IdentityUpdate(), tau=positive), max_iter=1)
+    assert result.n_iter == 1
+    assert not result.solver_failed and not result.diverged
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        warned = model.fit(
+            x, eta_update=Shrinkage(IdentityUpdate(), tau=partial), max_iter=1)
+    assert warned.n_iter == 1
+
+
+def test_nb06_nonsquare_affine_scatter_warns():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    prior = eqx.tree_at(
+        lambda t: t.E_XXT_inv_Y, model.compute_eta_from_model(), jnp.ones((3, 2)))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        result = model.fit(x, eta_update=AffineUpdate(a=prior), max_iter=0)
+    assert result.n_iter == 0
+
+
+def test_nb06_nonexistent_scatter_moment_still_warns():
+    x = np.random.default_rng(9).normal(size=(3, 3))
+    model = NormalInverseGaussian.default_init(x)
+    source = NormalInverseGamma.from_classical(
+        mu=np.ones(3), gamma=np.array([0.2, -0.1, 0.05]),
+        sigma=np.eye(3), alpha=0.4, beta=1.0)
+    prior = source.compute_eta_from_model()
+    assert not np.all(np.isfinite(prior.E_XXT_inv_Y))
+    with pytest.warns(UserWarning, match=r"n=3\b.*d=3\b"):
+        result = model.fit(x, eta_update=AffineUpdate(a=prior), max_iter=0)
+    assert result.n_iter == 0
+
+
+@pytest.mark.parametrize("bad", [
+    np.array([]),
+    np.array(0.0),
+    np.zeros((0, 2)),
+    np.array([[np.nan, 1.0], [0.0, -0.2]]),
+])
+def test_nb06_gh_default_init_rejects_bad_samples(bad):
+    model = NormalInverseGaussian.from_classical(
+        mu=np.zeros(2), gamma=np.zeros(2), sigma=np.eye(2), mu_ig=1.0, lam=1.0)
+    with pytest.raises(ValueError) as fit_error:
+        model.fit(bad, max_iter=0)
+    with pytest.raises(ValueError) as init_error:
+        GeneralizedHyperbolic.default_init(bad)
+    assert str(init_error.value) == str(fit_error.value)
 
 
 @pytest.mark.xfail(strict=True, reason="NB-07: GH constructor accepts invalid parameters")

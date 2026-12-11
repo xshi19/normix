@@ -346,8 +346,8 @@ pseudo-observations"):
 | Regime | Suggested $\tau$ | Notes |
 |---|---|---|
 | $n \gg d$ | $0$ – $0.05$ | Shrinkage rarely helps |
-| $n \approx d$ | $0.1$ – $1$ | Sample $\Sigma$ ill-conditioned |
-| $n < d$ | $\geq 1$ | Required for invertibility |
+| $n$ just above $d$ | $0.1$ – $1$ | Sample $\Sigma$ can be ill-conditioned |
+| $n \le d$ | $\geq 1$ | Centered sample scatter is singular. A positive-definite shrinkage target supplies the missing directions. |
 | Online streaming | match base rule's horizon | E.g. $\tau \sim 1/T$ |
 
 Cross-validation on held-out $\log f(x_{\text{test}})$ is the default;
