@@ -972,8 +972,7 @@ class _UnivariateNormalMixtureMixin:
     VarianceGamma)``). Provides:
 
     - d=1 validation in ``__init__``;
-    - ``cdf`` / ``ppf`` via :func:`build_pinv_table` seeded at the marginal
-      mean, or at :math:`\mu` when the mean does not exist;
+    - ``cdf`` / ``ppf`` via :func:`build_pinv_table`;
     - scalar ``mean``, ``var``, ``std``, ``log_prob``, ``pdf``;
     - ``(n,)``-shaped ``rvs``.
 
@@ -981,9 +980,14 @@ class _UnivariateNormalMixtureMixin:
     ``replace``, ``fit``, regularisation) is inherited unchanged because
     the underlying joint is still a 1-D :class:`JointNormalMixture`.
 
-    The PINV table is seeded at :meth:`mean` (no closed-form mode for the
-    Bessel-mixture marginals). When the mean does not exist the seed is
-    :math:`\mu`. The seed is only a bisection starting point.
+    The PINV grid is centred at the marginal mean, or at :math:`\mu` when
+    the mean does not exist. Its body width is
+    :math:`\sigma\sqrt{y_0} + |\gamma|y_0`, where
+    :math:`y_0 = \exp(E[\log Y])` is the geometric mean of the mixing variable
+    clipped to the float64 normal range. For Gamma mixing with finite :math:`E[Y]`,
+    the Gaussian width is at least :math:`\sigma\sqrt{E[Y]/(-2\log\epsilon)}`.
+    At this width the Gaussian density one RMS displacement :math:`\sigma\sqrt{E[Y]}`
+    from the centre is machine epsilon times its peak.
     """
 
     def __init__(self, joint):
@@ -1008,10 +1012,16 @@ class _UnivariateNormalMixtureMixin:
     def _pinv_grids(self) -> tuple[jax.Array, jax.Array]:
         log_kernel = lambda w: self.log_prob(jnp.atleast_1d(w))
         m = self.mean()
-        # PINV needs a finite location. When the mean does not exist
-        # (Cauchy), centre the table at μ — not a claim that E[X]=μ.
         anchor = jnp.where(jnp.isfinite(m), m, self._mu_scalar)
-        return build_pinv_table(log_kernel, anchor)
+        E_log_Y, _, E_Y = self._subordinator_expectations()
+        finfo = jnp.finfo(jnp.float64)
+        y0 = jnp.exp(jnp.clip(E_log_Y, jnp.log(finfo.tiny), jnp.log(finfo.max)))
+        gamma_mixing = self.subordinator().to_gig().b == 0
+        mean_y = jnp.where(gamma_mixing & jnp.isfinite(E_Y), E_Y, 0.)
+        width = self._sigma_scalar * jnp.sqrt(jnp.maximum(y0, mean_y / (-2 * jnp.log(finfo.eps))))
+        gamma_abs = jnp.abs(self._gamma_scalar)
+        scale = width + jnp.where(gamma_abs == 0, 0., gamma_abs * y0)
+        return build_pinv_table(log_kernel, anchor, scale=scale)
 
     def quantile_table(self) -> QuantileTable:
         r"""Frozen PINV table for amortised :meth:`cdf` / :meth:`ppf` / sampling.
