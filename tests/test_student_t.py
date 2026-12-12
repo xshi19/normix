@@ -535,6 +535,16 @@ def test_univariate_cdf_at_float_range_limit():
     np.testing.assert_allclose(shape_grad, (cdf(0.01 + step) - cdf(0.01 - step)) / (2 * step), rtol=1e-6)
 
 
+def test_univariate_ppf_beyond_sinh_overflow():
+    model = UnivariateStudentT.from_classical(mu=0., sigma=1., nu=0.01)
+    z = jnp.array([1e100, 1e300])
+    q = model.cdf(-z)
+    np.testing.assert_allclose(model.ppf(q), -z, rtol=1e-8)
+    np.testing.assert_allclose(model.ppf(1 - q), z, rtol=1e-8)
+    grad = jax.grad(model.ppf)(q[1])
+    assert np.isfinite(grad) and grad > 0
+
+
 def test_univariate_jit_and_grad():
     model = UnivariateStudentT.from_classical(mu=0., sigma=4., nu=0.5)
     q = jnp.array([1e-12, 0.1, 0.5, 0.9, 1-1e-12])

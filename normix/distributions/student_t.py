@@ -658,6 +658,15 @@ def _arcsinh_ratio(z, nu):
     return jnp.where(large, asymptotic, direct)
 
 
+def _scaled_sinh(s, nu):
+    r"""Evaluate :math:`\sqrt\nu\sinh s` for :math:`s\ge 0` and overflow only when the result does."""
+    small = s < 1.
+    near = jnp.sinh(jnp.where(small, s, 0.))
+    far = jnp.where(small, 1., s)
+    log_far = far - jnp.log(2.) + jnp.log1p(-jnp.exp(-2 * far))
+    return jnp.sqrt(nu) * jnp.where(small, near, jnp.exp(log_far))
+
+
 def _student_tail(s, nu, log_beta):
     r"""Return :math:`P(T>\sqrt{\nu}\sinh s)` for :math:`s\ge 0` and standard Student :math:`T`."""
     log_cosh = _log_cosh(s)
@@ -736,7 +745,7 @@ class UnivariateStudentT(_UnivariateMixtureMixin, StudentT):
             return jnp.where(p == 0.5, 0., (left + right) / 2)
 
         s = jax.lax.custom_root(score, jnp.zeros_like(p), solve, lambda g, y: y / g(jnp.ones_like(y)))
-        z = jnp.sqrt(self.nu) * jnp.sinh(s)
+        z = _scaled_sinh(s, self.nu)
         value = self._mu_scalar + self._sigma_scalar * jnp.where(q < 0.5, -z, z)
         limit = jnp.where(q == 0, -jnp.inf, jnp.where(q == 1, jnp.inf, jnp.nan))
         return jnp.where(interior, value, limit)
