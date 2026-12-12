@@ -77,6 +77,27 @@ class TestJointGeneralizedHyperbolic:
 
 class TestGeneralizedHyperbolic:
 
+    @pytest.mark.contract
+    def test_quickstart_fit(self):
+        X = jax.random.normal(jax.random.PRNGKey(0), (1000, 3))
+        model = GeneralizedHyperbolic.default_init(X)
+        result = model.fit(X, max_iter=100)
+
+        assert not bool(result.solver_failed)
+        assert not bool(result.diverged)
+        assert bool(result.converged)
+
+    @pytest.mark.contract
+    def test_fit_reports_exhausted_gig_budget(self):
+        model = GeneralizedHyperbolic(_joint_1d())
+        X = jnp.array([[0.2], [-0.4], [0.1], [0.5], [-0.2], [0.0]])
+        result = model.fit(X, m_step_kwargs={"maxiter": 1})
+
+        assert bool(result.solver_failed)
+        assert not bool(result.converged)
+        assert not bool(result.diverged)
+        assert result.n_iter == 1
+
     def test_rvs_shape_2d(self):
         gh = GeneralizedHyperbolic.from_classical(
             mu=jnp.array([0.0, 0.0]),

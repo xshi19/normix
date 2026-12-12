@@ -77,15 +77,17 @@ described in {doc}`../design/solvers_and_bessel`.
 ## Quick usage
 
 ```{code-cell} python
-gig = GIG(p=jnp.array(1.5), a=jnp.array(2.0), b=jnp.array(1.5))
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import GIG
 
-print("mean/var/std:", float(gig.mean()), float(gig.var()), float(gig.std()))
-print("pdf(1.0):    ", float(gig.pdf(jnp.array(1.0))))
-print("5% quantile: ", float(gig.ppf(jnp.array(0.05))))
-
-samples = gig.rvs(10_000, seed=0)          # Devroye exact sampler
-fitted = GIG.fit_mle(samples)              # moment-match + multi-start Newton
-print("fit (p,a,b): ", float(fitted.p), float(fitted.a), float(fitted.b))
+gig = GIG(p=1.5, a=2.0, b=1.5)
+samples = gig.rvs(512, seed=0)
+fit = GIG.fit_mle(samples)
+print("Fitted parameters", fit.p, fit.a, fit.b)
+print("Mean and variance", fit.mean(), fit.var())
+assert jnp.isfinite(fit.log_prob(1.0))
 ```
 
 ## See also

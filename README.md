@@ -29,8 +29,8 @@ Float64 precision is recommended throughout. Enable it in JAX before importing n
 
 ## Quickstart
 
-Fit a Generalized Hyperbolic distribution to 1,000 synthetic observations in three
-dimensions. `default_init` compares short EM fits of NIG, VG, and NInvG with a moment-based fallback and selects the candidate with the highest marginal log-likelihood.
+Fit a Generalized Hyperbolic (GH) distribution by expectation-maximization (EM).
+Check the fit before using `result.model`. A failed step can leave a finite model.
 
 ```python
 import jax
@@ -43,18 +43,45 @@ key = jax.random.PRNGKey(0)
 X = jax.random.normal(key, (1000, 3))
 model = GeneralizedHyperbolic.default_init(X)
 result = model.fit(X, max_iter=100)
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
 
 log_p = jax.vmap(result.model.log_prob)(X)
 print(f"Mean log-likelihood: {jnp.mean(log_p):.3f}")
 ```
 
-`fit` returns an `EMResult` with the fitted distribution in `result.model`.
-The model's `log_prob` takes one observation. Here `vmap` produces one log-density per row of `X`.
+The model's `log_prob` takes one observation. `vmap` applies it to each row of `X`.
+
+For a symmetric Student-t, `project(w)` returns a `UnivariateStudentT` for $w^\top X$.
+Here we check its fifth percentile.
+
+```python
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import StudentT
+
+t = StudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
+X = t.rvs(256, seed=7)
+result = StudentT.default_init(X).fit(X)
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
+
+w = jnp.array([0.75, 0.25])
+projected = result.model.project(w)
+q = projected.ppf(0.05)
+assert jnp.isclose(projected.cdf(q), 0.05)
+print(q, projected.log_prob(q))
+```
+
+`sigma()` returns the finite, positive definite scatter matrix $\Sigma$.
+`cov()` returns the marginal covariance. For Student-t with $\nu>2$ degrees of freedom,
+it is $\nu\Sigma/(\nu-2)$. For $0<\nu\le2$, `cov()` returns $+\infty$.
+For GH with mixing variable $Y$ and skew vector $\gamma$, the covariance is
+$E[Y]\Sigma+\mathrm{Var}(Y)\gamma\gamma^\top$ when the moments exist.
 
 ## Features
 
 - Model univariate or multivariate data with Generalized Hyperbolic (GH), Normal-Inverse
-  Gaussian, Variance-Gamma, and Normal-Inverse Gamma distributions. The GH model
+  Gaussian, Variance-Gamma, Normal-Inverse Gamma, and Student-t distributions. GH
   uses a Generalized Inverse Gaussian (GIG) mixing distribution.
   [Distribution gallery](https://xshi19.github.io/normix/distributions/index.html)
 - Convert between classical, natural, and expectation parameters. For the GIG, the

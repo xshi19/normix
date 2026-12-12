@@ -16,14 +16,24 @@ from normix import StudentT
 
 model = StudentT.from_classical(
     mu=jnp.zeros(2), sigma=jnp.array([[1., 0.4], [0.4, 2.]]), nu=5.)
-samples = model.rvs(100, seed=7)
-log_p = jax.vmap(model.log_prob)(samples)
-projected = model.project(jnp.array([0.75, 0.25]))
+samples = model.rvs(256, seed=7)
+result = StudentT.default_init(samples).fit(samples, nu_bounds=(1., 200.))
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
+
+fit = result.model
+print("Mean and covariance", fit.mean(), fit.cov())
+print("Log-density", fit.log_prob(samples[0]))
+
+projected = fit.project(jnp.array([0.75, 0.25]))
+q = projected.ppf(0.05)
+assert jnp.isclose(projected.cdf(q), 0.05)
+print(q, projected.log_prob(q))
 ```
 
-`sigma()` returns $\Sigma$. The mean is $\mu$ for $\nu>1$ and the
-covariance is $\nu\Sigma/(\nu-2)$ for $\nu>2$. Component skewness is zero
-for $\nu>3$ and excess kurtosis is $6/(\nu-4)$ for $\nu>4$.
+`sigma()` returns the finite, positive definite scatter matrix $\Sigma$.
+The mean is $\mu$ for $\nu>1$. For $\nu>2$, `cov()` returns $\nu\Sigma/(\nu-2)$.
+For $0<\nu\le2$, no finite covariance exists and `cov()` returns $+\infty$.
+Component skewness is zero for $\nu>3$ and excess kurtosis is $6/(\nu-4)$ for $\nu>4$.
 These methods return $+\infty$ when the corresponding moment does not exist.
 
 `to_normal_inverse_gamma()` gives the same law in
@@ -48,7 +58,9 @@ from normix import UnivariateStudentT
 scalar = UnivariateStudentT.from_classical(mu=0., sigma=4., nu=3.)
 p = scalar.cdf(-2.)
 x = scalar.ppf(1e-12)
-draws = scalar.rvs(1000, seed=2)  # shape (1000,)
+draws = scalar.rvs(256, seed=2)
+fixed = scalar.fit(draws, fit_nu=False)
+assert bool(fixed.converged) and not bool(fixed.solver_failed) and not bool(fixed.diverged)
 ```
 
 The CDF uses the regularized incomplete beta function
@@ -61,13 +73,6 @@ $+\infty$ at probabilities zero and one.
 `default_init` starts at the sample mean with $\nu=8$ and a regularized
 scatter estimate. To start from specific parameters, call `fit` on a
 model built with `from_classical`.
-
-```python
-start = StudentT.default_init(samples)
-result = start.fit(samples, nu_bounds=(1., 200.), track_ll=True, tol=1e-7)
-fitted = result.model
-fixed = scalar.fit(draws, fit_nu=False)
-```
 
 The {ref}`ECM update <student-t-ecm>` fits location and scatter with zero skew,
 then estimates $\nu$ in the inclusive interval `nu_bounds`.

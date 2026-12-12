@@ -218,17 +218,17 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         r"""Fit GIG subordinator from :math:`(E[\log Y], E[1/Y], E[Y])`.
 
         Forwards ``theta0`` (warm-start), ``backend``, ``method``, and
-        ``maxiter`` to :meth:`GIG.from_expectation`.
+        ``maxiter`` to :meth:`GIG.from_expectation`. Even a warm start can
+        need the full solver budget near a zero rate.
         :class:`~normix.fitting.solvers.SolverDidNotConverge` and
         ``ValueError`` propagate to the caller.
         """
         from normix.distributions.generalized_inverse_gaussian import GIG
+
+        options = {key: kwargs[key] for key in ('backend', 'method', 'maxiter') if key in kwargs}
         return GIG.from_expectation(
             _pack_gig_eta(E_log_Y=eta.E_log_Y, E_inv_Y=eta.E_inv_Y, E_Y=eta.E_Y),
-            theta0=theta0,
-            backend=kwargs.get('backend', 'jax'),
-            method=kwargs.get('method', 'newton'),
-            maxiter=kwargs.get('maxiter', 20),
+            theta0=theta0, **options,
         )
 
     @classmethod
@@ -273,6 +273,14 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
             mu_ig=ig.mu, lam=ig.lam,
         )
 
+
+def _update_gig(current, eta, **kwargs):
+    """Warm-start the GIG solve and apply the GH parameter bounds."""
+    kwargs['theta0'] = current.natural_params()
+    fitted = JointGeneralizedHyperbolic._subordinator_from_eta(eta, **kwargs)
+    if kwargs.get('backend') == 'cpu':
+        return _cpu_gig_or_previous(fitted, current)
+    return _gig_or_previous(fitted, current)
 
 
 # ============================================================================
@@ -382,34 +390,9 @@ class GeneralizedHyperbolic(NormalMixture):
         A non-finite JAX solve stays non-finite so EM can set
         ``solver_failed``.
         """
-        from normix.distributions.generalized_inverse_gaussian import GIG
-        j = self._joint
-        backend = kwargs.get('backend', 'jax')
-        method = kwargs.get('method', 'newton')
-        maxiter = kwargs.get('maxiter', 20)
-
-        gig_eta = _pack_gig_eta(E_log_Y=eta.E_log_Y, E_inv_Y=eta.E_inv_Y, E_Y=eta.E_Y)
-        current_gig = GIG(p=j.p, a=j.a, b=j.b)
-
-        if backend == 'cpu':
-            gig_new = GIG.from_expectation(
-                gig_eta,
-                theta0=current_gig.natural_params(),
-                backend='cpu', method=method, maxiter=maxiter,
-            )
-            gig_new = _cpu_gig_or_previous(gig_new, current_gig)
-        else:
-            gig_new = GIG.from_expectation(
-                gig_eta,
-                theta0=current_gig.natural_params(),
-                backend=backend, method=method, maxiter=maxiter,
-            )
-            gig_new = _gig_or_previous(gig_new, current_gig)
-
-        joint_new = JointGeneralizedHyperbolic(
-            mu=j.mu, gamma=j.gamma, L_Sigma=j.L_Sigma,
-            p=gig_new.p, a=gig_new.a, b=gig_new.b,
-        )
+        gig_new = _update_gig(self.subordinator(), eta, **kwargs)
+        joint_new = JointGeneralizedHyperbolic._from_normal_and_subordinator(
+            self.mu, self.gamma, self.L_Sigma, gig_new)
         return GeneralizedHyperbolic(joint_new)
 
     def _build_rescaled(self, mu, gamma_new, L_new, scale) -> "GeneralizedHyperbolic":
@@ -636,14 +619,7 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
 
     @classmethod
     def _subordinator_from_eta(cls, eta, *, theta0=None, **kwargs):
-        from normix.distributions.generalized_inverse_gaussian import GIG
-        return GIG.from_expectation(
-            _pack_gig_eta(E_log_Y=eta.E_log_Y, E_inv_Y=eta.E_inv_Y, E_Y=eta.E_Y),
-            theta0=theta0,
-            backend=kwargs.get('backend', 'jax'),
-            method=kwargs.get('method', 'newton'),
-            maxiter=kwargs.get('maxiter', 20),
-        )
+        return JointGeneralizedHyperbolic._subordinator_from_eta(eta, theta0=theta0, **kwargs)
 
     def m_step(self, eta, **kwargs) -> "FactorGeneralizedHyperbolic":
         r"""Full M-step with a warm-started GIG solve.
@@ -663,28 +639,7 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
         A non-finite JAX solve stays non-finite so EM can set
         ``solver_failed``.
         """
-        from normix.distributions.generalized_inverse_gaussian import GIG
-        backend = kwargs.get('backend', 'jax')
-        method = kwargs.get('method', 'newton')
-        maxiter = kwargs.get('maxiter', 20)
-
-        gig_eta = _pack_gig_eta(E_log_Y=eta.E_log_Y, E_inv_Y=eta.E_inv_Y, E_Y=eta.E_Y)
-        current_gig = self._subordinator
-
-        if backend == 'cpu':
-            gig_new = GIG.from_expectation(
-                gig_eta,
-                theta0=current_gig.natural_params(),
-                backend='cpu', method=method, maxiter=maxiter,
-            )
-            gig_new = _cpu_gig_or_previous(gig_new, current_gig)
-        else:
-            gig_new = GIG.from_expectation(
-                gig_eta,
-                theta0=current_gig.natural_params(),
-                backend=backend, method=method, maxiter=maxiter,
-            )
-            gig_new = _gig_or_previous(gig_new, current_gig)
+        gig_new = _update_gig(self.subordinator(), eta, **kwargs)
         return self._with_subordinator(gig_new)
 
     def _build_rescaled(self, mu, gamma_new, F_new, D_new, scale):
