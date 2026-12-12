@@ -12,6 +12,7 @@ JointNormalMixture
 
 .. automodule:: normix.mixtures.joint
    :members:
+   :inherited-members: ExponentialFamily
    :undoc-members:
    :show-inheritance:
 
@@ -20,6 +21,7 @@ NormalMixture
 
 .. automodule:: normix.mixtures.marginal
    :members:
+   :inherited-members: MarginalMixture
    :undoc-members:
    :show-inheritance:
 

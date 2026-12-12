@@ -54,6 +54,7 @@ exclude_patterns = [
 # few external symbols whose inventories omit the name we cite.
 nitpicky = True
 nitpick_ignore = [
+    ('py:class', 'JointT'),  # PEP 695 type parameter of _FullCovarianceMixture
     ('py:class', 'jax.Array'),
     ('py:class', 'jaxtyping.Array'),
     ('py:class', 'Array'),

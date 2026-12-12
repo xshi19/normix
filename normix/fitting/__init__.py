@@ -1,5 +1,7 @@
 from normix.fitting.em import BatchEMFitter, IncrementalEMFitter, EMResult
-from normix.fitting.eta import NormalMixtureEta, FactorMixtureStats, EStepResult, affine_combine
+from normix.fitting.eta import (
+    NormalMixtureEta, StudentTEta, FactorMixtureStats, EStepResult, affine_combine,
+)
 from normix.fitting.eta_rules import (
     EtaUpdateRule,
     AffineRule,
@@ -23,6 +25,7 @@ __all__ = [
     "EMResult",
     "EStepResult",
     "NormalMixtureEta",
+    "StudentTEta",
     "FactorMixtureStats",
     "affine_combine",
     "EtaUpdateRule",

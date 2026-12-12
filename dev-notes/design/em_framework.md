@@ -426,7 +426,7 @@ $a, b, \gamma$. The most useful **canonical representative** sets
 $a = b = \sqrt{ab}$ — the orbit-invariant pair $(a\cdot b)$ becomes
 visible directly. NIG, where $a = \lambda/\mu_{IG}^2$ and $b = \lambda$,
 has the same orbit; the canonical representative there is $\mu_{IG} = 1$.
-VG (Gamma subordinator, $a = 0$) and NInvG (InverseGamma, $b = 0$) are
+VG (Gamma subordinator, $b = 0$) and NInvG (InverseGamma, $a = 0$) are
 already on a degenerate orbit — `'a_eq_b'` is a no-op for those.
 
 ### 5.3 The `_rescale` / `_build_rescaled` pattern

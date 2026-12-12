@@ -17,15 +17,16 @@ normix/                     # JAX implementation
 │   ├── normal.py                         # MultivariateNormal(μ, L_Sigma)
 │   ├── variance_gamma.py                 # Joint + Marginal + Factor VarianceGamma
 │   ├── normal_inverse_gamma.py           # Joint + Marginal + Factor NormalInverseGamma
+│   ├── student_t.py                      # JointStudentT + StudentT
 │   ├── normal_inverse_gaussian.py        # Joint + Marginal + Factor NormalInverseGaussian
 │   └── generalized_hyperbolic.py         # Joint + Marginal + Factor GeneralizedHyperbolic
 ├── mixtures/
-│   ├── joint.py            # JointNormalMixture(ExponentialFamily) abstract
-│   ├── marginal.py         # MarginalMixture ABC + NormalMixture (owns a JointNormalMixture)
+│   ├── joint.py            # _JointLocationScaleMixture + JointNormalMixture
+│   ├── marginal.py         # MarginalMixture ABC + _FullCovarianceMixture + NormalMixture
 │   └── factor.py           # FactorNormalMixture(MarginalMixture) abstract; Σ = F Fᵀ + diag(D)
 ├── fitting/
 │   ├── em.py               # EMResult; BatchEMFitter, IncrementalEMFitter
-│   ├── eta.py              # NormalMixtureEta, FactorMixtureStats, affine_combine
+│   ├── eta.py              # StudentTEta, NormalMixtureEta, FactorMixtureStats, affine_combine
 │   ├── eta_rules.py        # EtaUpdateRule + AffineRule; Identity, RobbinsMonro, EWMA, Shrinkage, ...
 │   ├── shrinkage_targets.py # eta0_from_model, eta0_isotropic, eta0_diagonal, eta0_with_sigma
 │   ├── solvers.py          # solve_bregman*, BregmanResult, make_jit_newton_solver; Newton, L-BFGS, scipy multi-start
@@ -122,7 +123,7 @@ Three-tier design for statistical divergences between exponential family distrib
 
 **Tier 2** (`ExponentialFamily`): Instance methods lift both operands into their divergence gauge via `_divergence_lift()` (GIG / JointGH, `boundary_eps=0`), then call Tier 1. KL sources η from `_divergence_eta() → (η_fin, m, v)` (closed forms; honest `+∞` on boundary moments). Mismatched gauges raise `TypeError`. `NormalMixture` delegates to its joint (upper bound). Rationale: `design/exponential_family.md` § 5 (DEC-1).
 
-**Tier 3** (`divergences.py`): Module convenience — `squared_hellinger(p, q)`, `kl_divergence(p, q)`. Accepts `ExponentialFamily` or `NormalMixture`, delegates to Tier 2.
+**Tier 3** (`divergences.py`): `squared_hellinger(p, q)` and `kl_divergence(p, q)` accept exponential families and dense marginals. Both delegate to Tier 2.
 
 ### Distribution Storage
 
@@ -137,24 +138,29 @@ Each distribution stores canonical parameters as named `eqx.Module` fields. Chol
 | MultivariateNormal | `mu`, `L_Sigma` | mean, Cholesky of covariance |
 | VarianceGamma | `mu`, `gamma`, `L_Sigma`, `alpha`, `beta` | Gamma subordinator |
 | NormalInverseGamma | `mu`, `gamma`, `L_Sigma`, `alpha`, `beta` | InverseGamma subordinator |
+| StudentT | `mu`, `L_Sigma`, `nu` | InverseGamma with $\alpha=\beta=\nu/2$ |
 | NormalInverseGaussian | `mu`, `gamma`, `L_Sigma`, `mu_ig`, `lam` | InverseGaussian subordinator |
 | GeneralizedHyperbolic | `mu`, `gamma`, `L_Sigma`, `p`, `a`, `b` | GIG subordinator |
 
 ## Mixture Structure
 
 ```
-JointNormalMixture(ExponentialFamily)     f(x,y) — X|Y ~ N(μ + γy, Σy)
+_JointLocationScaleMixture(ExponentialFamily)
+├── JointStudentT                        X|Y ~ N(μ, Σy)
+└── JointNormalMixture                   X|Y ~ N(μ + γy, Σy)
     ├── JointVarianceGamma                Y ~ Gamma
     ├── JointNormalInverseGamma           Y ~ InverseGamma
     ├── JointNormalInverseGaussian        Y ~ InverseGaussian
     └── JointGeneralizedHyperbolic        Y ~ GeneralizedInverseGaussian
 
 MarginalMixture(eqx.Module)              abstract; fitter contract
-├── NormalMixture                         owns a JointNormalMixture (full Σ)
-│   ├── VarianceGamma
-│   ├── NormalInverseGamma
-│   ├── NormalInverseGaussian
-│   └── GeneralizedHyperbolic
+├── _FullCovarianceMixture
+│   ├── StudentT                          owns a JointStudentT
+│   └── NormalMixture                     owns a JointNormalMixture
+│       ├── VarianceGamma
+│       ├── NormalInverseGamma
+│       ├── NormalInverseGaussian
+│       └── GeneralizedHyperbolic
 └── FactorNormalMixture                   Σ = F Fᵀ + diag(D); Woodbury solves
     ├── FactorVarianceGamma
     ├── FactorNormalInverseGamma
@@ -167,6 +173,8 @@ MarginalMixture(eqx.Module)              abstract; fitter contract
 `FactorNormalMixture` is a sibling of `NormalMixture`: same `MarginalMixture` contract, but stores `(μ, γ, F, D, subordinator)` directly without a joint exponential-family layer (the FA complete-data structure is over `(X, Y, Z)` with ten sufficient statistics — `FactorMixtureStats` in `fitting/eta.py` — rather than the six of `NormalMixtureEta`). All Σ-related linear algebra (`_solve`, `_quad_form`, `_log_det_sigma`, `_beta`) goes through Woodbury at `O(d r² + r³)`, never forming a dense `d × d` solve. Convergence is measured on `Σ = F Fᵀ + diag(D)` to sidestep `F`'s rotational gauge. See `docs/theory/factor_analysis.md` and `design/mixtures.md` § 6.
 
 Both `NormalMixtureEta` and `FactorMixtureStats` lay out their fields in **theory order** (`s_1 = E[Y⁻¹]`, `s_2 = E[Y]`, `s_3 = E[log Y]`, `s_4 = E[X]`, `s_5 = E[X/Y]`, `s_6 = E[X X^T/Y]`; factor stats add `s_7..s_10` for the latent `Z`). Both carry an additional `origin` array: location fields refer to $X-\mathrm{origin}$. `FactorMixtureStats` inherits the six-statistic layout and `rebase` from `NormalMixtureEta`, extending translation to the X–Z cross moment. `affine_combine` aligns origins and weights only the statistics. See [E16](design/em_framework.md#explicit-statistic-origins-e16).
+
+`StudentTEta` stores four moments and an origin. See [the Student-t contract](../docs/theory/gh.md#student-t-joint-statistics) and [distribution page](../docs/distributions/student_t.md).
 
 Key methods on `JointNormalMixture`:
 - `conditional_expectations(x)` → E[log Y|x], E[1/Y|x], E[Y|x] (EM E-step)
@@ -276,6 +284,7 @@ from there. Never define magic numbers locally in distribution files.
 | `D_FLOOR` | `1e-8` | Positivity floor for diagonal `D` in factor M-step |
 | `SIGMA_INIT_REG` | `1e-4` | Regularisation for empirical Σ during moment init |
 | `RENYI_TAYLOR_EPS` | `1e-6` | Half-width of Rényi Taylor window about α = 1 |
+| `STUDENT_T_BETALN_MIN` | `1024` | Minimum shape for the log-beta form of the Student-t gamma ratio |
 | `BESSEL_QUAD_NODES` | `192` | GL nodes for the whole-line `log_kv` kernel (two panels) |
 | `BESSEL_QUAD_LOG_DROP` | `40` | Target log-density drop at each window edge |
 | `BESSEL_WINDOW_TILT` | `2` | Largest \|k\| the window must cover |

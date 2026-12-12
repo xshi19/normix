@@ -17,6 +17,7 @@ Built on Equinox. Dependencies: `jax`, `equinox`, `jaxopt`, `numpy`, `scipy`.
 | MultivariateNormal | — | `mu`, `L_Sigma` (Cholesky) |
 | VarianceGamma | Gamma | `mu`, `gamma`, `L_Sigma`, `alpha`, `beta` |
 | NormalInverseGamma | InverseGamma | `mu`, `gamma`, `L_Sigma`, `alpha`, `beta` |
+| StudentT | InverseGamma | `mu`, `L_Sigma`, `nu` |
 | NormalInverseGaussian | InverseGaussian | `mu`, `gamma`, `L_Sigma`, `mu_ig`, `lam` |
 | GeneralizedHyperbolic | GIG | `mu`, `gamma`, `L_Sigma`, `p`, `a`, `b` |
 

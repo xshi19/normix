@@ -51,6 +51,7 @@ from normix.distributions.variance_gamma import (
 from normix.distributions.normal_inverse_gamma import (
     NormalInverseGamma, JointNormalInverseGamma, FactorNormalInverseGamma,
     UnivariateNormalInverseGamma)
+from normix.distributions.student_t import JointStudentT, StudentT
 from normix.distributions.normal_inverse_gaussian import (
     NormalInverseGaussian, JointNormalInverseGaussian,
     FactorNormalInverseGaussian, UnivariateNormalInverseGaussian)
@@ -64,7 +65,7 @@ from normix.mixtures.factor import FactorNormalMixture
 
 from normix.fitting.em import BatchEMFitter, IncrementalEMFitter
 from normix.fitting.eta import (
-    NormalMixtureEta, FactorMixtureStats, EStepResult, affine_combine)
+    NormalMixtureEta, StudentTEta, FactorMixtureStats, EStepResult, affine_combine)
 from normix.fitting.eta_rules import (
     EtaUpdateRule,
     AffineRule,
@@ -111,6 +112,7 @@ __all__ = [
     # Mixture distributions (marginal)
     "VarianceGamma",
     "NormalInverseGamma",
+    "StudentT",
     "NormalInverseGaussian",
     "GeneralizedHyperbolic",
     # Univariate (d=1) marginal mixtures — scipy-style scalar API + cdf/ppf
@@ -121,6 +123,7 @@ __all__ = [
     # Mixture distributions (joint)
     "JointVarianceGamma",
     "JointNormalInverseGamma",
+    "JointStudentT",
     "JointNormalInverseGaussian",
     "JointGeneralizedHyperbolic",
     # Base mixture classes
@@ -138,6 +141,7 @@ __all__ = [
     "IncrementalEMFitter",
     # Eta parametrization
     "NormalMixtureEta",
+    "StudentTEta",
     "FactorMixtureStats",
     "EStepResult",
     "affine_combine",

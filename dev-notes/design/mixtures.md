@@ -17,28 +17,21 @@ The Generalized Hyperbolic family is a normal variance–mean mixture:
 
 $$X \mid Y \sim \mathcal{N}(\mu + \gamma y,\; \Sigma y),\qquad Y \sim \text{subordinator}.$$
 
-```
-JointNormalMixture(ExponentialFamily)        f(x, y) — IS an exponential family
-    ↑                                         (closed-form natural / sufficient
-JointVarianceGamma, JointNIG, …               statistics; exact M-step)
+The joint law is an exponential family. Its sufficient statistics include
+the mixing variable $Y$. The marginal law integrates out $Y$, and its
+density generally involves a Bessel function.
 
-MarginalMixture(eqx.Module)                  abstract; fitter contract
-    ↑                                         (Bessel-required marginal density)
-NormalMixture, FactorNormalMixture           f(x) = ∫ f(x,y) dy — NOT an EF
-    ↑                                         on its own
-VarianceGamma, GH, FactorGH, …
-```
-
-The joint is exponential — we exploit that for closed-form M-steps. The
-marginal needs numerical integration (Bessel functions) — it cannot be an
-EF. Mixing the two roles into one class breaks both stories.
+For Student-$t$, $\gamma=0$ and $Y$ is inverse gamma with shape and
+rate $\nu/2$. The marginal density has a closed form without Bessel
+functions. The joint needs only four statistic blocks, all finite in
+expectation even when $X$ has no mean.
 
 ---
 
 ## 2. D2 — Joint Classes Are Public
 
 `JointVarianceGamma`, `JointNormalInverseGamma`,
-`JointNormalInverseGaussian`, `JointGeneralizedHyperbolic`, and the
+`JointNormalInverseGaussian`, `JointGeneralizedHyperbolic`, `JointStudentT`, and the
 abstract `JointNormalMixture` are first-class public `ExponentialFamily`
 objects: exported from `normix`, documented alongside marginals, intended
 for direct use where the joint law $f(x,y)$ matters (simulation,
@@ -46,10 +39,9 @@ complete-data MLE, divergences, custom EM variants).
 
 ### 2.1 Observation vector convention
 
-`sufficient_statistics`, `log_base_measure`, and inherited `log_prob` /
+`sufficient_statistics`, `log_base_measure`, and `log_prob` /
 `pdf` take a **single flat array** `xy = jnp.concatenate([x, y])`, with
-$x$ of shape `(d,)` and scalar $y > 0$ last. This matches the
-sufficient-statistic block $[\log y,\,1/y,\,y,\,\ldots]$ used internally.
+$x$ of shape `(d,)` and scalar $y > 0$ last.
 For readability, `log_prob_joint(x, y)` and `rvs(n, seed) -> (X, Y)`
 remain the preferred entry points when $x$ and $y$ are already separate.
 
@@ -68,6 +60,24 @@ this limit; GH and NIG joints follow the same pattern.
 `JointVarianceGamma`, `JointNormalInverseGamma`, and
 `JointNormalInverseGaussian` validate that `theta` lies on the
 constrained subfamily before reconstructing classical parameters.
+
+### Dense Student-t (M9)
+
+Accepted for the dense distribution by the owner on 2026-12-11
+(session-reported, no durable source). The private bases share Cholesky
+operations, parameter forwarding, replacement and joint divergences.
+Declaring the Cholesky field abstract preserves the existing
+`(mu, gamma, L_Sigma)` pytree order. See `tests/test_marginal_api.py`.
+
+Inheriting from NInvG would expose a skew vector and two independent
+mixer parameters. A marginal-only implementation would omit joint
+sampling and parameter conversions. The chosen joint stores $\nu$ once.
+Its ambient log-partition keeps the two mixer coordinates independent
+for differentiation (JEF-1). Divergences use the exact GH embedding
+and the NInvG tail split (DEC-1). See `tests/test_student_t.py`.
+
+Revisit sharing when another family needs the same four-block statistic.
+This decision leaves factor storage and fitting unchanged.
 
 ---
 
@@ -98,8 +108,9 @@ class MarginalMixture(eqx.Module):
     def fit(self, X, **kw) -> "EMResult": ...
 ```
 
-`NormalMixture` (full Σ) and `FactorNormalMixture` are the two
-implementations. Fitters depend only on this ABC.
+The fitters use this interface for `NormalMixture` and `FactorNormalMixture`.
+`StudentT` shares the dense distribution methods. Its fitting hooks raise
+`NotImplementedError`.
 
 ---
 

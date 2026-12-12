@@ -1,9 +1,9 @@
 """
 Marginal mixture base classes.
 
-:class:`MarginalMixture` is the abstract interface fitters and the
-divergences module depend on. :class:`NormalMixture` is the
-full-covariance implementation, owning a
+:class:`MarginalMixture` defines the interface used by fitters.
+:class:`NormalMixture` and :class:`~normix.distributions.student_t.StudentT`
+own full-covariance joints. :class:`NormalMixture` owns a
 :class:`~normix.mixtures.joint.JointNormalMixture`. A factor-analysis
 implementation lives in the sibling class :class:`FactorNormalMixture`
 (see :doc:`/design/mixtures`).
@@ -18,7 +18,7 @@ NormalMixture provides:
 from __future__ import annotations
 
 import abc
-from typing import TYPE_CHECKING, Any, Dict
+from typing import TYPE_CHECKING, Any, Dict, Self
 
 import equinox as eqx
 import jax
@@ -29,14 +29,12 @@ from normix.fitting.eta import (
     EStepResult, NormalMixtureEta, _combine_split, _finite_em_moment, _half_moments_exist,
     _moment_origin, _prior_location_moments, _unpack_gig_eta,
 )
-
-
+from normix.mixtures.joint import JointNormalMixture, _JointLocationScaleMixture
 from normix.utils.constants import SIGMA_INIT_REG
 from normix.utils.rvs import QuantileTable, build_pinv_table
 
 if TYPE_CHECKING:
     from normix.fitting.em import EMResult
-    from normix.mixtures.joint import JointNormalMixture
 
 
 def _normal_mixture_mean(
@@ -382,27 +380,17 @@ class MarginalMixture(eqx.Module):
             f"'inverse_moment', got {alpha_min!r}")
 
 
-class NormalMixture(MarginalMixture):
-    r"""
-    Marginal :math:`f(x) = \int_0^\infty f(x,y)\,dy` for a normal
-    variance-mean mixture.
+class _FullCovarianceMixture[JointT: _JointLocationScaleMixture](MarginalMixture):
+    """Dense marginal distribution backed by a joint normal mixture."""
 
-    Not an exponential family. Owns a
-    :class:`~normix.mixtures.joint.JointNormalMixture` (which is). The
-    classical parameters :math:`(\mu, \gamma, \Sigma, \text{subordinator})`
-    are forwarded as read-only properties; use :meth:`replace` to obtain
-    a new model with updated parameters (modules are immutable).
-    """
+    _joint: JointT
+    _NORMAL_KEYS = ('mu', 'L_Sigma')
 
-    _joint: "JointNormalMixture"  # type: ignore[name-defined]
-
-    _NORMAL_KEYS = ('mu', 'gamma', 'L_Sigma')
-
-    def __init__(self, joint):
+    def __init__(self, joint: JointT):
         self._joint = joint
 
     @property
-    def joint(self) -> "JointNormalMixture":
+    def joint(self) -> JointT:
         return self._joint
 
     @property
@@ -419,11 +407,6 @@ class NormalMixture(MarginalMixture):
         return self._joint.mu
 
     @property
-    def gamma(self) -> jax.Array:
-        r""":math:`\gamma` — skewness parameter (forwarded from the joint)."""
-        return self._joint.gamma
-
-    @property
     def L_Sigma(self) -> jax.Array:
         r"""Lower Cholesky factor of :math:`\Sigma` (forwarded from the joint)."""
         return self._joint.L_Sigma
@@ -431,7 +414,8 @@ class NormalMixture(MarginalMixture):
     def sigma(self) -> jax.Array:
         r"""Dispersion :math:`\Sigma = L_\Sigma L_\Sigma^\top` (forwarded from the joint).
 
-        Distinct from :meth:`cov`, which returns the *marginal* covariance
+        :meth:`cov` returns the marginal covariance. For a variance-mean
+        mixture with skewness :math:`\gamma`, this is
         :math:`E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top`.
         """
         return self._joint.sigma()
@@ -446,17 +430,132 @@ class NormalMixture(MarginalMixture):
 
     @classmethod
     @abc.abstractmethod
-    def _joint_class(cls) -> type:
-        """Return the :class:`JointNormalMixture` subclass paired with this marginal."""
-
-    @classmethod
-    @abc.abstractmethod
     def _subordinator_keys(cls) -> tuple:
         """Stored subordinator field names on the joint, e.g. ``('alpha', 'beta')``.
 
         Used by :meth:`replace` to dispatch updates between the normal
         block (``_NORMAL_KEYS``) and the subordinator block.
         """
+
+    # ------------------------------------------------------------------
+    # Update API: replace(**) returns a new instance
+    # ------------------------------------------------------------------
+
+    def replace(self, **updates) -> Self:
+        r"""Return a new model with selected parameters replaced.
+
+        Accepts any subset of:
+
+        - normal parameters ``mu``, ``L_Sigma``, and ``gamma`` for skew families,
+        - dispersion alias ``sigma`` — converted to ``L_Sigma`` via
+          Cholesky (mutually exclusive with ``L_Sigma``);
+        - subordinator parameters declared by ``_subordinator_keys``
+          (e.g. ``alpha, beta`` for VG / NInvG, ``mu_ig, lam`` for NIG,
+          ``p, a, b`` for GH, ``nu`` for Student-t).
+
+        The actual storage lives in ``joint``; this method does an
+        immutable update via :func:`equinox.tree_at`.
+
+        Examples
+        --------
+        >>> vg2 = vg.replace(mu=new_mu)                    # change μ
+        >>> vg3 = vg.replace(alpha=2.5, beta=0.5)          # change subordinator
+        >>> vg4 = vg.replace(sigma=sigma2 * jnp.eye(d))    # set Σ via covariance
+        """
+        if 'sigma' in updates:
+            if 'L_Sigma' in updates:
+                raise ValueError(
+                    "specify either `sigma` or `L_Sigma`, not both")
+            updates['L_Sigma'] = jnp.linalg.cholesky(
+                jnp.asarray(updates.pop('sigma'), dtype=jnp.float64))
+
+        sub_keys = type(self)._subordinator_keys()
+        valid = set(self._NORMAL_KEYS) | set(sub_keys)
+        unknown = set(updates) - valid
+        if unknown:
+            raise ValueError(
+                f"unknown parameter(s) {sorted(unknown)} for "
+                f"{type(self).__name__}; valid keys are {sorted(valid)}")
+
+        if not updates:
+            return self
+
+        keys = tuple(updates.keys())
+        new_values = tuple(
+            jnp.asarray(updates[k], dtype=jnp.float64) for k in keys)
+
+        new_joint = eqx.tree_at(
+            lambda j: tuple(getattr(j, k) for k in keys),
+            self._joint,
+            new_values,
+        )
+        return type(self)(new_joint)
+
+    def joint_entropy(self) -> jax.Array:
+        r"""Entropy of the joint :math:`(X, Y)`,
+        :math:`H(X,Y) = C_\Sigma + H(Y) + \tfrac{d}{2}E[\log Y] + \tfrac{d}{2}`.
+        """
+        return self._joint.entropy()
+
+    def joint_varentropy(self) -> jax.Array:
+        r"""Varentropy of the joint :math:`(X, Y)`.
+
+        .. math::
+
+            V_H(X, Y) = \tfrac{d}{2}
+            + \mathrm{Var}\!\big[-\log g(Y) + \tfrac{d}{2}\log Y\big].
+
+        For general variance-mean mixtures the marginal varentropy
+        :math:`\mathrm{Var}[-\log f(X)]` has no closed form. The joint
+        value remains tractable.
+        """
+        return self._joint.varentropy()
+
+    def joint_renyi(self, alpha: jax.Array) -> jax.Array:
+        r"""Rényi entropy of order :math:`\alpha` of the joint :math:`(X, Y)`."""
+        return self._joint.renyi(alpha)
+
+    def rvs(self, n: int, seed: int = 42) -> jax.Array:
+        """Sample X from the marginal distribution."""
+        X, _ = self._joint.rvs(n, seed)
+        return X
+
+    # ------------------------------------------------------------------
+    # Divergences (delegate to joint)
+    # ------------------------------------------------------------------
+
+    def squared_hellinger(self, other: "_FullCovarianceMixture") -> jax.Array:
+        r"""Squared Hellinger distance via joint distributions (upper bound on marginal)."""
+        return self._joint.squared_hellinger(other._joint)
+
+    def kl_divergence(self, other: "_FullCovarianceMixture") -> jax.Array:
+        r"""KL divergence of the joints, an upper bound on the marginal divergence."""
+        return self._joint.kl_divergence(other._joint)
+
+
+class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
+    r"""
+    Marginal :math:`f(x) = \int_0^\infty f(x,y)\,dy` for a normal
+    variance-mean mixture.
+
+    Not an exponential family. Owns a
+    :class:`~normix.mixtures.joint.JointNormalMixture` (which is). The
+    classical parameters :math:`(\mu, \gamma, \Sigma, \text{subordinator})`
+    are forwarded as read-only properties; use :meth:`replace` to obtain
+    a new model with updated parameters (modules are immutable).
+    """
+
+    _NORMAL_KEYS = ('mu', 'gamma', 'L_Sigma')
+
+    @property
+    def gamma(self) -> jax.Array:
+        r""":math:`\gamma` — skewness parameter (forwarded from the joint)."""
+        return self._joint.gamma
+
+    @classmethod
+    @abc.abstractmethod
+    def _joint_class(cls) -> type:
+        """Return the :class:`JointNormalMixture` subclass paired with this marginal."""
 
     @classmethod
     @abc.abstractmethod
@@ -532,46 +631,6 @@ class NormalMixture(MarginalMixture):
         _, kurt = _normal_mixture_skew_kurt(
             self.gamma, sigma_diag, m1, m2, m3, m4)
         return kurt
-
-    def joint_entropy(self) -> jax.Array:
-        r"""Entropy of the joint :math:`(X, Y)`,
-        :math:`H(X,Y) = C_\Sigma + H(Y) + \tfrac{d}{2}E[\log Y] + \tfrac{d}{2}`.
-        """
-        return self._joint.entropy()
-
-    def joint_varentropy(self) -> jax.Array:
-        r"""Varentropy of the joint :math:`(X, Y)`.
-
-        .. math::
-
-            V_H(X, Y) = \tfrac{d}{2}
-            + \mathrm{Var}\!\big[-\log g(Y) + \tfrac{d}{2}\log Y\big].
-
-        The marginal varentropy :math:`\mathrm{Var}[-\log f(X)]` has no closed
-        form; this tractable joint quantity is the natural surrogate.
-        """
-        return self._joint.varentropy()
-
-    def joint_renyi(self, alpha: jax.Array) -> jax.Array:
-        r"""Rényi entropy of order :math:`\alpha` of the joint :math:`(X, Y)`."""
-        return self._joint.renyi(alpha)
-
-    def rvs(self, n: int, seed: int = 42) -> jax.Array:
-        """Sample X from the marginal distribution."""
-        X, _ = self._joint.rvs(n, seed)
-        return X
-
-    # ------------------------------------------------------------------
-    # Divergences (delegate to joint)
-    # ------------------------------------------------------------------
-
-    def squared_hellinger(self, other: "NormalMixture") -> jax.Array:
-        r"""Squared Hellinger distance via joint distributions (upper bound on marginal)."""
-        return self._joint.squared_hellinger(other._joint)
-
-    def kl_divergence(self, other: "NormalMixture") -> jax.Array:
-        r"""KL divergence via joint distributions."""
-        return self._joint.kl_divergence(other._joint)
 
     # ------------------------------------------------------------------
     # Prior moments
@@ -759,8 +818,6 @@ class NormalMixture(MarginalMixture):
 
         Updates :math:`\mu, \gamma, \Sigma`; subordinator unchanged.
         """
-        from normix.mixtures.joint import JointNormalMixture
-
         mu_new, gamma_new, L_new = JointNormalMixture._mstep_normal_params(eta)
         return self._replace_normal_params(mu_new, gamma_new, L_new)
 
@@ -794,60 +851,6 @@ class NormalMixture(MarginalMixture):
             lambda j: (j.mu, j.gamma, j.L_Sigma),
             self._joint,
             (mu, gamma, L),
-        )
-        return type(self)(new_joint)
-
-    # ------------------------------------------------------------------
-    # Update API: replace(**) returns a new instance
-    # ------------------------------------------------------------------
-
-    def replace(self, **updates) -> "NormalMixture":
-        r"""Return a new model with selected parameters replaced.
-
-        Accepts any subset of:
-
-        - normal parameters: ``mu``, ``gamma``, ``L_Sigma``;
-        - dispersion alias ``sigma`` — converted to ``L_Sigma`` via
-          Cholesky (mutually exclusive with ``L_Sigma``);
-        - subordinator parameters declared by ``_subordinator_keys``
-          (e.g. ``alpha, beta`` for VG / NInvG, ``mu_ig, lam`` for NIG,
-          ``p, a, b`` for GH).
-
-        The actual storage lives in :attr:`joint`; this method does an
-        immutable update via :func:`equinox.tree_at`.
-
-        Examples
-        --------
-        >>> vg2 = vg.replace(mu=new_mu)                    # change μ
-        >>> vg3 = vg.replace(alpha=2.5, beta=0.5)          # change subordinator
-        >>> vg4 = vg.replace(sigma=sigma2 * jnp.eye(d))    # set Σ via covariance
-        """
-        if 'sigma' in updates:
-            if 'L_Sigma' in updates:
-                raise ValueError(
-                    "specify either `sigma` or `L_Sigma`, not both")
-            updates['L_Sigma'] = jnp.linalg.cholesky(
-                jnp.asarray(updates.pop('sigma'), dtype=jnp.float64))
-
-        sub_keys = type(self)._subordinator_keys()
-        valid = set(self._NORMAL_KEYS) | set(sub_keys)
-        unknown = set(updates) - valid
-        if unknown:
-            raise ValueError(
-                f"unknown parameter(s) {sorted(unknown)} for "
-                f"{type(self).__name__}; valid keys are {sorted(valid)}")
-
-        if not updates:
-            return self
-
-        keys = tuple(updates.keys())
-        new_values = tuple(
-            jnp.asarray(updates[k], dtype=jnp.float64) for k in keys)
-
-        new_joint = eqx.tree_at(
-            lambda j: tuple(getattr(j, k) for k in keys),
-            self._joint,
-            new_values,
         )
         return type(self)(new_joint)
 

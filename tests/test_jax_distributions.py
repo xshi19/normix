@@ -19,6 +19,7 @@ from normix import (
     JointGeneralizedHyperbolic,
     JointNormalInverseGamma,
     JointNormalInverseGaussian,
+    JointStudentT,
     JointVarianceGamma,
 )
 
@@ -424,6 +425,12 @@ class TestMStepDenominatorSign:
 class TestJointExponentialFamilyLogProb:
     """``log_prob(concat(x,[y]))`` must agree with ``log_prob_joint(x, y)``."""
 
+    def test_joint_student_t(self):
+        joint = JointStudentT(jnp.zeros(2), jnp.eye(2), nu=1.0)
+        xy = jnp.array([0.3, -0.2, 0.8])
+        np.testing.assert_allclose(joint.log_prob(xy), joint.log_prob_joint(xy[:-1], xy[-1]),
+                                   rtol=1e-12)
+
     def test_joint_variance_gamma(self):
         mu = jnp.array([0.0, 0.0])
         gamma = jnp.array([0.1, -0.1])
@@ -476,11 +483,11 @@ class TestJointExponentialFamilyRoundTrip:
     """
     Verify the EF contract for each joint class:
       1. log_partition() agrees with _log_partition_from_theta(natural_params()).
-      2. Joint GH: expectation_params() = grad of the log-partition.
+      2. Joint GH and Student-t: expectation_params() = grad of the log-partition.
          VG, NInvG, and NIG report ambient moments instead (see
          test_joint_ambient_moments.py); their restricted gradient is not η.
       3. rvs produces finite (X, Y) samples.
-      4. conditional_expectations returns finite, sign-correct moments.
+      4. Families with fitting support return finite, sign-correct conditional moments.
     """
 
     # -----------------------------------------------------------------------
@@ -498,7 +505,7 @@ class TestJointExponentialFamilyRoundTrip:
 
     @staticmethod
     def _check_grad_matches_expectation(joint):
-        """Joint GH: ∇ψ equals E[t]."""
+        """The ambient log-partition gradient equals E[t]."""
         theta = joint.natural_params()
         eta = joint.expectation_params()
         grad_eta = jax.grad(type(joint)._log_partition_from_theta)(theta)
@@ -522,6 +529,12 @@ class TestJointExponentialFamilyRoundTrip:
             assert np.isfinite(float(v)), f"conditional_expectations[{k}] is not finite"
         assert float(cond['E_Y']) > 0
         assert float(cond['E_inv_Y']) > 0
+
+    def test_student_t_ef_contract(self):
+        joint = JointStudentT(jnp.array([0.5, -0.3]), jnp.array([[1., 0.], [0.3, 0.9]]), nu=3.)
+        self._check_log_partition(joint)
+        self._check_grad_matches_expectation(joint)
+        self._check_rvs(joint)
 
     # -----------------------------------------------------------------------
     # JointVarianceGamma

@@ -31,6 +31,12 @@ import normix
 
 assert "normix.utils.plotting" not in sys.modules
 assert callable(normix.log_kv)
+assert normix.StudentT is normix.distributions.StudentT
+assert normix.JointStudentT is normix.distributions.JointStudentT
+assert normix.StudentTEta is normix.fitting.StudentTEta
+assert {"StudentT", "JointStudentT", "StudentTEta"} <= set(normix.__all__)
+assert {"StudentT", "JointStudentT"} <= set(normix.distributions.__all__)
+assert "StudentTEta" in normix.fitting.__all__
 print("ok")
 """
     result = subprocess.run(

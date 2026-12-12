@@ -159,6 +159,36 @@ class EStepResult(eqx.Module):
     log_lik: jax.Array
 
 
+def _rebase_inverse_moments(eta, r):
+    cross = jnp.outer(eta.E_X_inv_Y, r)
+    return (eta.E_X_inv_Y - eta.E_inv_Y * r,
+            eta.E_XXT_inv_Y - cross - cross.T + eta.E_inv_Y * jnp.outer(r, r))
+
+
+class StudentTEta(eqx.Module):
+    r"""Four expectation blocks of :class:`~normix.distributions.student_t.JointStudentT`.
+
+    The location moments use :math:`X-o` with :math:`o` given by ``origin``.
+    All four moments are finite for every :math:`\nu>0`.
+    """
+
+    E_log_Y: jax.Array
+    E_inv_Y: jax.Array
+    E_X_inv_Y: jax.Array
+    E_XXT_inv_Y: jax.Array
+    origin: jax.Array = eqx.field(default=0.0, kw_only=True)
+
+    def __post_init__(self) -> None:
+        self.origin = jnp.broadcast_to(jnp.asarray(self.origin, dtype=jnp.float64),
+                                       jnp.shape(self.E_X_inv_Y))
+
+    def rebase(self, origin: jax.Array) -> "StudentTEta":
+        """Express both location moments relative to the new origin."""
+        origin = jnp.broadcast_to(jnp.asarray(origin, dtype=jnp.float64), self.origin.shape)
+        return StudentTEta(self.E_log_Y, self.E_inv_Y,
+                           *_rebase_inverse_moments(self, origin - self.origin), origin=origin)
+
+
 class NormalMixtureEta(eqx.Module):
     r"""Aggregated expectation parameters for normal variance-mean mixtures.
 
@@ -204,10 +234,7 @@ class NormalMixtureEta(eqx.Module):
         r = origin - self.origin
         return eqx.tree_at(
             lambda e: (e.E_X, e.E_X_inv_Y, e.E_XXT_inv_Y, e.origin), self,
-            (self.E_X - r, self.E_X_inv_Y - self.E_inv_Y * r,
-             self.E_XXT_inv_Y - jnp.outer(self.E_X_inv_Y, r)
-             - jnp.outer(r, self.E_X_inv_Y) + self.E_inv_Y * jnp.outer(r, r),
-             origin),
+            (self.E_X - r, *_rebase_inverse_moments(self, r), origin),
         )
 
 
@@ -245,7 +272,8 @@ class FactorMixtureStats(NormalMixtureEta):
 # Generalised affine combination
 # ---------------------------------------------------------------------------
 
-Weight = Union[float, jax.Array, "NormalMixtureEta", Callable[..., "NormalMixtureEta"]]
+Weight = Union[float, jax.Array, NormalMixtureEta, StudentTEta,
+               Callable[..., NormalMixtureEta | StudentTEta]]
 
 
 def _apply(weight: Weight, eta):
@@ -297,11 +325,11 @@ def affine_combine(
     a :
         Additive shift (e.g. shrinkage prior). ``None`` means zero.
     """
-    if isinstance(eta_new, NormalMixtureEta):
+    if isinstance(eta_new, (NormalMixtureEta, StudentTEta)):
         eta_prev = eta_prev.rebase(eta_new.origin)
     out = jax.tree.map(jnp.add, _apply(b, eta_prev), _apply(c, eta_new))
     if a is not None:
         out = jax.tree.map(jnp.add, out, a)
-    if isinstance(eta_new, NormalMixtureEta):
+    if isinstance(eta_new, (NormalMixtureEta, StudentTEta)):
         out = eqx.tree_at(lambda e: e.origin, out, eta_new.origin)
     return out

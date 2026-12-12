@@ -81,6 +81,13 @@ _MARGINAL_CLS = {
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("dist_name", _DIST_NAMES)
+def test_joint_pytree_order(dist_name):
+    joint = _make_models(_make_data())[dist_name].joint
+    paths, _ = jax.tree_util.tree_flatten_with_path(joint)
+    assert [path[0].name for path, _ in paths[:3]] == ["mu", "gamma", "L_Sigma"]
+
+
+@pytest.mark.parametrize("dist_name", _DIST_NAMES)
 def test_normal_param_properties_match_joint(dist_name):
     """vg.mu / .gamma / .L_Sigma / .sigma() forward to vg.joint."""
     X = _make_data()
