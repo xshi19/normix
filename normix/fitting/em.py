@@ -988,7 +988,7 @@ class IncrementalEMFitter:
         updated = self._regularize(updated, target_log_det)
         if not isinstance(eta, StudentTEta):
             return updated, False
-        failed = ~_mixing_finite(updated)
+        failed = ~_inexact_finite(updated)
         return jax.tree.map(lambda old, new: jnp.where(failed, old, new), model, updated), failed
 
     def _fit_incremental_scan(

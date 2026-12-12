@@ -461,6 +461,30 @@ def test_failed_solve_retains_previous_model(backend, inner):
         np.testing.assert_allclose(a, b, atol=1e-15)
 
 
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("inner", [1, 2])
+@pytest.mark.parametrize("later", [False, True])
+def test_incremental_nonfinite_scatter_rolls_back(monkeypatch, backend, inner, later):
+    model = _model()
+    X = np.random.default_rng(73).normal(size=(16, 2))
+    original = StudentT.m_step_normal
+
+    def nan_scatter(self, eta):
+        updated = original(self, eta)
+        broken = ~jnp.asarray(later) | (jnp.abs(updated.L_Sigma[0, 0] - model.L_Sigma[0, 0]) > 1e-12)
+        return updated.replace(L_Sigma=jnp.where(broken, jnp.nan, updated.L_Sigma))
+
+    monkeypatch.setattr(StudentT, "m_step_normal", nan_scatter)
+    fitter = IncrementalEMFitter(max_steps=4, batch_size=8, inner_iter=inner, m_step_backend=backend)
+    result = fitter.fit(model, X, key=jax.random.key(1))
+    assert result.solver_failed
+    assert all(np.all(np.isfinite(leaf)) for leaf in jax.tree.leaves(result.model))
+    if not later:
+        assert result.n_iter == 1
+        for a, b in zip(jax.tree.leaves(result.model), jax.tree.leaves(model), strict=True):
+            np.testing.assert_allclose(a, b, atol=1e-15)
+
+
 @pytest.mark.parametrize("nu", [0.5, 1., 3., 30.])
 def test_univariate_vs_scipy(nu):
     model = UnivariateStudentT.from_classical(mu=-0.3, sigma=4., nu=nu)
