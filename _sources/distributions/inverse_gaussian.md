@@ -72,15 +72,17 @@ $\lambda = 1/(\eta_2 - 1/\eta_1)$.
 For the two roots and their selection probabilities, see {doc}`../theory/inverse_gaussian_sampling`.
 
 ```{code-cell} python
-ig = InverseGaussian(mu=jnp.array(1.0), lam=jnp.array(2.0))
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import InverseGaussian
 
-print("mean/var/std:", float(ig.mean()), float(ig.var()), float(ig.std()))
-print("cdf(1.0):    ", float(ig.cdf(jnp.array(1.0))))
-print("5% quantile: ", float(ig.ppf(jnp.array(0.05))))
-
-samples = ig.rvs(10_000, seed=0)           # Michael-Schucany-Haas sampler
-fitted = InverseGaussian.fit_mle(samples)  # closed-form MLE
-print("fit (mu,lam):", float(fitted.mu), float(fitted.lam))
+ig = InverseGaussian(mu=1.0, lam=2.0)
+samples = ig.rvs(512, seed=0)
+fit = InverseGaussian.fit_mle(samples)
+print("Fitted parameters", fit.mu, fit.lam)
+print("Mean and variance", fit.mean(), fit.var())
+assert jnp.isfinite(fit.log_prob(1.0))
 ```
 
 ## See also

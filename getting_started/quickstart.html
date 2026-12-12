@@ -7,14 +7,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta property="og:title" content="Quickstart: fit a Generalized Hyperbolic model in JAX" />
+<meta property="og:title" content="Quickstart: fit Generalized Hyperbolic and Student-t models in JAX" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/getting_started/quickstart.html" />
 <meta property="og:site_name" content="normix" />
-<meta property="og:description" content="Fit a Generalized Hyperbolic distribution to data and evaluate it — the whole loop in a dozen lines. The fit comes back inside an EMResult; result.model is the trained distribution. Everything you ..." />
-<meta name="description" content="Fit a Generalized Hyperbolic distribution to data and evaluate it — the whole loop in a dozen lines. The fit comes back inside an EMResult; result.model is the trained distribution. Everything you ..." />
+<meta property="og:description" content="Fit a Generalized Hyperbolic model: default_init compares short fits of three subfamilies with a moment estimate. It selects the starting model with the highest marginal log-likelihood. Check the E..." />
+<meta name="description" content="Fit a Generalized Hyperbolic model: default_init compares short fits of three subfamilies with a moment estimate. It selects the starting model with the highest marginal log-likelihood. Check the E..." />
 
-    <title>Quickstart: fit a Generalized Hyperbolic model in JAX &#8212; normix</title>
+    <title>Quickstart: fit Generalized Hyperbolic and Student-t models in JAX &#8212; normix</title>
   
   
   
@@ -59,6 +59,8 @@
     <script src="../_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'getting_started/quickstart';</script>
     <link rel="canonical" href="https://xshi19.github.io/normix/getting_started/quickstart.html" />
     <link rel="index" title="Index" href="../genindex.html" />
@@ -165,7 +167,7 @@
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="install.html">Installation</a></li>
-<li class="toctree-l1 current active"><a class="current reference internal" href="#">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
+<li class="toctree-l1 current active"><a class="current reference internal" href="#">Quickstart: fit Generalized Hyperbolic and Student-t models in JAX</a></li>
 <li class="toctree-l1"><a class="reference internal" href="first_model.html">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -462,7 +464,7 @@
               
 
 <div id="jb-print-docs-body" class="onlyprint">
-    <h1>Quickstart: fit a Generalized Hyperbolic model in JAX</h1>
+    <h1>Quickstart: fit Generalized Hyperbolic and Student-t models in JAX</h1>
     <!-- Table of contents -->
     <div id="print-main-content">
         <div id="jb-print-toc">
@@ -472,6 +474,8 @@
             </div>
             <nav aria-label="Page">
                 <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fit-a-generalized-hyperbolic-model">Fit a Generalized Hyperbolic model</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fit-and-project-a-student-t-model">Fit and project a Student-t model</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-to-next">Where to next</a></li>
 </ul>
             </nav>
@@ -484,70 +488,95 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section class="tex2jax_ignore mathjax_ignore" id="quickstart-fit-a-generalized-hyperbolic-model-in-jax">
-<h1>Quickstart: fit a Generalized Hyperbolic model in JAX<a class="headerlink" href="#quickstart-fit-a-generalized-hyperbolic-model-in-jax" title="Link to this heading">#</a></h1>
-<p>Fit a Generalized Hyperbolic distribution to data and evaluate it — the whole
-loop in a dozen lines.</p>
+  <section class="tex2jax_ignore mathjax_ignore" id="quickstart-fit-generalized-hyperbolic-and-student-t-models-in-jax">
+<h1>Quickstart: fit Generalized Hyperbolic and Student-t models in JAX<a class="headerlink" href="#quickstart-fit-generalized-hyperbolic-and-student-t-models-in-jax" title="Link to this heading">#</a></h1>
+<section id="fit-a-generalized-hyperbolic-model">
+<h2>Fit a Generalized Hyperbolic model<a class="headerlink" href="#fit-a-generalized-hyperbolic-model" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">default_init</span></code> compares short fits of three subfamilies with a moment estimate.
+It selects the starting model with the highest marginal log-likelihood.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
-<span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_enable_x64&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>   <span class="c1"># always enable float64 first</span>
+<span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_enable_x64&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
-
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeneralizedHyperbolic</span>
 
-<span class="c1"># Some 3-D data (your returns, measurements, ...)</span>
 <span class="n">key</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">PRNGKey</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-<span class="n">X</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">(</span><span class="mi">2000</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
-
-<span class="c1"># Initialize from data moments, then fit by EM</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
 <span class="n">model</span> <span class="o">=</span> <span class="n">GeneralizedHyperbolic</span><span class="o">.</span><span class="n">default_init</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
-<span class="n">result</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">max_iter</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">max_iter</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+<span class="k">assert</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">converged</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">solver_failed</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">diverged</span><span class="p">)</span>
 <span class="n">fitted</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">model</span>
-
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;converged: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">converged</span><span class="si">}</span><span class="s2"> in </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">n_iter</span><span class="si">}</span><span class="s2"> iters&quot;</span><span class="p">)</span>
-</pre></div>
-</div>
-</div>
-<div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>converged: True in 49 iters
 </pre></div>
 </div>
 </div>
 </div>
-<p>The fit comes back inside an <code class="docutils literal notranslate"><span class="pre">EMResult</span></code>; <code class="docutils literal notranslate"><span class="pre">result.model</span></code> is the trained
-distribution. Everything you would expect is one call away:</p>
+<p>Check the <code class="docutils literal notranslate"><span class="pre">EMResult</span></code> before using the model. A failed step leaves the last finite model in <code class="docutils literal notranslate"><span class="pre">result.model</span></code>.
+If the iteration budget runs out, all three flags can be false.</p>
+<p><code class="docutils literal notranslate"><span class="pre">log_prob</span></code> takes one observation. Use <code class="docutils literal notranslate"><span class="pre">vmap</span></code> to evaluate every row of <code class="docutils literal notranslate"><span class="pre">X</span></code>.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="c1"># Log-density on a batch (the core acts on one observation; vmap to batch)</span>
-<span class="n">log_p</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">vmap</span><span class="p">(</span><span class="n">fitted</span><span class="o">.</span><span class="n">log_prob</span><span class="p">)(</span><span class="n">X</span><span class="p">)</span>
-
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;mean:</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">fitted</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;covariance:</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">fitted</span><span class="o">.</span><span class="n">cov</span><span class="p">())</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;mean log-likelihood:&quot;</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">fitted</span><span class="o">.</span><span class="n">marginal_log_likelihood</span><span class="p">(</span><span class="n">X</span><span class="p">)))</span>
-
-<span class="c1"># Draw fresh samples from the fitted model</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">log_p</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">vmap</span><span class="p">(</span><span class="n">fitted</span><span class="o">.</span><span class="n">log_prob</span><span class="p">)(</span><span class="n">X</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Mean log-likelihood&quot;</span><span class="p">,</span> <span class="n">log_p</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Mean&quot;</span><span class="p">,</span> <span class="n">fitted</span><span class="o">.</span><span class="n">mean</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Scatter&quot;</span><span class="p">,</span> <span class="n">fitted</span><span class="o">.</span><span class="n">sigma</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Covariance&quot;</span><span class="p">,</span> <span class="n">fitted</span><span class="o">.</span><span class="n">cov</span><span class="p">())</span>
 <span class="n">samples</span> <span class="o">=</span> <span class="n">fitted</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;samples shape:&quot;</span><span class="p">,</span> <span class="n">samples</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mean:
- [-0.04315993 -0.03346214  0.01275891]
-covariance:
- [[ 1.01862835 -0.02488637 -0.00878309]
- [-0.02488637  0.98298389  0.00841276]
- [-0.00878309  0.00841276  1.0121721 ]]
-mean log-likelihood: -4.25376105706949
-samples shape: (5, 3)
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Mean log-likelihood -4.244414713334617
+Mean [-0.03266048 -0.0387762   0.00877242]
+Scatter [[ 1.03646062 -0.03929128 -0.0371583 ]
+ [-0.03929128  0.98863992 -0.01456789]
+ [-0.0371583  -0.01456789  0.97897166]]
+Covariance [[ 1.02671284 -0.03990621 -0.03454822]
+ [-0.03990621  0.98462119 -0.02682417]
+ [-0.03454822 -0.02682417  0.99778168]]
 </pre></div>
 </div>
 </div>
 </div>
-<p>That is the entire workflow: <strong><code class="docutils literal notranslate"><span class="pre">default_init</span></code> → <code class="docutils literal notranslate"><span class="pre">fit</span></code> → use the model</strong>. Swap
-<code class="docutils literal notranslate"><span class="pre">GeneralizedHyperbolic</span></code> for any other family (<code class="docutils literal notranslate"><span class="pre">VarianceGamma</span></code>,
-<code class="docutils literal notranslate"><span class="pre">NormalInverseGaussian</span></code>, …) and the code is identical.</p>
+<p><code class="docutils literal notranslate"><span class="pre">sigma()</span></code> returns the finite, positive definite scatter matrix <span class="math notranslate nohighlight">\(\Sigma\)</span>.
+In a <a class="reference internal" href="../theory/gh.html"><span class="doc">GH mixture</span></a>, the conditional covariance given the mixing variable <span class="math notranslate nohighlight">\(Y\)</span> is <span class="math notranslate nohighlight">\(Y\Sigma\)</span>.
+With skew vector <span class="math notranslate nohighlight">\(\gamma\)</span> and finite mixing moments, <code class="docutils literal notranslate"><span class="pre">cov()</span></code> gives the marginal covariance</p>
+<div class="math notranslate nohighlight">
+\[
+\mathrm{Cov}(X) = E[Y]\Sigma + \mathrm{Var}(Y)\gamma\gamma^\top.
+\]</div>
+</section>
+<section id="fit-and-project-a-student-t-model">
+<h2>Fit and project a Student-t model<a class="headerlink" href="#fit-and-project-a-student-t-model" title="Link to this heading">#</a></h2>
+<p>For the symmetric <a class="reference internal" href="../distributions/student_t.html"><span class="doc">Student-t</span></a>, <span class="math notranslate nohighlight">\(\gamma=0\)</span>.
+With <span class="math notranslate nohighlight">\(\nu&gt;2\)</span> degrees of freedom, the covariance is <span class="math notranslate nohighlight">\(\nu\Sigma/(\nu-2)\)</span>.
+For <span class="math notranslate nohighlight">\(0&lt;\nu\le2\)</span>, no finite covariance exists and <code class="docutils literal notranslate"><span class="pre">cov()</span></code> returns <span class="math notranslate nohighlight">\(+\infty\)</span>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">project(w)</span></code> gives the <code class="docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code> distribution of <span class="math notranslate nohighlight">\(w^\top X\)</span>.
+Use <code class="docutils literal notranslate"><span class="pre">ppf</span></code> to find its fifth percentile and <code class="docutils literal notranslate"><span class="pre">cdf</span></code> to check the probability.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
+
+<span class="n">t</span> <span class="o">=</span> <span class="n">StudentT</span><span class="o">.</span><span class="n">from_classical</span><span class="p">(</span><span class="n">mu</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">sigma</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">nu</span><span class="o">=</span><span class="mf">5.</span><span class="p">)</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">t</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">256</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">StudentT</span><span class="o">.</span><span class="n">default_init</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+<span class="k">assert</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">converged</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">solver_failed</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">diverged</span><span class="p">)</span>
+
+<span class="n">w</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.75</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">])</span>
+<span class="n">projected</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+<span class="n">q</span> <span class="o">=</span> <span class="n">projected</span><span class="o">.</span><span class="n">ppf</span><span class="p">(</span><span class="mf">0.05</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">projected</span><span class="o">.</span><span class="n">cdf</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="mf">0.05</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">projected</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">q</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>-1.595018839548424 -2.5700390148057854
+</pre></div>
+</div>
+</div>
+</div>
+</section>
 <section id="where-to-next">
 <h2>Where to next<a class="headerlink" href="#where-to-next" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -606,6 +635,8 @@ all.</p></li>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fit-a-generalized-hyperbolic-model">Fit a Generalized Hyperbolic model</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fit-and-project-a-student-t-model">Fit and project a Student-t model</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-to-next">Where to next</a></li>
 </ul>
   </nav></div>

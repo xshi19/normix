@@ -167,7 +167,7 @@
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/install.html">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart: fit Generalized Hyperbolic and Student-t models in JAX</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/first_model.html">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -1801,13 +1801,13 @@ closed form and does not dispatch on it.</p></li>
 <li><p><span class="math notranslate nohighlight">\(a \to 0,\; p &lt; 0\)</span>: GIG → <span class="math notranslate nohighlight">\(\mathrm{InvGamma}(-p,\; b/2)\)</span></p></li>
 <li><p><span class="math notranslate nohighlight">\(p = -1/2\)</span>: GIG → InverseGaussian</p></li>
 </ul>
-<p><strong>η→θ rescaling</strong> (reduces Fisher condition number):</p>
+<p><strong>η→θ rescaling</strong> (balances the forward and inverse moments):</p>
 <div class="math notranslate nohighlight">
 \[s = \sqrt{\eta_2/\eta_3}, \quad
 \tilde{\eta} = \bigl(\eta_1 + \tfrac{1}{2}\log(\eta_2/\eta_3),\;
 \sqrt{\eta_2\eta_3},\; \sqrt{\eta_2\eta_3}\bigr)\]</div>
-<p>Solve <span class="math notranslate nohighlight">\(\tilde{\eta} \to \tilde{\theta}\)</span> with symmetric GIG
-(<span class="math notranslate nohighlight">\(\tilde{a} = \tilde{b}\)</span>), then unscale.</p>
+<p>Solve for <span class="math notranslate nohighlight">\(\tilde{\theta}\)</span> at <span class="math notranslate nohighlight">\(\tilde{\eta}\)</span>, then unscale.
+The rates <span class="math notranslate nohighlight">\(\tilde{a} = a/s\)</span> and <span class="math notranslate nohighlight">\(\tilde{b} = bs\)</span> can differ.</p>
 <p><strong>Log-Partition Triad Overrides:</strong></p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">_log_partition_from_theta</span></code> : JAX, uses <code class="docutils literal notranslate"><span class="pre">log_kv(backend='jax')</span></code></p></li>

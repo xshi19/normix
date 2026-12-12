@@ -168,7 +168,7 @@
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="getting_started/install.html">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="getting_started/quickstart.html">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
+<li class="toctree-l1"><a class="reference internal" href="getting_started/quickstart.html">Quickstart: fit Generalized Hyperbolic and Student-t models in JAX</a></li>
 <li class="toctree-l1"><a class="reference internal" href="getting_started/first_model.html">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -505,16 +505,39 @@ The supported surface is the <a class="reference internal" href="user_guide/capa
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeneralizedHyperbolic</span>
 
-<span class="c1"># Fit a Generalized Hyperbolic distribution to data via EM</span>
 <span class="n">key</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">PRNGKey</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">X</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
 <span class="n">model</span> <span class="o">=</span> <span class="n">GeneralizedHyperbolic</span><span class="o">.</span><span class="n">default_init</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
 <span class="n">result</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">max_iter</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+<span class="k">assert</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">converged</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">solver_failed</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">diverged</span><span class="p">)</span>
 
-<span class="c1"># Evaluate the log-density (batched via vmap)</span>
 <span class="n">log_p</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">vmap</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">log_prob</span><span class="p">)(</span><span class="n">X</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>The <a class="reference internal" href="distributions/student_t.html"><span class="doc">Student-t model</span></a> fits symmetric data.
+Project the fitted distribution onto <span class="math notranslate nohighlight">\(w\)</span> to get a <code class="docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code> for <span class="math notranslate nohighlight">\(w^\top X\)</span>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
+<span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_enable_x64&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
+
+<span class="n">t</span> <span class="o">=</span> <span class="n">StudentT</span><span class="o">.</span><span class="n">from_classical</span><span class="p">(</span><span class="n">mu</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">sigma</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">nu</span><span class="o">=</span><span class="mf">5.</span><span class="p">)</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">t</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">256</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">StudentT</span><span class="o">.</span><span class="n">default_init</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">)</span>
+<span class="k">assert</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">converged</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">solver_failed</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">bool</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">diverged</span><span class="p">)</span>
+
+<span class="n">w</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.75</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">])</span>
+<span class="n">projected</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+<span class="n">q</span> <span class="o">=</span> <span class="n">projected</span><span class="o">.</span><span class="n">ppf</span><span class="p">(</span><span class="mf">0.05</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">projected</span><span class="o">.</span><span class="n">cdf</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="mf">0.05</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">projected</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">q</span><span class="p">))</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">sigma()</span></code> returns the finite, positive definite scatter matrix <span class="math notranslate nohighlight">\(\Sigma\)</span>.
+<code class="docutils literal notranslate"><span class="pre">cov()</span></code> returns the marginal covariance. For Student-t with <span class="math notranslate nohighlight">\(\nu\)</span> degrees of freedom,
+this is <span class="math notranslate nohighlight">\(\nu\Sigma/(\nu-2)\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>. For <span class="math notranslate nohighlight">\(0&lt;\nu\le2\)</span>, <code class="docutils literal notranslate"><span class="pre">cov()</span></code> returns <span class="math notranslate nohighlight">\(+\infty\)</span>.
+For <a class="reference internal" href="distributions/generalized_hyperbolic.html"><span class="doc">GH</span></a> with mixing variable <span class="math notranslate nohighlight">\(Y\)</span> and skew vector <span class="math notranslate nohighlight">\(\gamma\)</span>,
+the covariance is <span class="math notranslate nohighlight">\(E[Y]\Sigma+\mathrm{Var}(Y)\gamma\gamma^\top\)</span> when the moments exist.</p>
 <section id="key-features">
 <h2>Key features<a class="headerlink" href="#key-features" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -523,7 +546,7 @@ The supported surface is the <a class="reference internal" href="user_guide/capa
 <span class="math notranslate nohighlight">\(\eta = \nabla\psi(\theta)\)</span> in closed form or to a solver tolerance.</p></li>
 <li><p><strong>The full GH family</strong> — Gamma, Inverse Gamma, Inverse Gaussian, GIG, Variance
 Gamma, Normal-Inverse Gamma, Normal-Inverse Gaussian, and Generalized
-Hyperbolic, plus univariate and factor variants.</p></li>
+Hyperbolic, plus Student-t, univariate and factor variants.</p></li>
 <li><p><strong>EM fitting</strong> — batch and incremental EM. Bessel values come from
 the <code class="docutils literal notranslate"><span class="pre">log_kv</span></code> kernel in JAX or NumPy.
 <a class="reference external" href="https://docs.scipy.org/doc/scipy/">SciPy</a> supplies the CPU optimizers.

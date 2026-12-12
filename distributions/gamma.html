@@ -167,7 +167,7 @@
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/install.html">Installation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart: fit a Generalized Hyperbolic model in JAX</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart: fit Generalized Hyperbolic and Student-t models in JAX</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../getting_started/first_model.html">Your first model, step by step</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
@@ -499,8 +499,7 @@ f(x \mid \alpha, \beta) = \frac{\beta^\alpha}{\Gamma(\alpha)}\,
 x^{\alpha-1} e^{-\beta x}, \qquad x &gt; 0.
 \]</div>
 <p>It is the <span class="math notranslate nohighlight">\(b \to 0\)</span> limit of the <a class="reference internal" href="gig.html"><span class="doc">GIG</span></a> and, as a subordinator, gives
-rise to the <a class="reference internal" href="variance_gamma.html"><span class="doc">VarianceGamma</span></a> mixture. All moments and the
-MLE are closed-form.</p>
+rise to the <a class="reference internal" href="variance_gamma.html"><span class="doc">VarianceGamma</span></a> mixture. All positive moments exist.</p>
 <section id="density-gallery">
 <h2>Density gallery<a class="headerlink" href="#density-gallery" title="Link to this heading">#</a></h2>
 <p>The shape <span class="math notranslate nohighlight">\(\alpha\)</span> interpolates from a monotone-decreasing density
@@ -568,29 +567,29 @@ statistic <span class="math notranslate nohighlight">\(t(x) = [\log x,\; x]\)</s
 </table>
 </div>
 <p>where <span class="math notranslate nohighlight">\(\psi\)</span> is the digamma function. The <span class="math notranslate nohighlight">\(\eta \mapsto \theta\)</span> inversion is a
-scalar Newton solve on the digamma equation (closed-form).</p>
+scalar Newton solve on the digamma equation.</p>
 </section>
 <section id="quick-usage">
 <h2>Quick usage<a class="headerlink" href="#quick-usage" title="Link to this heading">#</a></h2>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">gamma</span> <span class="o">=</span> <span class="n">Gamma</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="mf">2.5</span><span class="p">),</span> <span class="n">beta</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="mf">1.5</span><span class="p">))</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
+<span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_enable_x64&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gamma</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;mean/var/std:&quot;</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">gamma</span><span class="o">.</span><span class="n">mean</span><span class="p">()),</span> <span class="nb">float</span><span class="p">(</span><span class="n">gamma</span><span class="o">.</span><span class="n">var</span><span class="p">()),</span> <span class="nb">float</span><span class="p">(</span><span class="n">gamma</span><span class="o">.</span><span class="n">std</span><span class="p">()))</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;cdf(2.0):    &quot;</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">gamma</span><span class="o">.</span><span class="n">cdf</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="mf">2.0</span><span class="p">))))</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;5% quantile: &quot;</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">gamma</span><span class="o">.</span><span class="n">ppf</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="mf">0.05</span><span class="p">))))</span>
-
-<span class="n">samples</span> <span class="o">=</span> <span class="n">gamma</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">10_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-<span class="n">fitted</span> <span class="o">=</span> <span class="n">Gamma</span><span class="o">.</span><span class="n">fit_mle</span><span class="p">(</span><span class="n">samples</span><span class="p">)</span>            <span class="c1"># moment-matching MLE</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;fit (a,b):   &quot;</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">fitted</span><span class="o">.</span><span class="n">alpha</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">fitted</span><span class="o">.</span><span class="n">beta</span><span class="p">))</span>
+<span class="n">gamma</span> <span class="o">=</span> <span class="n">Gamma</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">beta</span><span class="o">=</span><span class="mf">1.5</span><span class="p">)</span>
+<span class="n">samples</span> <span class="o">=</span> <span class="n">gamma</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">fit</span> <span class="o">=</span> <span class="n">Gamma</span><span class="o">.</span><span class="n">fit_mle</span><span class="p">(</span><span class="n">samples</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Fitted parameters&quot;</span><span class="p">,</span> <span class="n">fit</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="n">fit</span><span class="o">.</span><span class="n">beta</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Mean and variance&quot;</span><span class="p">,</span> <span class="n">fit</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="n">fit</span><span class="o">.</span><span class="n">var</span><span class="p">())</span>
+<span class="k">assert</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">fit</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="mf">1.0</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>mean/var/std: 1.6666666666666667 1.1111111111111112 1.0540925533894598
-cdf(2.0):     0.6937810815867218
-5% quantile:  0.3818254086872564
-fit (a,b):    2.501355473646757 1.5000528913010398
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Fitted parameters 2.380013581473803 1.4406868963562613
+Mean and variance 1.6519991869803605 1.146674680777998
 </pre></div>
 </div>
 </div>

@@ -79,17 +79,18 @@ closed-form sample mean and covariance.
 ## Quick usage
 
 ```{code-cell} python
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import MultivariateNormal
+
 mu = jnp.array([1.0, -0.5])
 Sigma = jnp.array([[1.0, 0.4], [0.4, 2.0]])
 mvn = MultivariateNormal.from_classical(mu, Sigma)
-
-print("mean:\n", np.asarray(mvn.mean()))
-print("cov:\n", np.asarray(mvn.cov()))
-print("log_prob at mean:", float(mvn.log_prob(mu)))
-
-samples = mvn.rvs(5_000, seed=0)           # (n, d)
-fitted = MultivariateNormal.fit_mle(samples)
-print("fitted mean:", np.asarray(fitted.mean()))
+samples = mvn.rvs(256, seed=0)
+fit = MultivariateNormal.fit_mle(samples)
+print("Mean and covariance", fit.mean(), fit.cov())
+assert jnp.isfinite(fit.log_prob(fit.mean()))
 ```
 
 ## See also

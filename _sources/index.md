@@ -21,15 +21,41 @@ jax.config.update("jax_enable_x64", True)
 import jax.numpy as jnp
 from normix import GeneralizedHyperbolic
 
-# Fit a Generalized Hyperbolic distribution to data via EM
 key = jax.random.PRNGKey(0)
 X = jax.random.normal(key, (1000, 3))
 model = GeneralizedHyperbolic.default_init(X)
 result = model.fit(X, max_iter=100)
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
 
-# Evaluate the log-density (batched via vmap)
 log_p = jax.vmap(result.model.log_prob)(X)
 ```
+
+The {doc}`Student-t model <distributions/student_t>` fits symmetric data.
+Project the fitted distribution onto $w$ to get a `UnivariateStudentT` for $w^\top X$.
+
+```python
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import StudentT
+
+t = StudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
+X = t.rvs(256, seed=7)
+result = StudentT.default_init(X).fit(X)
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
+
+w = jnp.array([0.75, 0.25])
+projected = result.model.project(w)
+q = projected.ppf(0.05)
+assert jnp.isclose(projected.cdf(q), 0.05)
+print(q, projected.log_prob(q))
+```
+
+`sigma()` returns the finite, positive definite scatter matrix $\Sigma$.
+`cov()` returns the marginal covariance. For Student-t with $\nu$ degrees of freedom,
+this is $\nu\Sigma/(\nu-2)$ for $\nu>2$. For $0<\nu\le2$, `cov()` returns $+\infty$.
+For {doc}`GH <distributions/generalized_hyperbolic>` with mixing variable $Y$ and skew vector $\gamma$,
+the covariance is $E[Y]\Sigma+\mathrm{Var}(Y)\gamma\gamma^\top$ when the moments exist.
 
 ## Key features
 
@@ -38,7 +64,7 @@ log_p = jax.vmap(result.model.log_prob)(X)
   $\eta = \nabla\psi(\theta)$ in closed form or to a solver tolerance.
 - **The full GH family** — Gamma, Inverse Gamma, Inverse Gaussian, GIG, Variance
   Gamma, Normal-Inverse Gamma, Normal-Inverse Gaussian, and Generalized
-  Hyperbolic, plus univariate and factor variants.
+  Hyperbolic, plus Student-t, univariate and factor variants.
 - **EM fitting** — batch and incremental EM. Bessel values come from
   the `log_kv` kernel in JAX or NumPy.
   [SciPy](https://docs.scipy.org/doc/scipy/) supplies the CPU optimizers.
