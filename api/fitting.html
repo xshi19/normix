@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -521,6 +522,15 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.EStepResult"><code class="docutils literal notranslate"><span class="pre">EStepResult</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.EStepResult.eta"><code class="docutils literal notranslate"><span class="pre">EStepResult.eta</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.EStepResult.log_lik"><code class="docutils literal notranslate"><span class="pre">EStepResult.log_lik</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta"><code class="docutils literal notranslate"><span class="pre">StudentTEta</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_log_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_log_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_inv_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_inv_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_X_inv_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_X_inv_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_XXT_inv_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_XXT_inv_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.origin"><code class="docutils literal notranslate"><span class="pre">StudentTEta.origin</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.rebase"><code class="docutils literal notranslate"><span class="pre">StudentTEta.rebase()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.NormalMixtureEta"><code class="docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code></a><ul class="nav section-nav flex-column">
@@ -1158,6 +1168,65 @@ nats per observation</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="normix.fitting.eta.StudentTEta">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.fitting.eta.</span></span><span class="sig-name descname"><span class="pre">StudentTEta</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">E_log_Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_inv_Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_X_inv_Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_XXT_inv_Y</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/eta.html#StudentTEta"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.eta.StudentTEta" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.kidger.site/equinox/api/module/module/#equinox.Module" title="(in Equinox v0.0.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
+<p>Four expectation blocks of <a class="reference internal" href="distributions.html#normix.distributions.student_t.JointStudentT" title="normix.distributions.student_t.JointStudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointStudentT</span></code></a>.</p>
+<p>The location moments use <span class="math notranslate nohighlight">\(X-o\)</span> with <span class="math notranslate nohighlight">\(o\)</span> given by <code class="docutils literal notranslate"><span class="pre">origin</span></code>.
+All four moments are finite for every <span class="math notranslate nohighlight">\(\nu&gt;0\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>E_log_Y</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>E_inv_Y</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>E_X_inv_Y</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>E_XXT_inv_Y</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>origin</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="normix.fitting.eta.StudentTEta.E_log_Y">
+<span class="sig-name descname"><span class="pre">E_log_Y</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.fitting.eta.StudentTEta.E_log_Y" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="normix.fitting.eta.StudentTEta.E_inv_Y">
+<span class="sig-name descname"><span class="pre">E_inv_Y</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.fitting.eta.StudentTEta.E_inv_Y" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="normix.fitting.eta.StudentTEta.E_X_inv_Y">
+<span class="sig-name descname"><span class="pre">E_X_inv_Y</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.fitting.eta.StudentTEta.E_X_inv_Y" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="normix.fitting.eta.StudentTEta.E_XXT_inv_Y">
+<span class="sig-name descname"><span class="pre">E_XXT_inv_Y</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.fitting.eta.StudentTEta.E_XXT_inv_Y" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="normix.fitting.eta.StudentTEta.origin">
+<span class="sig-name descname"><span class="pre">origin</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#normix.fitting.eta.StudentTEta.origin" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.fitting.eta.StudentTEta.rebase">
+<span class="sig-name descname"><span class="pre">rebase</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">origin</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/eta.html#StudentTEta.rebase"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.eta.StudentTEta.rebase" title="Link to this definition">#</a></dt>
+<dd><p>Express both location moments relative to the new origin.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>origin</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="normix.fitting.eta.NormalMixtureEta">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.fitting.eta.</span></span><span class="sig-name descname"><span class="pre">NormalMixtureEta</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">E_inv_Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_log_Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_X_inv_Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E_XXT_inv_Y</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/eta.html#NormalMixtureEta"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.eta.NormalMixtureEta" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.kidger.site/equinox/api/module/module/#equinox.Module" title="(in Equinox v0.0.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
@@ -1335,8 +1404,8 @@ in <code class="docutils literal notranslate"><span class="pre">eta_new</span></
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>eta_prev</strong> – Running state <span class="math notranslate nohighlight">\(\eta_{t-1}\)</span>.</p></li>
 <li><p><strong>eta_new</strong> – New batch estimate <span class="math notranslate nohighlight">\(\hat\eta\)</span>.</p></li>
-<li><p><strong>b</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><em>Callable</em></a><em>[</em><em>[</em><em>...</em><em>]</em><em>, </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em>]</em>) – Weight on previous state.</p></li>
-<li><p><strong>c</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><em>Callable</em></a><em>[</em><em>[</em><em>...</em><em>]</em><em>, </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em>]</em>) – Weight on new estimate.</p></li>
+<li><p><strong>b</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><em>Callable</em></a><em>[</em><em>[</em><em>...</em><em>]</em><em>, </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a><em>]</em>) – Weight on previous state.</p></li>
+<li><p><strong>c</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em> | </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a><em> | </em><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><em>Callable</em></a><em>[</em><em>[</em><em>...</em><em>]</em><em>, </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> | </em><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a><em>]</em>) – Weight on new estimate.</p></li>
 <li><p><strong>a</strong> – Additive shift (e.g. shrinkage prior). <code class="docutils literal notranslate"><span class="pre">None</span></code> means zero.</p></li>
 </ul>
 </dd>
@@ -1847,6 +1916,15 @@ Must be positive semi-definite (not checked).</p></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.EStepResult"><code class="docutils literal notranslate"><span class="pre">EStepResult</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.EStepResult.eta"><code class="docutils literal notranslate"><span class="pre">EStepResult.eta</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.EStepResult.log_lik"><code class="docutils literal notranslate"><span class="pre">EStepResult.log_lik</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta"><code class="docutils literal notranslate"><span class="pre">StudentTEta</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_log_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_log_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_inv_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_inv_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_X_inv_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_X_inv_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.E_XXT_inv_Y"><code class="docutils literal notranslate"><span class="pre">StudentTEta.E_XXT_inv_Y</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.origin"><code class="docutils literal notranslate"><span class="pre">StudentTEta.origin</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.StudentTEta.rebase"><code class="docutils literal notranslate"><span class="pre">StudentTEta.rebase()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.eta.NormalMixtureEta"><code class="docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code></a><ul class="nav section-nav flex-column">

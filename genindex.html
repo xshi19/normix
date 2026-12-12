@@ -185,6 +185,7 @@
 <li class="toctree-l2"><a class="reference internal" href="distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="distributions/factor_variants.html">Factor variants</a></li>
@@ -615,13 +616,15 @@
         <li><a href="api/utils.html#normix.utils.rvs.QuantileTable.cdf">(normix.utils.rvs.QuantileTable method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/finance.html#normix.utils.quadrature.DiscreteMeasure.coerce">coerce() (normix.utils.quadrature.DiscreteMeasure class method)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.compute_eta_from_model">compute_eta_from_model() (normix.mixtures.factor.FactorNormalMixture method)</a>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.compute_eta_from_model">compute_eta_from_model() (normix.distributions.student_t.StudentT method)</a>
 
       <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.compute_eta_from_model">(normix.mixtures.factor.FactorNormalMixture method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.MarginalMixture.compute_eta_from_model">(normix.mixtures.marginal.MarginalMixture method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.compute_eta_from_model">(normix.mixtures.marginal.NormalMixture method)</a>
@@ -640,6 +643,8 @@
       <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.cov">cov() (normix.distributions.normal.MultivariateNormal method)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.cov">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.cov">(normix.mixtures.factor.FactorNormalMixture method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.cov">(normix.mixtures.marginal.NormalMixture method)</a>
@@ -722,9 +727,17 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.E_inv_Y">E_inv_Y (normix.fitting.eta.NormalMixtureEta attribute)</a>
+
+      <ul>
+        <li><a href="api/fitting.html#normix.fitting.eta.StudentTEta.E_inv_Y">(normix.fitting.eta.StudentTEta attribute)</a>
 </li>
+      </ul></li>
       <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.E_log_Y">E_log_Y (normix.fitting.eta.NormalMixtureEta attribute)</a>
+
+      <ul>
+        <li><a href="api/fitting.html#normix.fitting.eta.StudentTEta.E_log_Y">(normix.fitting.eta.StudentTEta attribute)</a>
 </li>
+      </ul></li>
       <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.e_step">e_step() (normix.mixtures.factor.FactorNormalMixture method)</a>
 
       <ul>
@@ -738,9 +751,17 @@
       <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.E_X">E_X (normix.fitting.eta.NormalMixtureEta attribute)</a>
 </li>
       <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.E_X_inv_Y">E_X_inv_Y (normix.fitting.eta.NormalMixtureEta attribute)</a>
+
+      <ul>
+        <li><a href="api/fitting.html#normix.fitting.eta.StudentTEta.E_X_inv_Y">(normix.fitting.eta.StudentTEta attribute)</a>
 </li>
+      </ul></li>
       <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.E_XXT_inv_Y">E_XXT_inv_Y (normix.fitting.eta.NormalMixtureEta attribute)</a>
+
+      <ul>
+        <li><a href="api/fitting.html#normix.fitting.eta.StudentTEta.E_XXT_inv_Y">(normix.fitting.eta.StudentTEta attribute)</a>
 </li>
+      </ul></li>
       <li><a href="api/fitting.html#normix.fitting.eta.FactorMixtureStats.E_XZT_inv_sqrtY">E_XZT_inv_sqrtY (normix.fitting.eta.FactorMixtureStats attribute)</a>
 </li>
       <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.E_Y">E_Y (normix.fitting.eta.NormalMixtureEta attribute)</a>
@@ -819,9 +840,11 @@
 </li>
       <li><a href="api/fitting.html#normix.fitting.eta_rules.EWMAUpdate">EWMAUpdate (class in normix.fitting.eta_rules)</a>
 </li>
-      <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.expectation_params">expectation_params() (normix.exponential_family.ExponentialFamily method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.expectation_params">expectation_params() (normix.distributions.student_t.JointStudentT method)</a>
 
       <ul>
+        <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.expectation_params">(normix.exponential_family.ExponentialFamily method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.expectation_params">(normix.mixtures.joint.JointNormalMixture method)</a>
 </li>
       </ul></li>
@@ -859,15 +882,19 @@
 </li>
       <li><a href="api/distributions.html#normix.distributions.variance_gamma.FactorVarianceGamma">FactorVarianceGamma (class in normix.distributions.variance_gamma)</a>
 </li>
-      <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.fisher_information">fisher_information() (normix.exponential_family.ExponentialFamily method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.fisher_information">fisher_information() (normix.distributions.student_t.JointStudentT method)</a>
 
       <ul>
+        <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.fisher_information">(normix.exponential_family.ExponentialFamily method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.fisher_information">(normix.mixtures.joint.JointNormalMixture method)</a>
 </li>
       </ul></li>
-      <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.fit">fit() (normix.exponential_family.ExponentialFamily method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.fit">fit() (normix.distributions.student_t.StudentT method)</a>
 
       <ul>
+        <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.fit">(normix.exponential_family.ExponentialFamily method)</a>
+</li>
         <li><a href="api/fitting.html#normix.fitting.em.BatchEMFitter.fit">(normix.fitting.em.BatchEMFitter method)</a>
 </li>
         <li><a href="api/fitting.html#normix.fitting.em.IncrementalEMFitter.fit">(normix.fitting.em.IncrementalEMFitter method)</a>
@@ -904,6 +931,10 @@
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.UnivariateNormalInverseGaussian.from_classical">(normix.distributions.normal_inverse_gaussian.UnivariateNormalInverseGaussian class method)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.from_classical">(normix.distributions.student_t.JointStudentT class method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.from_classical">(normix.distributions.student_t.StudentT class method)</a>
+</li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.FactorVarianceGamma.from_classical">(normix.distributions.variance_gamma.FactorVarianceGamma class method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.JointVarianceGamma.from_classical">(normix.distributions.variance_gamma.JointVarianceGamma class method)</a>
@@ -925,6 +956,8 @@
         <li><a href="api/distributions.html#normix.distributions.inverse_gaussian.InverseGaussian.from_expectation">(normix.distributions.inverse_gaussian.InverseGaussian class method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.from_expectation">(normix.distributions.normal.MultivariateNormal class method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.from_expectation">(normix.distributions.student_t.JointStudentT class method)</a>
 </li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.from_expectation">(normix.exponential_family.ExponentialFamily class method)</a>
 </li>
@@ -949,6 +982,8 @@
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gamma.JointNormalInverseGamma.from_natural">(normix.distributions.normal_inverse_gamma.JointNormalInverseGamma class method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian.from_natural">(normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian class method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.from_natural">(normix.distributions.student_t.JointStudentT class method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.JointVarianceGamma.from_natural">(normix.distributions.variance_gamma.JointVarianceGamma class method)</a>
 </li>
@@ -1071,12 +1106,24 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.joint">joint (normix.mixtures.marginal.NormalMixture property)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.joint_entropy">joint_entropy() (normix.mixtures.marginal.NormalMixture method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.joint_entropy">joint_entropy() (normix.distributions.student_t.StudentT method)</a>
+
+      <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.joint_entropy">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.joint_renyi">joint_renyi() (normix.mixtures.marginal.NormalMixture method)</a>
+      </ul></li>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.joint_renyi">joint_renyi() (normix.distributions.student_t.StudentT method)</a>
+
+      <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.joint_renyi">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.joint_varentropy">joint_varentropy() (normix.mixtures.marginal.NormalMixture method)</a>
+      </ul></li>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.joint_varentropy">joint_varentropy() (normix.distributions.student_t.StudentT method)</a>
+
+      <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.joint_varentropy">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic">JointGeneralizedHyperbolic (class in normix.distributions.generalized_hyperbolic)</a>
@@ -1086,6 +1133,8 @@
       <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian">JointNormalInverseGaussian (class in normix.distributions.normal_inverse_gaussian)</a>
 </li>
       <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture">JointNormalMixture (class in normix.mixtures.joint)</a>
+</li>
+      <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT">JointStudentT (class in normix.distributions.student_t)</a>
 </li>
       <li><a href="api/distributions.html#normix.distributions.variance_gamma.JointVarianceGamma">JointVarianceGamma (class in normix.distributions.variance_gamma)</a>
 </li>
@@ -1102,6 +1151,8 @@
       <li><a href="api/index.html#normix.divergences.kl_divergence">kl_divergence() (in module normix.divergences)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.kl_divergence">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.kl_divergence">(normix.exponential_family.ExponentialFamily method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.kl_divergence">(normix.mixtures.marginal.NormalMixture method)</a>
@@ -1113,9 +1164,11 @@
 </li>
       <li><a href="api/index.html#normix.divergences.kl_divergence_from_psi">kl_divergence_from_psi() (in module normix.divergences)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.kurtosis">kurtosis() (normix.mixtures.factor.FactorNormalMixture method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.kurtosis">kurtosis() (normix.distributions.student_t.StudentT method)</a>
 
       <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.kurtosis">(normix.mixtures.factor.FactorNormalMixture method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.kurtosis">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
       </ul></li>
@@ -1128,6 +1181,8 @@
       <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.L_Sigma">L_Sigma (normix.distributions.normal.MultivariateNormal attribute)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.L_Sigma">(normix.distributions.student_t.StudentT property)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.L_Sigma">(normix.mixtures.joint.JointNormalMixture attribute)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.L_Sigma">(normix.mixtures.marginal.NormalMixture property)</a>
@@ -1154,6 +1209,8 @@
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.log_base_measure">(normix.distributions.normal.MultivariateNormal static method)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.log_base_measure">(normix.distributions.student_t.JointStudentT static method)</a>
+</li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.log_base_measure">(normix.exponential_family.ExponentialFamily static method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.log_base_measure">(normix.mixtures.joint.JointNormalMixture static method)</a>
@@ -1172,14 +1229,20 @@
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian.log_density_power">(normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian method)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.log_density_power">(normix.distributions.student_t.JointStudentT method)</a>
+</li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.JointVarianceGamma.log_density_power">(normix.distributions.variance_gamma.JointVarianceGamma method)</a>
 </li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.log_density_power">(normix.exponential_family.ExponentialFamily method)</a>
 </li>
       </ul></li>
-      <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.log_det_sigma">log_det_sigma() (normix.mixtures.factor.FactorNormalMixture method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.log_det_sigma">log_det_sigma() (normix.distributions.student_t.JointStudentT method)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.log_det_sigma">(normix.distributions.student_t.StudentT method)</a>
+</li>
+        <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.log_det_sigma">(normix.mixtures.factor.FactorNormalMixture method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.log_det_sigma">(normix.mixtures.joint.JointNormalMixture method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.log_det_sigma">(normix.mixtures.marginal.NormalMixture method)</a>
@@ -1202,6 +1265,8 @@
       <li><a href="api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_partition">log_partition() (normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian method)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.log_partition">(normix.distributions.student_t.JointStudentT method)</a>
+</li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.log_partition">(normix.exponential_family.ExponentialFamily method)</a>
 </li>
       </ul></li>
@@ -1220,6 +1285,10 @@
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.NormalInverseGaussian.log_prob">(normix.distributions.normal_inverse_gaussian.NormalInverseGaussian method)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.log_prob">(normix.distributions.student_t.JointStudentT method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.log_prob">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.FactorVarianceGamma.log_prob">(normix.distributions.variance_gamma.FactorVarianceGamma method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.VarianceGamma.log_prob">(normix.distributions.variance_gamma.VarianceGamma method)</a>
@@ -1229,8 +1298,12 @@
         <li><a href="api/mixtures.html#normix.mixtures.marginal.MarginalMixture.log_prob">(normix.mixtures.marginal.MarginalMixture method)</a>
 </li>
       </ul></li>
-      <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.log_prob_joint">log_prob_joint() (normix.mixtures.joint.JointNormalMixture method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.log_prob_joint">log_prob_joint() (normix.distributions.student_t.JointStudentT method)</a>
+
+      <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.log_prob_joint">(normix.mixtures.joint.JointNormalMixture method)</a>
 </li>
+      </ul></li>
       <li><a href="api/finance.html#normix.finance.optimization.MeanRiskProblem.LT_U">LT_U (normix.finance.optimization.MeanRiskProblem attribute)</a>
 </li>
   </ul></td>
@@ -1294,6 +1367,8 @@
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.mean">(normix.distributions.normal.MultivariateNormal method)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.mean">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.mean">(normix.exponential_family.ExponentialFamily method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.mean">(normix.mixtures.factor.FactorNormalMixture method)</a>
@@ -1351,6 +1426,8 @@
 </li>
         <li><a href="api/distributions.html#module-normix.distributions.normal_inverse_gaussian">normix.distributions.normal_inverse_gaussian</a>
 </li>
+        <li><a href="api/distributions.html#module-normix.distributions.student_t">normix.distributions.student_t</a>
+</li>
         <li><a href="api/distributions.html#module-normix.distributions.variance_gamma">normix.distributions.variance_gamma</a>
 </li>
         <li><a href="api/index.html#module-normix.divergences">normix.divergences</a>
@@ -1407,6 +1484,8 @@
       <ul>
         <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.mu">(normix.distributions.normal.MultivariateNormal attribute)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.mu">(normix.distributions.student_t.StudentT property)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.mu">(normix.mixtures.factor.FactorNormalMixture attribute)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.mu">(normix.mixtures.joint.JointNormalMixture attribute)</a>
@@ -1454,6 +1533,8 @@
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gamma.JointNormalInverseGamma.natural_params">(normix.distributions.normal_inverse_gamma.JointNormalInverseGamma method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian.natural_params">(normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.natural_params">(normix.distributions.student_t.JointStudentT method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.JointVarianceGamma.natural_params">(normix.distributions.variance_gamma.JointVarianceGamma method)</a>
 </li>
@@ -1522,6 +1603,13 @@
 
       <ul>
         <li><a href="api/distributions.html#module-normix.distributions.normal_inverse_gaussian">module</a>
+</li>
+      </ul></li>
+      <li>
+    normix.distributions.student_t
+
+      <ul>
+        <li><a href="api/distributions.html#module-normix.distributions.student_t">module</a>
 </li>
       </ul></li>
       <li>
@@ -1687,6 +1775,8 @@
         <li><a href="api/utils.html#module-normix.utils.validation">module</a>
 </li>
       </ul></li>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.nu">nu (normix.distributions.student_t.StudentT property)</a>
+</li>
       <li><a href="api/fitting.html#normix.fitting.solvers.BregmanResult.num_steps">num_steps (normix.fitting.solvers.BregmanResult attribute)</a>
 </li>
   </ul></td>
@@ -1696,7 +1786,11 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.origin">origin (normix.fitting.eta.NormalMixtureEta attribute)</a>
+
+      <ul>
+        <li><a href="api/fitting.html#normix.fitting.eta.StudentTEta.origin">(normix.fitting.eta.StudentTEta attribute)</a>
 </li>
+      </ul></li>
   </ul></td>
 </tr></table>
 
@@ -1731,10 +1825,10 @@
 </li>
       <li><a href="api/utils.html#normix.utils.plotting.plot_joint_1d">plot_joint_1d() (in module normix.utils.plotting)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/utils.html#normix.utils.plotting.plot_marginal_2d">plot_marginal_2d() (in module normix.utils.plotting)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/utils.html#normix.utils.plotting.plot_mle_fit">plot_mle_fit() (in module normix.utils.plotting)</a>
 </li>
       <li><a href="api/utils.html#normix.utils.plotting.plot_pdf_cdf_comparison">plot_pdf_cdf_comparison() (in module normix.utils.plotting)</a>
@@ -1757,8 +1851,12 @@
 </li>
       <li><a href="api/utils.html#normix.utils.validation.print_moment_validation">print_moment_validation() (in module normix.utils.validation)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.project">project() (normix.mixtures.marginal.NormalMixture method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.project">project() (normix.distributions.student_t.StudentT method)</a>
+
+      <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.project">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
+      </ul></li>
       <li><a href="api/finance.html#normix.finance.optimization.MeanRiskProblem.projection_at">projection_at() (normix.finance.optimization.MeanRiskProblem method)</a>
 </li>
   </ul></td>
@@ -1828,6 +1926,8 @@
       <ul>
         <li><a href="api/fitting.html#normix.fitting.eta.NormalMixtureEta.rebase">(normix.fitting.eta.NormalMixtureEta method)</a>
 </li>
+        <li><a href="api/fitting.html#normix.fitting.eta.StudentTEta.rebase">(normix.fitting.eta.StudentTEta method)</a>
+</li>
       </ul></li>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.regularize_a_eq_b">regularize_a_eq_b() (normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic method)</a>
 
@@ -1857,13 +1957,15 @@
       </ul></li>
       <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.renyi">renyi() (normix.exponential_family.ExponentialFamily method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/utils.html#normix.utils.constants.RENYI_TAYLOR_EPS">RENYI_TAYLOR_EPS (in module normix.utils.constants)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.replace">replace() (normix.mixtures.factor.FactorNormalMixture method)</a>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.replace">replace() (normix.distributions.student_t.StudentT method)</a>
 
       <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.replace">(normix.mixtures.factor.FactorNormalMixture method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.replace">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
       </ul></li>
@@ -1900,6 +2002,10 @@
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.rvs">(normix.distributions.normal.MultivariateNormal method)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.rvs">(normix.distributions.student_t.JointStudentT method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.rvs">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.rvs">(normix.exponential_family.ExponentialFamily method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.rvs">(normix.mixtures.factor.FactorNormalMixture method)</a>
@@ -1923,6 +2029,12 @@
 </li>
       <li><a href="api/utils.html#normix.utils.constants.SAFE_DENOMINATOR">SAFE_DENOMINATOR (in module normix.utils.constants)</a>
 </li>
+      <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.sample">sample() (normix.distributions.student_t.JointStudentT method)</a>
+
+      <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.sample">(normix.distributions.student_t.StudentT method)</a>
+</li>
+      </ul></li>
       <li><a href="api/fitting.html#normix.fitting.eta_rules.SampleWeightedUpdate">SampleWeightedUpdate (class in normix.fitting.eta_rules)</a>
 </li>
       <li><a href="api/utils.html#normix.utils.plotting.savefig">savefig() (in module normix.utils.plotting)</a>
@@ -1940,6 +2052,10 @@
       <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.sigma">sigma() (normix.distributions.normal.MultivariateNormal method)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.sigma">(normix.distributions.student_t.JointStudentT method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.sigma">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.sigma">(normix.mixtures.factor.FactorNormalMixture method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.sigma">(normix.mixtures.joint.JointNormalMixture method)</a>
@@ -1951,9 +2067,11 @@
 </li>
       <li><a href="api/utils.html#normix.utils.constants.SIGMA_REG">SIGMA_REG (in module normix.utils.constants)</a>
 </li>
-      <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.skewness">skewness() (normix.mixtures.factor.FactorNormalMixture method)</a>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.skewness">skewness() (normix.distributions.student_t.StudentT method)</a>
 
       <ul>
+        <li><a href="api/mixtures.html#normix.mixtures.factor.FactorNormalMixture.skewness">(normix.mixtures.factor.FactorNormalMixture method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.skewness">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
       </ul></li>
@@ -1969,21 +2087,29 @@
 </li>
       <li><a href="api/fitting.html#normix.fitting.solvers.SolverDidNotConverge">SolverDidNotConverge</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/index.html#normix.divergences.squared_hellinger">squared_hellinger() (in module normix.divergences)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.squared_hellinger">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.squared_hellinger">(normix.exponential_family.ExponentialFamily method)</a>
 </li>
         <li><a href="api/mixtures.html#normix.mixtures.marginal.NormalMixture.squared_hellinger">(normix.mixtures.marginal.NormalMixture method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/index.html#normix.divergences.squared_hellinger_from_psi">squared_hellinger_from_psi() (in module normix.divergences)</a>
 </li>
       <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.std">std() (normix.exponential_family.ExponentialFamily method)</a>
 </li>
       <li><a href="api/finance.html#normix.finance.risk.CVaR.step_resolution">step_resolution() (normix.finance.risk.CVaR method)</a>
+</li>
+      <li><a href="api/utils.html#normix.utils.constants.STUDENT_T_BETALN_MIN">STUDENT_T_BETALN_MIN (in module normix.utils.constants)</a>
+</li>
+      <li><a href="api/distributions.html#normix.distributions.student_t.StudentT">StudentT (class in normix.distributions.student_t)</a>
+</li>
+      <li><a href="api/fitting.html#normix.fitting.eta.StudentTEta">StudentTEta (class in normix.fitting.eta)</a>
 </li>
       <li><a href="api/utils.html#normix.utils.plotting.style_axes">style_axes() (in module normix.utils.plotting)</a>
 </li>
@@ -1993,6 +2119,10 @@
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gamma.JointNormalInverseGamma.subordinator">(normix.distributions.normal_inverse_gamma.JointNormalInverseGamma method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian.subordinator">(normix.distributions.normal_inverse_gaussian.JointNormalInverseGaussian method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.subordinator">(normix.distributions.student_t.JointStudentT method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.subordinator">(normix.distributions.student_t.StudentT method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.JointVarianceGamma.subordinator">(normix.distributions.variance_gamma.JointVarianceGamma method)</a>
 </li>
@@ -2015,6 +2145,8 @@
         <li><a href="api/distributions.html#normix.distributions.inverse_gaussian.InverseGaussian.sufficient_statistics">(normix.distributions.inverse_gaussian.InverseGaussian static method)</a>
 </li>
         <li><a href="api/distributions.html#normix.distributions.normal.MultivariateNormal.sufficient_statistics">(normix.distributions.normal.MultivariateNormal static method)</a>
+</li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.sufficient_statistics">(normix.distributions.student_t.JointStudentT static method)</a>
 </li>
         <li><a href="api/index.html#normix.exponential_family.ExponentialFamily.sufficient_statistics">(normix.exponential_family.ExponentialFamily static method)</a>
 </li>
@@ -2052,6 +2184,8 @@
       <ul>
         <li><a href="api/distributions.html#normix.distributions.normal_inverse_gaussian.NormalInverseGaussian.to_generalized_hyperbolic">(normix.distributions.normal_inverse_gaussian.NormalInverseGaussian method)</a>
 </li>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.to_generalized_hyperbolic">(normix.distributions.student_t.StudentT method)</a>
+</li>
         <li><a href="api/distributions.html#normix.distributions.variance_gamma.VarianceGamma.to_generalized_hyperbolic">(normix.distributions.variance_gamma.VarianceGamma method)</a>
 </li>
       </ul></li>
@@ -2069,22 +2203,32 @@
 </li>
       <li><a href="api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.to_inverse_gaussian">to_inverse_gaussian() (normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_generalized_hyperbolic">to_joint_generalized_hyperbolic() (normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic method)</a>
 
       <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.to_joint_generalized_hyperbolic">(normix.distributions.student_t.JointStudentT method)</a>
+</li>
         <li><a href="api/mixtures.html#normix.mixtures.joint.JointNormalMixture.to_joint_generalized_hyperbolic">(normix.mixtures.joint.JointNormalMixture method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_normal_inverse_gamma">to_joint_normal_inverse_gamma() (normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic method)</a>
+
+      <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.JointStudentT.to_joint_normal_inverse_gamma">(normix.distributions.student_t.JointStudentT method)</a>
 </li>
+      </ul></li>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_normal_inverse_gaussian">to_joint_normal_inverse_gaussian() (normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic method)</a>
 </li>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_variance_gamma">to_joint_variance_gamma() (normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic method)</a>
 </li>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.to_normal_inverse_gamma">to_normal_inverse_gamma() (normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic method)</a>
+
+      <ul>
+        <li><a href="api/distributions.html#normix.distributions.student_t.StudentT.to_normal_inverse_gamma">(normix.distributions.student_t.StudentT method)</a>
 </li>
+      </ul></li>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.to_normal_inverse_gaussian">to_normal_inverse_gaussian() (normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic method)</a>
 </li>
       <li><a href="api/distributions.html#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.to_variance_gamma">to_variance_gamma() (normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic method)</a>

@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../distributions/factor_variants.html">Factor variants</a></li>
@@ -570,7 +571,7 @@ replacing <span class="math notranslate nohighlight">\(p_0\)</span> with <span c
   Regularize   : det_sigma_one
   Tolerance    : 1.0e-02 nats/obs (Aitken remaining)
   Max iters    : 200
-  Converged after 3 iterations (2.90s), E-step LL=5.764211
+  Converged after 3 iterations (3.36s), E-step LL=5.764211
 
 Base model parameters:
   p = -0.7252,  a = 2568.3107,  b = 0.0002
@@ -642,92 +643,92 @@ Base model parameters:
 </div>
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>p = -10
-[EM: 3 iters, 1.3s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 2.0s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -9
-[EM: 3 iters, 0.7s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -8
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -7
-[EM: 3 iters, 0.7s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -6
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -5
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.1s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -4
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -3
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.1s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  -2
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.1s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.3s]
 
 p =  -1
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.1s]
+[EM: 3 iters, 1.2s]
+[MCECM: 3 iters, 2.3s]
 
 p =  +0
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.2s]
+[MCECM: 3 iters, 2.3s]
 
 p =  +1
-[EM: 3 iters, 0.7s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.2s]
+[MCECM: 3 iters, 2.3s]
 
 p =  +2
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.2s]
+[MCECM: 3 iters, 2.3s]
 
 p =  +3
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.2s]
+[MCECM: 3 iters, 2.3s]
 
 p =  +4
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.2s]
+[MCECM: 3 iters, 2.4s]
 
 p =  +5
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  +6
-[EM: 3 iters, 0.6s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p =  +7
-[EM: 3 iters, 0.7s]
-[MCECM: 3 iters, 1.3s]
+[EM: 3 iters, 1.4s]
+[MCECM: 3 iters, 2.5s]
 
 p =  +8
-[EM: 3 iters, 0.7s]
-[MCECM: 3 iters, 1.3s]
+[EM: 3 iters, 1.4s]
+[MCECM: 3 iters, 2.5s]
 
 p =  +9
-[EM: 3 iters, 0.7s]
-[MCECM: 3 iters, 1.2s]
+[EM: 3 iters, 1.3s]
+[MCECM: 3 iters, 2.4s]
 
 p = +10
-[EM: 3 iters, 0.7s]
-[MCECM: 3 iters, 1.3s]
+[EM: 3 iters, 1.5s]
+[MCECM: 3 iters, 2.6s]
 
 
-Total EM time:    13.9s
-Total MCECM time: 24.8s
+Total EM time:    28.0s
+Total MCECM time: 50.1s
 </pre></div>
 </div>
 </div>

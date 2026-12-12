@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -475,22 +476,22 @@
                 <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-normix.mixtures.joint">JointNormalMixture</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture</span></code></a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.mu</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.gamma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.gamma</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.L_Sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.L_Sigma</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.subordinator()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.to_joint_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.to_joint_generalized_hyperbolic()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.expectation_params"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.expectation_params()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.fisher_information"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.fisher_information()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.d"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.d</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.sigma()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_det_sigma()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.rvs"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.rvs()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_prob_joint"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_prob_joint()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.conditional_expectations"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.conditional_expectations()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.sufficient_statistics"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.sufficient_statistics()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_base_measure"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_base_measure()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.from_expectation"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.from_expectation()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.d"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.d</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_base_measure"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_base_measure()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_det_sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.subordinator()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.mu</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -511,37 +512,37 @@
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture"><code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code></a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.d"><code class="docutils literal notranslate"><span class="pre">NormalMixture.d</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">NormalMixture.mu</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.gamma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.gamma</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.L_Sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.L_Sigma</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.sigma()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">NormalMixture.subordinator()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.log_det_sigma()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.project"><code class="docutils literal notranslate"><span class="pre">NormalMixture.project()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.mean"><code class="docutils literal notranslate"><span class="pre">NormalMixture.mean()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.cov"><code class="docutils literal notranslate"><span class="pre">NormalMixture.cov()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.skewness"><code class="docutils literal notranslate"><span class="pre">NormalMixture.skewness()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.kurtosis"><code class="docutils literal notranslate"><span class="pre">NormalMixture.kurtosis()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_entropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_entropy()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_varentropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_varentropy()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_renyi"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_renyi()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.rvs"><code class="docutils literal notranslate"><span class="pre">NormalMixture.rvs()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">NormalMixture.squared_hellinger()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.kl_divergence"><code class="docutils literal notranslate"><span class="pre">NormalMixture.kl_divergence()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.compute_eta_from_model"><code class="docutils literal notranslate"><span class="pre">NormalMixture.compute_eta_from_model()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.e_step"><code class="docutils literal notranslate"><span class="pre">NormalMixture.e_step()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.from_expectation"><code class="docutils literal notranslate"><span class="pre">NormalMixture.from_expectation()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.m_step"><code class="docutils literal notranslate"><span class="pre">NormalMixture.m_step()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.m_step_normal"><code class="docutils literal notranslate"><span class="pre">NormalMixture.m_step_normal()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.m_step_subordinator"><code class="docutils literal notranslate"><span class="pre">NormalMixture.m_step_subordinator()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.replace"><code class="docutils literal notranslate"><span class="pre">NormalMixture.replace()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.regularize_det_sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.regularize_det_sigma()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.regularize_det_sigma_one"><code class="docutils literal notranslate"><span class="pre">NormalMixture.regularize_det_sigma_one()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.regularize_a_eq_b"><code class="docutils literal notranslate"><span class="pre">NormalMixture.regularize_a_eq_b()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.em_convergence_params"><code class="docutils literal notranslate"><span class="pre">NormalMixture.em_convergence_params()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.default_init"><code class="docutils literal notranslate"><span class="pre">NormalMixture.default_init()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.L_Sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.L_Sigma</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.d"><code class="docutils literal notranslate"><span class="pre">NormalMixture.d</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_entropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_entropy()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_renyi"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_renyi()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_varentropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_varentropy()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.kl_divergence"><code class="docutils literal notranslate"><span class="pre">NormalMixture.kl_divergence()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.log_det_sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">NormalMixture.mu</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.replace"><code class="docutils literal notranslate"><span class="pre">NormalMixture.replace()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.rvs"><code class="docutils literal notranslate"><span class="pre">NormalMixture.rvs()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">NormalMixture.squared_hellinger()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">NormalMixture.subordinator()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -647,7 +648,7 @@ returns <span class="math notranslate nohighlight">\(\nabla\psi\)</span>, which 
 <dl class="py class">
 <dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.mixtures.joint.</span></span><span class="sig-name descname"><span class="pre">JointNormalMixture</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mu</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gamma</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">L_Sigma</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/joint.html#JointNormalMixture"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture" title="Link to this definition">#</a></dt>
-<dd><p>Bases: <a class="reference internal" href="index.html#normix.exponential_family.ExponentialFamily" title="normix.exponential_family.ExponentialFamily"><code class="xref py py-class docutils literal notranslate"><span class="pre">ExponentialFamily</span></code></a></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_JointLocationScaleMixture</span></code></p>
 <p>Abstract joint distribution <span class="math notranslate nohighlight">\(f(x, y)\)</span> for normal variance-mean mixtures.</p>
 <p>Stored: <code class="docutils literal notranslate"><span class="pre">mu</span></code> (d,), <code class="docutils literal notranslate"><span class="pre">gamma</span></code> (d,), <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code> (d×d lower Cholesky of <span class="math notranslate nohighlight">\(\Sigma\)</span>).
 Subordinator parameters defined by concrete subclasses.</p>
@@ -661,11 +662,6 @@ Subordinator parameters defined by concrete subclasses.</p>
 </dd>
 </dl>
 <dl class="py attribute">
-<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.mu">
-<span class="sig-name descname"><span class="pre">mu</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.mu" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
 <dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.gamma">
 <span class="sig-name descname"><span class="pre">gamma</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.gamma" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
@@ -674,17 +670,6 @@ Subordinator parameters defined by concrete subclasses.</p>
 <dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.L_Sigma">
 <span class="sig-name descname"><span class="pre">L_Sigma</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.L_Sigma" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.subordinator">
-<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">subordinator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/joint.html#JointNormalMixture.subordinator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.subordinator" title="Link to this definition">#</a></dt>
-<dd><p>Return the fitted subordinator distribution.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="index.html#normix.exponential_family.ExponentialFamily" title="normix.exponential_family.ExponentialFamily"><em>ExponentialFamily</em></a></p>
-</dd>
-</dl>
-</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.to_joint_generalized_hyperbolic">
@@ -738,33 +723,6 @@ second moment of <span class="math notranslate nohighlight">\(Y\)</span> is <spa
 <dt class="field-even">Parameters<span class="colon">:</span></dt>
 <dd class="field-even"><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.d">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">d</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.d" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.sigma">
-<span class="sig-name descname"><span class="pre">sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/joint.html#JointNormalMixture.sigma"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.sigma" title="Link to this definition">#</a></dt>
-<dd><p>Covariance matrix <span class="math notranslate nohighlight">\(\Sigma = L_\Sigma L_\Sigma^\top\)</span>.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.log_det_sigma">
-<span class="sig-name descname"><span class="pre">log_det_sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/joint.html#JointNormalMixture.log_det_sigma"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.log_det_sigma" title="Link to this definition">#</a></dt>
-<dd><p><span class="math notranslate nohighlight">\(\log|\Sigma| = 2\sum_i \log L_{ii}\)</span>, via Cholesky diagonal.</p>
-<dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
 </dd>
@@ -858,20 +816,6 @@ for the conjugacy identity
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.log_base_measure">
-<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">log_base_measure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xy</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/joint.html#JointNormalMixture.log_base_measure"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.log_base_measure" title="Link to this definition">#</a></dt>
-<dd><p><span class="math notranslate nohighlight">\(\log h(x)\)</span> for a <em>single</em> unbatched observation.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>xy</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.from_expectation">
 <span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_expectation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/joint.html#JointNormalMixture.from_expectation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.from_expectation" title="Link to this definition">#</a></dt>
 <dd><p>Construct from expectation parameters <span class="math notranslate nohighlight">\(\eta\)</span>.</p>
@@ -934,15 +878,72 @@ For the flat-array path: forwarded to the parent solver.</p></li>
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.d">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">d</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.d" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.log_base_measure">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">log_base_measure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xy</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.log_base_measure" title="Link to this definition">#</a></dt>
+<dd><p><span class="math notranslate nohighlight">\(\log h(x)\)</span> for a <em>single</em> unbatched observation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>xy</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.log_det_sigma">
+<span class="sig-name descname"><span class="pre">log_det_sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.log_det_sigma" title="Link to this definition">#</a></dt>
+<dd><p><span class="math notranslate nohighlight">\(\log|\Sigma| = 2\sum_i \log L_{ii}\)</span>, via Cholesky diagonal.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.sigma">
+<span class="sig-name descname"><span class="pre">sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.sigma" title="Link to this definition">#</a></dt>
+<dd><p>Scatter matrix <span class="math notranslate nohighlight">\(\Sigma = L_\Sigma L_\Sigma^\top\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.subordinator">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">subordinator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.subordinator" title="Link to this definition">#</a></dt>
+<dd><p>Return the fitted subordinator distribution.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="index.html#normix.exponential_family.ExponentialFamily" title="normix.exponential_family.ExponentialFamily"><em>ExponentialFamily</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="normix.mixtures.joint.JointNormalMixture.mu">
+<span class="sig-name descname"><span class="pre">mu</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.joint.JointNormalMixture.mu" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
 </dd></dl>
 
 </section>
 <section id="module-normix.mixtures.marginal">
 <span id="normalmixture"></span><h2><a class="toc-backref" href="#id2" role="doc-backlink">NormalMixture</a><a class="headerlink" href="#module-normix.mixtures.marginal" title="Link to this heading">#</a></h2>
 <p>Marginal mixture base classes.</p>
-<p><a class="reference internal" href="#normix.mixtures.marginal.MarginalMixture" title="normix.mixtures.marginal.MarginalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">MarginalMixture</span></code></a> is the abstract interface fitters and the
-divergences module depend on. <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixture</span></code></a> is the
-full-covariance implementation, owning a
+<p><a class="reference internal" href="#normix.mixtures.marginal.MarginalMixture" title="normix.mixtures.marginal.MarginalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">MarginalMixture</span></code></a> defines the interface used by fitters.
+<a class="reference internal" href="#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixture</span></code></a> and <a class="reference internal" href="distributions.html#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">StudentT</span></code></a>
+own full-covariance joints. <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixture</span></code></a> owns a
 <a class="reference internal" href="#normix.mixtures.joint.JointNormalMixture" title="normix.mixtures.joint.JointNormalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointNormalMixture</span></code></a>. A factor-analysis
 implementation lives in the sibling class <code class="xref py py-class docutils literal notranslate"><span class="pre">FactorNormalMixture</span></code>
 (see <a class="reference internal" href="../design/mixtures.html"><span class="doc">Mixture Architecture</span></a>).</p>
@@ -1158,7 +1159,7 @@ positive-weight observations is at most the dimension.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.mixtures.marginal.</span></span><span class="sig-name descname"><span class="pre">NormalMixture</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">joint</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture" title="Link to this definition">#</a></dt>
-<dd><p>Bases: <a class="reference internal" href="#normix.mixtures.marginal.MarginalMixture" title="normix.mixtures.marginal.MarginalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">MarginalMixture</span></code></a></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_FullCovarianceMixture</span></code>[<a class="reference internal" href="#normix.mixtures.joint.JointNormalMixture" title="normix.mixtures.joint.JointNormalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointNormalMixture</span></code></a>]</p>
 <p>Marginal <span class="math notranslate nohighlight">\(f(x) = \int_0^\infty f(x,y)\,dy\)</span> for a normal
 variance-mean mixture.</p>
 <p>Not an exponential family. Owns a
@@ -1166,62 +1167,15 @@ variance-mean mixture.</p>
 classical parameters <span class="math notranslate nohighlight">\((\mu, \gamma, \Sigma, \text{subordinator})\)</span>
 are forwarded as read-only properties; use <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.replace" title="normix.mixtures.marginal.NormalMixture.replace"><code class="xref py py-meth docutils literal notranslate"><span class="pre">replace()</span></code></a> to obtain
 a new model with updated parameters (modules are immutable).</p>
-<dl class="py property">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">joint</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#normix.mixtures.joint.JointNormalMixture" title="normix.mixtures.joint.JointNormalMixture"><span class="pre">JointNormalMixture</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.d">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">d</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.d" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.mu">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">mu</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.mu" title="Link to this definition">#</a></dt>
-<dd><p><span class="math notranslate nohighlight">\(\mu\)</span> — location parameter (forwarded from the joint).</p>
-</dd></dl>
-
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>joint</strong> (<em>JointT</em>)</p>
+</dd>
+</dl>
 <dl class="py property">
 <dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.gamma">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">gamma</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.gamma" title="Link to this definition">#</a></dt>
 <dd><p><span class="math notranslate nohighlight">\(\gamma\)</span> — skewness parameter (forwarded from the joint).</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.L_Sigma">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">L_Sigma</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.L_Sigma" title="Link to this definition">#</a></dt>
-<dd><p>Lower Cholesky factor of <span class="math notranslate nohighlight">\(\Sigma\)</span> (forwarded from the joint).</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.sigma">
-<span class="sig-name descname"><span class="pre">sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.sigma"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.sigma" title="Link to this definition">#</a></dt>
-<dd><p>Dispersion <span class="math notranslate nohighlight">\(\Sigma = L_\Sigma L_\Sigma^\top\)</span> (forwarded from the joint).</p>
-<p>Distinct from <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.cov" title="normix.mixtures.marginal.NormalMixture.cov"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cov()</span></code></a>, which returns the <em>marginal</em> covariance
-<span class="math notranslate nohighlight">\(E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top\)</span>.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.subordinator">
-<span class="sig-name descname"><span class="pre">subordinator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.subordinator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.subordinator" title="Link to this definition">#</a></dt>
-<dd><p>Subordinator distribution <span class="math notranslate nohighlight">\(Y\)</span> (forwarded from the joint).</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.log_det_sigma">
-<span class="sig-name descname"><span class="pre">log_det_sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.log_det_sigma"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.log_det_sigma" title="Link to this definition">#</a></dt>
-<dd><p><span class="math notranslate nohighlight">\(\log|\Sigma|\)</span> (forwarded from the joint).</p>
-<dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -1297,93 +1251,6 @@ Otherwise <span class="math notranslate nohighlight">\(+\infty\)</span> (e.g. <s
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint_entropy">
-<span class="sig-name descname"><span class="pre">joint_entropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.joint_entropy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint_entropy" title="Link to this definition">#</a></dt>
-<dd><p>Entropy of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>,
-<span class="math notranslate nohighlight">\(H(X,Y) = C_\Sigma + H(Y) + \tfrac{d}{2}E[\log Y] + \tfrac{d}{2}\)</span>.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint_varentropy">
-<span class="sig-name descname"><span class="pre">joint_varentropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.joint_varentropy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint_varentropy" title="Link to this definition">#</a></dt>
-<dd><p>Varentropy of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>.</p>
-<div class="math notranslate nohighlight">
-\[V_H(X, Y) = \tfrac{d}{2}
-+ \mathrm{Var}\!\big[-\log g(Y) + \tfrac{d}{2}\log Y\big].\]</div>
-<p>The marginal varentropy <span class="math notranslate nohighlight">\(\mathrm{Var}[-\log f(X)]\)</span> has no closed
-form; this tractable joint quantity is the natural surrogate.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint_renyi">
-<span class="sig-name descname"><span class="pre">joint_renyi</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.joint_renyi"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint_renyi" title="Link to this definition">#</a></dt>
-<dd><p>Rényi entropy of order <span class="math notranslate nohighlight">\(\alpha\)</span> of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>alpha</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.rvs">
-<span class="sig-name descname"><span class="pre">rvs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">42</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.rvs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.rvs" title="Link to this definition">#</a></dt>
-<dd><p>Sample X from the marginal distribution.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>n</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
-<li><p><strong>seed</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
-</ul>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.squared_hellinger">
-<span class="sig-name descname"><span class="pre">squared_hellinger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.squared_hellinger"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.squared_hellinger" title="Link to this definition">#</a></dt>
-<dd><p>Squared Hellinger distance via joint distributions (upper bound on marginal).</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>other</strong> (<a class="reference internal" href="#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a>)</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.kl_divergence">
-<span class="sig-name descname"><span class="pre">kl_divergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.kl_divergence"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.kl_divergence" title="Link to this definition">#</a></dt>
-<dd><p>KL divergence via joint distributions.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>other</strong> (<a class="reference internal" href="#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a>)</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1513,34 +1380,6 @@ or sanity-check fallbacks.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.replace">
-<span class="sig-name descname"><span class="pre">replace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">updates</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.replace"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.replace" title="Link to this definition">#</a></dt>
-<dd><p>Return a new model with selected parameters replaced.</p>
-<p>Accepts any subset of:</p>
-<ul class="simple">
-<li><p>normal parameters: <code class="docutils literal notranslate"><span class="pre">mu</span></code>, <code class="docutils literal notranslate"><span class="pre">gamma</span></code>, <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code>;</p></li>
-<li><p>dispersion alias <code class="docutils literal notranslate"><span class="pre">sigma</span></code> — converted to <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code> via
-Cholesky (mutually exclusive with <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code>);</p></li>
-<li><p>subordinator parameters declared by <code class="docutils literal notranslate"><span class="pre">_subordinator_keys</span></code>
-(e.g. <code class="docutils literal notranslate"><span class="pre">alpha,</span> <span class="pre">beta</span></code> for VG / NInvG, <code class="docutils literal notranslate"><span class="pre">mu_ig,</span> <span class="pre">lam</span></code> for NIG,
-<code class="docutils literal notranslate"><span class="pre">p,</span> <span class="pre">a,</span> <span class="pre">b</span></code> for GH).</p></li>
-</ul>
-<p>The actual storage lives in <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.joint" title="normix.mixtures.marginal.NormalMixture.joint"><code class="xref py py-attr docutils literal notranslate"><span class="pre">joint</span></code></a>; this method does an
-immutable update via <a class="reference external" href="https://docs.kidger.site/equinox/api/manipulation/#equinox.tree_at" title="(in Equinox v0.0.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">equinox.tree_at()</span></code></a>.</p>
-<p class="rubric">Examples</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">vg2</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">mu</span><span class="o">=</span><span class="n">new_mu</span><span class="p">)</span>                    <span class="c1"># change μ</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">vg3</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">beta</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>          <span class="c1"># change subordinator</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">vg4</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">sigma</span><span class="o">=</span><span class="n">sigma2</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">d</span><span class="p">))</span>    <span class="c1"># set Σ via covariance</span>
-</pre></div>
-</div>
-<dl class="field-list simple">
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a></p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.regularize_det_sigma">
 <span class="sig-name descname"><span class="pre">regularize_det_sigma</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target_log_det</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.regularize_det_sigma"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.regularize_det_sigma" title="Link to this definition">#</a></dt>
 <dd><p>Rescale to enforce <span class="math notranslate nohighlight">\(\log|\Sigma| = \mathrm{target\_log\_det}\)</span>.</p>
@@ -1620,6 +1459,175 @@ and population covariance (without a degrees-of-freedom correction).</p>
 <dd class="field-even"><p><a class="reference internal" href="#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.L_Sigma">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">L_Sigma</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.L_Sigma" title="Link to this definition">#</a></dt>
+<dd><p>Lower Cholesky factor of <span class="math notranslate nohighlight">\(\Sigma\)</span> (forwarded from the joint).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.d">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">d</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.d" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">joint</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">JointT</span></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint_entropy">
+<span class="sig-name descname"><span class="pre">joint_entropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint_entropy" title="Link to this definition">#</a></dt>
+<dd><p>Entropy of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>,
+<span class="math notranslate nohighlight">\(H(X,Y) = C_\Sigma + H(Y) + \tfrac{d}{2}E[\log Y] + \tfrac{d}{2}\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint_renyi">
+<span class="sig-name descname"><span class="pre">joint_renyi</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint_renyi" title="Link to this definition">#</a></dt>
+<dd><p>Rényi entropy of order <span class="math notranslate nohighlight">\(\alpha\)</span> of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>alpha</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.joint_varentropy">
+<span class="sig-name descname"><span class="pre">joint_varentropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.joint_varentropy" title="Link to this definition">#</a></dt>
+<dd><p>Varentropy of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>.</p>
+<div class="math notranslate nohighlight">
+\[V_H(X, Y) = \tfrac{d}{2}
++ \mathrm{Var}\!\big[-\log g(Y) + \tfrac{d}{2}\log Y\big].\]</div>
+<p>For general variance-mean mixtures the marginal varentropy
+<span class="math notranslate nohighlight">\(\mathrm{Var}[-\log f(X)]\)</span> has no closed form. The joint
+value remains tractable.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.kl_divergence">
+<span class="sig-name descname"><span class="pre">kl_divergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.kl_divergence" title="Link to this definition">#</a></dt>
+<dd><p>KL divergence of the joints, an upper bound on the marginal divergence.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>other</strong> (<em>_FullCovarianceMixture</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.log_det_sigma">
+<span class="sig-name descname"><span class="pre">log_det_sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.log_det_sigma" title="Link to this definition">#</a></dt>
+<dd><p><span class="math notranslate nohighlight">\(\log|\Sigma|\)</span> (forwarded from the joint).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.mu">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">mu</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.mu" title="Link to this definition">#</a></dt>
+<dd><p><span class="math notranslate nohighlight">\(\mu\)</span> — location parameter (forwarded from the joint).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.replace">
+<span class="sig-name descname"><span class="pre">replace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">updates</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.replace" title="Link to this definition">#</a></dt>
+<dd><p>Return a new model with selected parameters replaced.</p>
+<p>Accepts any subset of:</p>
+<ul class="simple">
+<li><p>normal parameters <code class="docutils literal notranslate"><span class="pre">mu</span></code>, <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code>, and <code class="docutils literal notranslate"><span class="pre">gamma</span></code> for skew families,</p></li>
+<li><p>dispersion alias <code class="docutils literal notranslate"><span class="pre">sigma</span></code> — converted to <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code> via
+Cholesky (mutually exclusive with <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code>);</p></li>
+<li><p>subordinator parameters declared by <code class="docutils literal notranslate"><span class="pre">_subordinator_keys</span></code>
+(e.g. <code class="docutils literal notranslate"><span class="pre">alpha,</span> <span class="pre">beta</span></code> for VG / NInvG, <code class="docutils literal notranslate"><span class="pre">mu_ig,</span> <span class="pre">lam</span></code> for NIG,
+<code class="docutils literal notranslate"><span class="pre">p,</span> <span class="pre">a,</span> <span class="pre">b</span></code> for GH, <code class="docutils literal notranslate"><span class="pre">nu</span></code> for Student-t).</p></li>
+</ul>
+<p>The actual storage lives in <code class="docutils literal notranslate"><span class="pre">joint</span></code>; this method does an
+immutable update via <a class="reference external" href="https://docs.kidger.site/equinox/api/manipulation/#equinox.tree_at" title="(in Equinox v0.0.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">equinox.tree_at()</span></code></a>.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">vg2</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">mu</span><span class="o">=</span><span class="n">new_mu</span><span class="p">)</span>                    <span class="c1"># change μ</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">vg3</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">beta</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>          <span class="c1"># change subordinator</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">vg4</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">sigma</span><span class="o">=</span><span class="n">sigma2</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">d</span><span class="p">))</span>    <span class="c1"># set Σ via covariance</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Self" title="(in Python v3.15)"><em>Self</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.rvs">
+<span class="sig-name descname"><span class="pre">rvs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">42</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.rvs" title="Link to this definition">#</a></dt>
+<dd><p>Sample X from the marginal distribution.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>n</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+<li><p><strong>seed</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.sigma">
+<span class="sig-name descname"><span class="pre">sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.sigma" title="Link to this definition">#</a></dt>
+<dd><p>Dispersion <span class="math notranslate nohighlight">\(\Sigma = L_\Sigma L_\Sigma^\top\)</span> (forwarded from the joint).</p>
+<p><a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.cov" title="normix.mixtures.marginal.NormalMixture.cov"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cov()</span></code></a> returns the marginal covariance. For a variance-mean
+mixture with skewness <span class="math notranslate nohighlight">\(\gamma\)</span>, this is
+<span class="math notranslate nohighlight">\(E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.squared_hellinger">
+<span class="sig-name descname"><span class="pre">squared_hellinger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.squared_hellinger" title="Link to this definition">#</a></dt>
+<dd><p>Squared Hellinger distance via joint distributions (upper bound on marginal).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>other</strong> (<em>_FullCovarianceMixture</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.subordinator">
+<span class="sig-name descname"><span class="pre">subordinator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.subordinator" title="Link to this definition">#</a></dt>
+<dd><p>Subordinator distribution <span class="math notranslate nohighlight">\(Y\)</span> (forwarded from the joint).</p>
 </dd></dl>
 
 </dd></dl>
@@ -2081,22 +2089,22 @@ This keeps the contract narrow (one storage form per family).</p>
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-normix.mixtures.joint">JointNormalMixture</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture</span></code></a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.mu</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.gamma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.gamma</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.L_Sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.L_Sigma</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.subordinator()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.to_joint_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.to_joint_generalized_hyperbolic()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.expectation_params"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.expectation_params()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.fisher_information"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.fisher_information()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.d"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.d</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.sigma()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_det_sigma()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.rvs"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.rvs()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_prob_joint"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_prob_joint()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.conditional_expectations"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.conditional_expectations()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.sufficient_statistics"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.sufficient_statistics()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_base_measure"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_base_measure()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.from_expectation"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.from_expectation()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.d"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.d</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_base_measure"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_base_measure()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.log_det_sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.subordinator()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.joint.JointNormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">JointNormalMixture.mu</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -2117,37 +2125,37 @@ This keeps the contract narrow (one storage form per family).</p>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture"><code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code></a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.d"><code class="docutils literal notranslate"><span class="pre">NormalMixture.d</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">NormalMixture.mu</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.gamma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.gamma</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.L_Sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.L_Sigma</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.sigma()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">NormalMixture.subordinator()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.log_det_sigma()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.project"><code class="docutils literal notranslate"><span class="pre">NormalMixture.project()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.mean"><code class="docutils literal notranslate"><span class="pre">NormalMixture.mean()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.cov"><code class="docutils literal notranslate"><span class="pre">NormalMixture.cov()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.skewness"><code class="docutils literal notranslate"><span class="pre">NormalMixture.skewness()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.kurtosis"><code class="docutils literal notranslate"><span class="pre">NormalMixture.kurtosis()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_entropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_entropy()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_varentropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_varentropy()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_renyi"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_renyi()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.rvs"><code class="docutils literal notranslate"><span class="pre">NormalMixture.rvs()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">NormalMixture.squared_hellinger()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.kl_divergence"><code class="docutils literal notranslate"><span class="pre">NormalMixture.kl_divergence()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.compute_eta_from_model"><code class="docutils literal notranslate"><span class="pre">NormalMixture.compute_eta_from_model()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.e_step"><code class="docutils literal notranslate"><span class="pre">NormalMixture.e_step()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.from_expectation"><code class="docutils literal notranslate"><span class="pre">NormalMixture.from_expectation()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.m_step"><code class="docutils literal notranslate"><span class="pre">NormalMixture.m_step()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.m_step_normal"><code class="docutils literal notranslate"><span class="pre">NormalMixture.m_step_normal()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.m_step_subordinator"><code class="docutils literal notranslate"><span class="pre">NormalMixture.m_step_subordinator()</span></code></a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.replace"><code class="docutils literal notranslate"><span class="pre">NormalMixture.replace()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.regularize_det_sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.regularize_det_sigma()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.regularize_det_sigma_one"><code class="docutils literal notranslate"><span class="pre">NormalMixture.regularize_det_sigma_one()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.regularize_a_eq_b"><code class="docutils literal notranslate"><span class="pre">NormalMixture.regularize_a_eq_b()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.em_convergence_params"><code class="docutils literal notranslate"><span class="pre">NormalMixture.em_convergence_params()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.default_init"><code class="docutils literal notranslate"><span class="pre">NormalMixture.default_init()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.L_Sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.L_Sigma</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.d"><code class="docutils literal notranslate"><span class="pre">NormalMixture.d</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_entropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_entropy()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_renyi"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_renyi()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.joint_varentropy"><code class="docutils literal notranslate"><span class="pre">NormalMixture.joint_varentropy()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.kl_divergence"><code class="docutils literal notranslate"><span class="pre">NormalMixture.kl_divergence()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.log_det_sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.mu"><code class="docutils literal notranslate"><span class="pre">NormalMixture.mu</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.replace"><code class="docutils literal notranslate"><span class="pre">NormalMixture.replace()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.rvs"><code class="docutils literal notranslate"><span class="pre">NormalMixture.rvs()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.sigma"><code class="docutils literal notranslate"><span class="pre">NormalMixture.sigma()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">NormalMixture.squared_hellinger()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.mixtures.marginal.NormalMixture.subordinator"><code class="docutils literal notranslate"><span class="pre">NormalMixture.subordinator()</span></code></a></li>
 </ul>
 </li>
 </ul>

@@ -185,6 +185,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/factor_variants.html">Factor variants</a></li>
@@ -583,6 +584,42 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_rebase_inverse_moments</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="n">r</span><span class="p">):</span>
+    <span class="n">cross</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">eta</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">eta</span><span class="o">.</span><span class="n">E_X_inv_Y</span> <span class="o">-</span> <span class="n">eta</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">*</span> <span class="n">r</span><span class="p">,</span>
+            <span class="n">eta</span><span class="o">.</span><span class="n">E_XXT_inv_Y</span> <span class="o">-</span> <span class="n">cross</span> <span class="o">-</span> <span class="n">cross</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">eta</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">r</span><span class="p">))</span>
+
+
+<div class="viewcode-block" id="StudentTEta">
+<a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.eta.StudentTEta">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">StudentTEta</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Four expectation blocks of :class:`~normix.distributions.student_t.JointStudentT`.</span>
+
+<span class="sd">    The location moments use :math:`X-o` with :math:`o` given by ``origin``.</span>
+<span class="sd">    All four moments are finite for every :math:`\nu&gt;0`.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="n">E_log_Y</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">E_inv_Y</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">E_X_inv_Y</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">E_XXT_inv_Y</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">origin</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">kw_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">origin</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
+                                       <span class="n">jnp</span><span class="o">.</span><span class="n">shape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">))</span>
+
+<div class="viewcode-block" id="StudentTEta.rebase">
+<a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.eta.StudentTEta.rebase">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">rebase</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">origin</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;StudentTEta&quot;</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Express both location moments relative to the new origin.&quot;&quot;&quot;</span>
+        <span class="n">origin</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">origin</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">StudentTEta</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_log_Y</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_inv_Y</span><span class="p">,</span>
+                           <span class="o">*</span><span class="n">_rebase_inverse_moments</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">origin</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="p">),</span> <span class="n">origin</span><span class="o">=</span><span class="n">origin</span><span class="p">)</span></div>
+</div>
+
+
+
 <div class="viewcode-block" id="NormalMixtureEta">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.eta.NormalMixtureEta">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">NormalMixtureEta</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
@@ -632,10 +669,7 @@
         <span class="n">r</span> <span class="o">=</span> <span class="n">origin</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">origin</span>
         <span class="k">return</span> <span class="n">eqx</span><span class="o">.</span><span class="n">tree_at</span><span class="p">(</span>
             <span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">E_X</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">E_XXT_inv_Y</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">origin</span><span class="p">),</span> <span class="bp">self</span><span class="p">,</span>
-            <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X</span> <span class="o">-</span> <span class="n">r</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_X_inv_Y</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">*</span> <span class="n">r</span><span class="p">,</span>
-             <span class="bp">self</span><span class="o">.</span><span class="n">E_XXT_inv_Y</span> <span class="o">-</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span>
-             <span class="o">-</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">)</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">r</span><span class="p">),</span>
-             <span class="n">origin</span><span class="p">),</span>
+            <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X</span> <span class="o">-</span> <span class="n">r</span><span class="p">,</span> <span class="o">*</span><span class="n">_rebase_inverse_moments</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">r</span><span class="p">),</span> <span class="n">origin</span><span class="p">),</span>
         <span class="p">)</span></div>
 </div>
 
@@ -681,7 +715,8 @@
 <span class="c1"># Generalised affine combination</span>
 <span class="c1"># ---------------------------------------------------------------------------</span>
 
-<span class="n">Weight</span> <span class="o">=</span> <span class="n">Union</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="s2">&quot;NormalMixtureEta&quot;</span><span class="p">,</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="s2">&quot;NormalMixtureEta&quot;</span><span class="p">]]</span>
+<span class="n">Weight</span> <span class="o">=</span> <span class="n">Union</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">StudentTEta</span><span class="p">,</span>
+               <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">]]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_apply</span><span class="p">(</span><span class="n">weight</span><span class="p">:</span> <span class="n">Weight</span><span class="p">,</span> <span class="n">eta</span><span class="p">):</span>
@@ -735,12 +770,12 @@
 <span class="sd">    a :</span>
 <span class="sd">        Additive shift (e.g. shrinkage prior). ``None`` means zero.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">eta_new</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">eta_new</span><span class="p">,</span> <span class="p">(</span><span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">StudentTEta</span><span class="p">)):</span>
         <span class="n">eta_prev</span> <span class="o">=</span> <span class="n">eta_prev</span><span class="o">.</span><span class="n">rebase</span><span class="p">(</span><span class="n">eta_new</span><span class="o">.</span><span class="n">origin</span><span class="p">)</span>
     <span class="n">out</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">add</span><span class="p">,</span> <span class="n">_apply</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">eta_prev</span><span class="p">),</span> <span class="n">_apply</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">eta_new</span><span class="p">))</span>
     <span class="k">if</span> <span class="n">a</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">add</span><span class="p">,</span> <span class="n">out</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">eta_new</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">eta_new</span><span class="p">,</span> <span class="p">(</span><span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">StudentTEta</span><span class="p">)):</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">tree_at</span><span class="p">(</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="n">e</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span> <span class="n">out</span><span class="p">,</span> <span class="n">eta_new</span><span class="o">.</span><span class="n">origin</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">out</span></div>
 

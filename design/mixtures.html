@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -520,36 +521,28 @@ forcing the joint hierarchy to lie about its EF signature.</p>
 <p>The Generalized Hyperbolic family is a normal variance–mean mixture:</p>
 <div class="math notranslate nohighlight">
 \[X \mid Y \sim \mathcal{N}(\mu + \gamma y,\; \Sigma y),\qquad Y \sim \text{subordinator}.\]</div>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>JointNormalMixture(ExponentialFamily)        f(x, y) — IS an exponential family
-    ↑                                         (closed-form natural / sufficient
-JointVarianceGamma, JointNIG, …               statistics; exact M-step)
-
-MarginalMixture(eqx.Module)                  abstract; fitter contract
-    ↑                                         (Bessel-required marginal density)
-NormalMixture, FactorNormalMixture           f(x) = ∫ f(x,y) dy — NOT an EF
-    ↑                                         on its own
-VarianceGamma, GH, FactorGH, …
-</pre></div>
-</div>
-<p>The joint is exponential — we exploit that for closed-form M-steps. The
-marginal needs numerical integration (Bessel functions) — it cannot be an
-EF. Mixing the two roles into one class breaks both stories.</p>
+<p>The joint law is an exponential family. Its sufficient statistics include
+the mixing variable <span class="math notranslate nohighlight">\(Y\)</span>. The marginal law integrates out <span class="math notranslate nohighlight">\(Y\)</span>, and its
+density generally involves a Bessel function.</p>
+<p>For Student-<span class="math notranslate nohighlight">\(t\)</span>, <span class="math notranslate nohighlight">\(\gamma=0\)</span> and <span class="math notranslate nohighlight">\(Y\)</span> is inverse gamma with shape and
+rate <span class="math notranslate nohighlight">\(\nu/2\)</span>. The marginal density has a closed form without Bessel
+functions. The joint needs only four statistic blocks, all finite in
+expectation even when <span class="math notranslate nohighlight">\(X\)</span> has no mean.</p>
 </section>
 <hr class="docutils" />
 <section id="d2-joint-classes-are-public">
 <h2>2. D2 — Joint Classes Are Public<a class="headerlink" href="#d2-joint-classes-are-public" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">JointVarianceGamma</span></code>, <code class="docutils literal notranslate"><span class="pre">JointNormalInverseGamma</span></code>,
-<code class="docutils literal notranslate"><span class="pre">JointNormalInverseGaussian</span></code>, <code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic</span></code>, and the
+<code class="docutils literal notranslate"><span class="pre">JointNormalInverseGaussian</span></code>, <code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic</span></code>, <code class="docutils literal notranslate"><span class="pre">JointStudentT</span></code>, and the
 abstract <code class="docutils literal notranslate"><span class="pre">JointNormalMixture</span></code> are first-class public <code class="docutils literal notranslate"><span class="pre">ExponentialFamily</span></code>
 objects: exported from <code class="docutils literal notranslate"><span class="pre">normix</span></code>, documented alongside marginals, intended
 for direct use where the joint law <span class="math notranslate nohighlight">\(f(x,y)\)</span> matters (simulation,
 complete-data MLE, divergences, custom EM variants).</p>
 <section id="observation-vector-convention">
 <h3>2.1 Observation vector convention<a class="headerlink" href="#observation-vector-convention" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">sufficient_statistics</span></code>, <code class="docutils literal notranslate"><span class="pre">log_base_measure</span></code>, and inherited <code class="docutils literal notranslate"><span class="pre">log_prob</span></code> /
+<p><code class="docutils literal notranslate"><span class="pre">sufficient_statistics</span></code>, <code class="docutils literal notranslate"><span class="pre">log_base_measure</span></code>, and <code class="docutils literal notranslate"><span class="pre">log_prob</span></code> /
 <code class="docutils literal notranslate"><span class="pre">pdf</span></code> take a <strong>single flat array</strong> <code class="docutils literal notranslate"><span class="pre">xy</span> <span class="pre">=</span> <span class="pre">jnp.concatenate([x,</span> <span class="pre">y])</span></code>, with
-<span class="math notranslate nohighlight">\(x\)</span> of shape <code class="docutils literal notranslate"><span class="pre">(d,)</span></code> and scalar <span class="math notranslate nohighlight">\(y &gt; 0\)</span> last. This matches the
-sufficient-statistic block <span class="math notranslate nohighlight">\([\log y,\,1/y,\,y,\,\ldots]\)</span> used internally.
+<span class="math notranslate nohighlight">\(x\)</span> of shape <code class="docutils literal notranslate"><span class="pre">(d,)</span></code> and scalar <span class="math notranslate nohighlight">\(y &gt; 0\)</span> last.
 For readability, <code class="docutils literal notranslate"><span class="pre">log_prob_joint(x,</span> <span class="pre">y)</span></code> and <code class="docutils literal notranslate"><span class="pre">rvs(n,</span> <span class="pre">seed)</span> <span class="pre">-&gt;</span> <span class="pre">(X,</span> <span class="pre">Y)</span></code>
 remain the preferred entry points when <span class="math notranslate nohighlight">\(x\)</span> and <span class="math notranslate nohighlight">\(y\)</span> are already separate.</p>
 </section>
@@ -596,8 +589,9 @@ contract that fitters and downstream code depend on:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;EMResult&quot;</span><span class="p">:</span> <span class="o">...</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code> (full Σ) and <code class="docutils literal notranslate"><span class="pre">FactorNormalMixture</span></code> are the two
-implementations. Fitters depend only on this ABC.</p>
+<p>The fitters use this interface for <code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code> and <code class="docutils literal notranslate"><span class="pre">FactorNormalMixture</span></code>.
+<code class="docutils literal notranslate"><span class="pre">StudentT</span></code> shares the dense distribution methods. Its fitting hooks raise
+<code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.</p>
 <p>On <code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code>, <code class="docutils literal notranslate"><span class="pre">joint_entropy</span></code>, <code class="docutils literal notranslate"><span class="pre">joint_varentropy</span></code> and <code class="docutils literal notranslate"><span class="pre">joint_renyi</span></code>
 describe the observation and its mixing variable together. The joint
 exponential family supplies these in closed form. For the observation

@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -481,7 +482,10 @@
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#m-step">M-step</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hellinger-distance">Hellinger distance</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#special-cases">Special cases</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#special-cases">Special cases</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#student-t-joint-statistics">Student-t joint statistics</a></li>
+</ul>
+</li>
 </ul>
             </nav>
         </div>
@@ -714,9 +718,28 @@ Bessel-ratio expansion and the comparison are derived in the GH note
 <a class="reference internal" href="../api/distributions.html#normix.distributions.variance_gamma.VarianceGamma" title="normix.distributions.variance_gamma.VarianceGamma"><code class="xref py py-class docutils literal notranslate"><span class="pre">VarianceGamma</span></code></a>.</p></li>
 <li><p>Normal-inverse gamma: <span class="math notranslate nohighlight">\(a \to 0\)</span>, class
 <a class="reference internal" href="../api/distributions.html#normix.distributions.normal_inverse_gamma.NormalInverseGamma" title="normix.distributions.normal_inverse_gamma.NormalInverseGamma"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalInverseGamma</span></code></a>.</p></li>
-<li><p>Student-<span class="math notranslate nohighlight">\(t\)</span>: <span class="math notranslate nohighlight">\(p &lt; 0\)</span>, <span class="math notranslate nohighlight">\(a = 0\)</span>, <span class="math notranslate nohighlight">\(\gamma = 0\)</span>.</p></li>
+<li><p><a class="reference internal" href="../distributions/student_t.html"><span class="doc">Student-t</span></a>: <span class="math notranslate nohighlight">\(p&lt;0\)</span>, <span class="math notranslate nohighlight">\(a=0\)</span>, <span class="math notranslate nohighlight">\(\gamma=0\)</span>.
+The canonical parametrization takes <span class="math notranslate nohighlight">\(b=\nu=-2p\)</span>.</p></li>
 <li><p>Hyperbolic: order <span class="math notranslate nohighlight">\(p = 1\)</span>. This is not a separate class.</p></li>
 </ul>
+<section id="student-t-joint-statistics">
+<h3>Student-t joint statistics<a class="headerlink" href="#student-t-joint-statistics" title="Link to this heading">#</a></h3>
+<p>In <a class="reference internal" href="#equation-gh-natural-params">(6)</a> the coefficients of <span class="math notranslate nohighlight">\(y\)</span> and <span class="math notranslate nohighlight">\(x\)</span> vanish for
+the Student-<span class="math notranslate nohighlight">\(t\)</span> parameters. Removing those blocks gives</p>
+<div class="math notranslate nohighlight">
+\[
+t(x,y)=(\log y,1/y,x/y,\mathrm{vec}(xx^\top/y)).
+\]</div>
+<p>Write <span class="math notranslate nohighlight">\(c=\nu/2\)</span> and let <span class="math notranslate nohighlight">\(\psi_0\)</span> denote the digamma function. Since
+<span class="math notranslate nohighlight">\(1/Y\sim\mathrm{Gamma}(c,c)\)</span> has mean one, conditioning on <span class="math notranslate nohighlight">\(Y\)</span> gives</p>
+<div class="math notranslate nohighlight">
+\[
+E[t(X,Y)] = (\log c-\psi_0(c),1,\mu,\mathrm{vec}(\Sigma+\mu\mu^\top)).
+\]</div>
+<p>These are the four blocks returned by
+<a class="reference internal" href="../api/distributions.html#normix.distributions.student_t.JointStudentT.expectation_params" title="normix.distributions.student_t.JointStudentT.expectation_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">expectation_params()</span></code></a>.
+Neither <span class="math notranslate nohighlight">\(E[Y]\)</span> nor <span class="math notranslate nohighlight">\(E[X]\)</span> is needed.</p>
+</section>
 </section>
 </section>
 
@@ -775,7 +798,10 @@ Bessel-ratio expansion and the comparison are derived in the GH note
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#m-step">M-step</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hellinger-distance">Hellinger distance</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#special-cases">Special cases</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#special-cases">Special cases</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#student-t-joint-statistics">Student-t joint statistics</a></li>
+</ul>
+</li>
 </ul>
   </nav></div>
 

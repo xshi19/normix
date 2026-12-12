@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -510,6 +511,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.D_FLOOR"><code class="docutils literal notranslate"><span class="pre">D_FLOOR</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.SIGMA_INIT_REG"><code class="docutils literal notranslate"><span class="pre">SIGMA_INIT_REG</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.RENYI_TAYLOR_EPS"><code class="docutils literal notranslate"><span class="pre">RENYI_TAYLOR_EPS</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.STUDENT_T_BETALN_MIN"><code class="docutils literal notranslate"><span class="pre">STUDENT_T_BETALN_MIN</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.BESSEL_QUAD_NODES"><code class="docutils literal notranslate"><span class="pre">BESSEL_QUAD_NODES</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.BESSEL_QUAD_LOG_DROP"><code class="docutils literal notranslate"><span class="pre">BESSEL_QUAD_LOG_DROP</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.BESSEL_WINDOW_TILT"><code class="docutils literal notranslate"><span class="pre">BESSEL_WINDOW_TILT</span></code></a></li>
@@ -904,6 +906,12 @@ Above this threshold, statistic producers store moments with origin = μ.</p>
 <span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">RENYI_TAYLOR_EPS</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1e-06</span></span><a class="headerlink" href="#normix.utils.constants.RENYI_TAYLOR_EPS" title="Link to this definition">#</a></dt>
 <dd><p>Half-width of the Taylor window for Rényi entropy about α = 1
 (H_α = H − ½ V_H (α−1) + O((α−1)²)); keeps jax.grad(renyi) defined at α = 1</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="normix.utils.constants.STUDENT_T_BETALN_MIN">
+<span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">STUDENT_T_BETALN_MIN</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1024.0</span></span><a class="headerlink" href="#normix.utils.constants.STUDENT_T_BETALN_MIN" title="Link to this definition">#</a></dt>
+<dd><p>Use log beta for the Student-t gamma ratio once subtraction loses precision.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1447,6 +1455,7 @@ documentation site aesthetic.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.D_FLOOR"><code class="docutils literal notranslate"><span class="pre">D_FLOOR</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.SIGMA_INIT_REG"><code class="docutils literal notranslate"><span class="pre">SIGMA_INIT_REG</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.RENYI_TAYLOR_EPS"><code class="docutils literal notranslate"><span class="pre">RENYI_TAYLOR_EPS</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.STUDENT_T_BETALN_MIN"><code class="docutils literal notranslate"><span class="pre">STUDENT_T_BETALN_MIN</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.BESSEL_QUAD_NODES"><code class="docutils literal notranslate"><span class="pre">BESSEL_QUAD_NODES</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.BESSEL_QUAD_LOG_DROP"><code class="docutils literal notranslate"><span class="pre">BESSEL_QUAD_LOG_DROP</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.BESSEL_WINDOW_TILT"><code class="docutils literal notranslate"><span class="pre">BESSEL_WINDOW_TILT</span></code></a></li>
