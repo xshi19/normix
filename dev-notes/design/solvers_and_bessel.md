@@ -100,8 +100,9 @@ s = \sqrt{\eta_2/\eta_3},\qquad
 \tilde\eta = \bigl(\eta_1 + \tfrac12\log(\eta_2/\eta_3),\,\sqrt{\eta_2\eta_3},\,\sqrt{\eta_2\eta_3}\bigr).
 $$
 
-The rescaled GIG has $\tilde a = \tilde b = \sqrt{ab}$ and a
-symmetric Fisher matrix. After solving for $\tilde\theta$:
+Rescaling $Y$ to $sY$ equalizes $E[sY]$ and $E[1/(sY)]$.
+The rates become $\tilde a=a/s$ and $\tilde b=bs$.
+They coincide only if $s=\sqrt{a/b}$. The inverse parameter map is
 
 $$
 \theta = (\tilde\theta_1,\;\tilde\theta_2/s,\;s\cdot\tilde\theta_3).

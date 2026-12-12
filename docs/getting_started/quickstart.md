@@ -8,49 +8,72 @@ mystnb:
   execution_timeout: 180
 ---
 
-# Quickstart: fit a Generalized Hyperbolic model in JAX
+# Quickstart: fit Generalized Hyperbolic and Student-t models in JAX
 
-Fit a Generalized Hyperbolic distribution to data and evaluate it — the whole
-loop in a dozen lines.
+## Fit a Generalized Hyperbolic model
+
+`default_init` compares short fits of three subfamilies with a moment estimate.
+It selects the starting model with the highest marginal log-likelihood.
 
 ```{code-cell} python
 import jax
-jax.config.update("jax_enable_x64", True)   # always enable float64 first
+jax.config.update("jax_enable_x64", True)
 import jax.numpy as jnp
-
 from normix import GeneralizedHyperbolic
 
-# Some 3-D data (your returns, measurements, ...)
 key = jax.random.PRNGKey(0)
-X = jax.random.normal(key, (2000, 3))
-
-# Initialize from data moments, then fit by EM
+X = jax.random.normal(key, (1000, 3))
 model = GeneralizedHyperbolic.default_init(X)
-result = model.fit(X, max_iter=100, tol=1e-3)
+result = model.fit(X, max_iter=100)
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
 fitted = result.model
-
-print(f"converged: {result.converged} in {result.n_iter} iters")
 ```
 
-The fit comes back inside an `EMResult`; `result.model` is the trained
-distribution. Everything you would expect is one call away:
+Check the `EMResult` before using the model. A failed step leaves the last finite model in `result.model`.
+If the iteration budget runs out, all three flags can be false.
+
+`log_prob` takes one observation. Use `vmap` to evaluate every row of `X`.
 
 ```{code-cell} python
-# Log-density on a batch (the core acts on one observation; vmap to batch)
 log_p = jax.vmap(fitted.log_prob)(X)
-
-print("mean:\n", fitted.mean())
-print("covariance:\n", fitted.cov())
-print("mean log-likelihood:", float(fitted.marginal_log_likelihood(X)))
-
-# Draw fresh samples from the fitted model
+print("Mean log-likelihood", log_p.mean())
+print("Mean", fitted.mean())
+print("Scatter", fitted.sigma())
+print("Covariance", fitted.cov())
 samples = fitted.rvs(5, seed=1)
-print("samples shape:", samples.shape)
 ```
 
-That is the entire workflow: **`default_init` → `fit` → use the model**. Swap
-`GeneralizedHyperbolic` for any other family (`VarianceGamma`,
-`NormalInverseGaussian`, …) and the code is identical.
+`sigma()` returns the finite, positive definite scatter matrix $\Sigma$.
+In a {doc}`GH mixture <../theory/gh>`, the conditional covariance given the mixing variable $Y$ is $Y\Sigma$.
+With skew vector $\gamma$ and finite mixing moments, `cov()` gives the marginal covariance
+
+$$
+\mathrm{Cov}(X) = E[Y]\Sigma + \mathrm{Var}(Y)\gamma\gamma^\top.
+$$
+
+## Fit and project a Student-t model
+
+For the symmetric {doc}`Student-t <../distributions/student_t>`, $\gamma=0$.
+With $\nu>2$ degrees of freedom, the covariance is $\nu\Sigma/(\nu-2)$.
+For $0<\nu\le2$, no finite covariance exists and `cov()` returns $+\infty$.
+
+`project(w)` gives the `UnivariateStudentT` distribution of $w^\top X$.
+Use `ppf` to find its fifth percentile and `cdf` to check the probability.
+
+```{code-cell} python
+from normix import StudentT
+
+t = StudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
+X = t.rvs(256, seed=7)
+result = StudentT.default_init(X).fit(X)
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
+
+w = jnp.array([0.75, 0.25])
+projected = result.model.project(w)
+q = projected.ppf(0.05)
+assert jnp.isclose(projected.cdf(q), 0.05)
+print(q, projected.log_prob(q))
+```
 
 ## Where to next
 

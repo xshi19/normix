@@ -31,7 +31,7 @@ Generalized Inverse Gaussian (GIG) distribution as an exponential family.
 - :math:`a \\to 0,\\; p < 0`: GIG → :math:`\\mathrm{InvGamma}(-p,\\; b/2)`
 - :math:`p = -1/2`: GIG → InverseGaussian
 
-**η→θ rescaling** (reduces Fisher condition number):
+**η→θ rescaling** (balances the forward and inverse moments):
 
 .. math::
 
@@ -39,8 +39,8 @@ Generalized Inverse Gaussian (GIG) distribution as an exponential family.
     \\tilde{\\eta} = \\bigl(\\eta_1 + \\tfrac{1}{2}\\log(\\eta_2/\\eta_3),\\;
     \\sqrt{\\eta_2\\eta_3},\\; \\sqrt{\\eta_2\\eta_3}\\bigr)
 
-Solve :math:`\\tilde{\\eta} \\to \\tilde{\\theta}` with symmetric GIG
-(:math:`\\tilde{a} = \\tilde{b}`), then unscale.
+Solve for :math:`\\tilde{\\theta}` at :math:`\\tilde{\\eta}`, then unscale.
+The rates :math:`\\tilde{a} = a/s` and :math:`\\tilde{b} = bs` can differ.
 
 **Log-Partition Triad Overrides:**
 

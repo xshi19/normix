@@ -19,8 +19,7 @@ x^{\alpha-1} e^{-\beta x}, \qquad x > 0.
 $$
 
 It is the $b \to 0$ limit of the {doc}`GIG <gig>` and, as a subordinator, gives
-rise to the {doc}`VarianceGamma <variance_gamma>` mixture. All moments and the
-MLE are closed-form.
+rise to the {doc}`VarianceGamma <variance_gamma>` mixture. All positive moments exist.
 
 ## Density gallery
 
@@ -66,20 +65,22 @@ statistic $t(x) = [\log x,\; x]$:
 | Expectation $\eta = \nabla\psi$ | $[\,\psi(\alpha) - \log\beta,\; \alpha/\beta\,] = (\mathbb{E}[\log X],\; \mathbb{E}[X])$ |
 
 where $\psi$ is the digamma function. The $\eta \mapsto \theta$ inversion is a
-scalar Newton solve on the digamma equation (closed-form).
+scalar Newton solve on the digamma equation.
 
 ## Quick usage
 
 ```{code-cell} python
-gamma = Gamma(alpha=jnp.array(2.5), beta=jnp.array(1.5))
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import Gamma
 
-print("mean/var/std:", float(gamma.mean()), float(gamma.var()), float(gamma.std()))
-print("cdf(2.0):    ", float(gamma.cdf(jnp.array(2.0))))
-print("5% quantile: ", float(gamma.ppf(jnp.array(0.05))))
-
-samples = gamma.rvs(10_000, seed=0)
-fitted = Gamma.fit_mle(samples)            # moment-matching MLE
-print("fit (a,b):   ", float(fitted.alpha), float(fitted.beta))
+gamma = Gamma(alpha=2.5, beta=1.5)
+samples = gamma.rvs(512, seed=0)
+fit = Gamma.fit_mle(samples)
+print("Fitted parameters", fit.alpha, fit.beta)
+print("Mean and variance", fit.mean(), fit.var())
+assert jnp.isfinite(fit.log_prob(1.0))
 ```
 
 ## See also

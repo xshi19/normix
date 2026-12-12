@@ -70,15 +70,17 @@ where $\psi$ is the digamma function.
 ## Quick usage
 
 ```{code-cell} python
-ig = InverseGamma(alpha=jnp.array(3.0), beta=jnp.array(2.0))
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import InverseGamma
 
-print("mean/var/std:", float(ig.mean()), float(ig.var()), float(ig.std()))
-print("cdf(1.0):    ", float(ig.cdf(jnp.array(1.0))))
-print("95% quantile:", float(ig.ppf(jnp.array(0.95))))
-
-samples = ig.rvs(10_000, seed=0)
-fitted = InverseGamma.fit_mle(samples)     # moment-matching MLE
-print("fit (a,b):   ", float(fitted.alpha), float(fitted.beta))
+ig = InverseGamma(alpha=3.0, beta=2.0)
+samples = ig.rvs(512, seed=0)
+fit = InverseGamma.fit_mle(samples)
+print("Fitted parameters", fit.alpha, fit.beta)
+print("Mean and variance", fit.mean(), fit.var())
+assert jnp.isfinite(fit.log_prob(1.0))
 ```
 
 ## See also

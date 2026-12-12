@@ -43,7 +43,7 @@ import jax.numpy as jnp
 import numpy as np
 import matplotlib.pyplot as plt
 
-from normix import GeneralizedHyperbolic, UnivariateGeneralizedHyperbolic
+from normix import UnivariateGeneralizedHyperbolic
 from normix.utils.plotting import set_theme
 
 set_theme()
@@ -79,6 +79,9 @@ Its natural parameters and marginal log-density are stated in
 {doc}`../theory/gh`. The EM and MCECM updates are stated in
 {doc}`../theory/em_algorithm`.
 
+`sigma()` returns the scatter matrix $\Sigma$. Given $Y$, the conditional covariance is $Y\Sigma$.
+For $a,b>0$, `cov()` returns the marginal covariance $E[Y]\Sigma+\mathrm{Var}(Y)\gamma\gamma^\top$.
+
 ## Quick usage
 
 Raw $(\gamma, \Sigma, a, b)$ are identified only up to the scale gauge
@@ -86,25 +89,24 @@ $Y \mapsto cY$ (see {doc}`../theory/em_algorithm`); compare the invariants
 $\mu$, $\gamma E[Y]$, and $E[Y]\,\Sigma$ instead.
 
 ```{code-cell} python
-mu = jnp.array([0.0, 0.0])
-gamma = jnp.array([0.3, -0.4])
-Sigma = jnp.array([[1.0, 0.3], [0.3, 1.0]])
+import jax
+jax.config.update("jax_enable_x64", True)
+import jax.numpy as jnp
+from normix import GeneralizedHyperbolic
 
-gh = GeneralizedHyperbolic.from_classical(mu=mu, gamma=gamma, sigma=Sigma, p=-0.5, a=1.0, b=1.0)
-print("mean:", np.asarray(gh.mean()))
-print("cov:\n", np.asarray(gh.cov()))
+gh = GeneralizedHyperbolic.from_classical(
+    mu=jnp.zeros(2), gamma=jnp.array([0.3, -0.4]),
+    sigma=jnp.array([[1.0, 0.3], [0.3, 1.0]]), p=-0.5, a=1.0, b=1.0)
+X = gh.rvs(256, seed=0)
+result = GeneralizedHyperbolic.default_init(X).fit(X)
+assert bool(result.converged) and not bool(result.solver_failed) and not bool(result.diverged)
 
-X = gh.rvs(2_000, seed=0)
-# default_init warm-starts from the best of the NIG / VG / NInvG sub-model fits
-result = GeneralizedHyperbolic.default_init(X).fit(X, max_iter=50, tol=1e-3)
 fit = result.model
-ey = float(fit.joint.subordinator().mean())
-print("converged:", bool(result.converged), "n_iter:", int(result.n_iter))
-print("mu:", np.asarray(fit.mu))
-print("gamma * E[Y]:", np.asarray(fit.gamma) * ey)   # true [0.3, -0.4] (E[Y]=1)
-print("E[Y] * Sigma:\n", ey * np.asarray(fit.sigma()))
-print("mean:", np.asarray(fit.mean()))
-print("cov:\n", np.asarray(fit.cov()))
+ey = fit.subordinator().mean()
+print("Location and mean shift", fit.mu, ey * fit.gamma)
+print("Mean conditional covariance", ey * fit.sigma())
+print("Mean and covariance", fit.mean(), fit.cov())
+print("Log-density", fit.log_prob(X[0]))
 ```
 
 The $d = 1$ sibling {py:class}`~normix.distributions.generalized_hyperbolic.UnivariateGeneralizedHyperbolic`

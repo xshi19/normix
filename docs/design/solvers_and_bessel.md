@@ -150,8 +150,9 @@ s = \sqrt{\eta_2/\eta_3},\qquad
 \tilde\eta = \bigl(\eta_1 + \tfrac12\log(\eta_2/\eta_3),\,\sqrt{\eta_2\eta_3},\,\sqrt{\eta_2\eta_3}\bigr).
 $$
 
-The rescaled GIG has $\tilde a = \tilde b = \sqrt{ab}$ and a
-symmetric Fisher matrix. After solving for $\tilde\theta$:
+The rescaling balances the forward and inverse moments. The rates
+$\tilde a = a/s$ and $\tilde b = bs$ can still differ.
+We recover the original natural parameters from $\tilde\theta$ by
 
 $$
 \theta = (\tilde\theta_1,\;\tilde\theta_2/s,\;s\cdot\tilde\theta_3).
@@ -168,21 +169,21 @@ For the warm-started Newton path (`backend='jax', method='newton'`),
 the cached `_gig_jax_newton_jit` keeps a single XLA executable across
 all warm-started solves.
 
-`from_expectation` does not return a model when the free residual
-stays above `BREGMAN_INVERT_ATOL` (`10^{-5}`). The iteration stop is
-tighter (the `THETA_FLOOR` gap and `tol`). A coordinate within
-`KKT_NEAR_GAP` (`10^{-2}`) of a bound, with the gradient pointing
-out of the feasible set, is dropped for that check: a 20-step Newton
-budget on a gamma-limit GIG is already on the multiplier, and
-trust-exact status 2 stalls near `10^{-9}` with `success=False`.
-Neither is an uninverted η. `grad_norm` still stores the full
-residual, multiplier included. The same free-residual test replaces
-jaxopt's φ-gradient norm, which is the false stop on an exp bound.
-Eager calls raise `SolverDidNotConverge`. Inside `jit` the natural
-parameters are NaN. A failed CPU GH warm start raises the same
-exception. Batch EM sets `solver_failed` and keeps the last finite
-model. A non-finite JAX solve stays non-finite so EM can set
-`solver_failed`.
+The GH M-step uses the iteration budget of `GIG.from_expectation`.
+A warm start can still take many steps when a rate approaches zero in log coordinates.
+Pass `m_step_kwargs={"maxiter": 100}` to `fit` to set a separate limit for each GIG solve.
+
+JAX Newton stops at `tol` on the free residual with the strict `THETA_FLOOR` gap.
+On the CPU, SciPy's trust-exact solver tests the gradient in transformed coordinates.
+Both backends accept a strict solve or a free residual below `BREGMAN_INVERT_ATOL` ($10^{-5}$).
+The latter check drops a coordinate within `KKT_NEAR_GAP` ($10^{-2}$) of a bound if the descent direction points outside the domain.
+
+`grad_norm` still includes the bound multiplier.
+The free residual in natural coordinates determines acceptance even when the optimizer reports a different status.
+
+If the solve fails, eager calls raise `SolverDidNotConverge`.
+Inside `jit` the natural parameters are NaN.
+Batch EM handles either failure by setting `solver_failed` and keeping the last finite model.
 
 When `theta0` is **not** provided, `GeneralizedInverseGaussian.from_expectation`
 runs `solve_bregman_multistart` on the η-rescaled problem, with seeds
