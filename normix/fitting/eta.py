@@ -146,11 +146,10 @@ def _unpack_gig_eta(eta: jax.Array) -> dict[str, jax.Array]:
 class EStepResult(eqx.Module):
     r"""E-step output: aggregated :math:`\eta` and mean log-likelihood.
 
-    :math:`\ell_n` is *not* a field of :class:`NormalMixtureEta` —
-    ``affine_combine`` / shrinkage would mix it. It is computed from the
-    E-step's posterior GIG log-partition (already in
-    ``BesselMoments.log_k``) via conjugacy, with no extra Bessel calls
-    and no cache on the model.
+    Keeping :math:`\ell_n` separate from the statistics excludes it from
+    shrinkage and running averages. The GIG posterior supplies its
+    log-partition via ``BesselMoments.log_k``. Student-t reuses the
+    squared Mahalanobis distances from its inverse-gamma posterior.
     """
 
     eta: Any
@@ -181,6 +180,10 @@ class StudentTEta(eqx.Module):
     def __post_init__(self) -> None:
         self.origin = jnp.broadcast_to(jnp.asarray(self.origin, dtype=jnp.float64),
                                        jnp.shape(self.E_X_inv_Y))
+
+    def _joint_vector(self) -> jax.Array:
+        return jnp.concatenate([jnp.array([self.E_log_Y, self.E_inv_Y]),
+                                self.E_X_inv_Y, self.E_XXT_inv_Y.ravel()])
 
     def rebase(self, origin: jax.Array) -> "StudentTEta":
         """Express both location moments relative to the new origin."""
@@ -222,6 +225,11 @@ class NormalMixtureEta(eqx.Module):
     def __post_init__(self) -> None:
         self.origin = jnp.broadcast_to(jnp.asarray(self.origin, dtype=jnp.float64),
                                        jnp.shape(self.E_X))
+
+    def _joint_vector(self) -> jax.Array:
+        mixer = _pack_gig_eta(E_log_Y=self.E_log_Y, E_inv_Y=self.E_inv_Y, E_Y=self.E_Y)
+        return jnp.concatenate([mixer, jnp.ravel(self.E_X), jnp.ravel(self.E_X_inv_Y),
+                                jnp.ravel(self.E_XXT_inv_Y)])
 
     def rebase(self, origin: jax.Array) -> "NormalMixtureEta":
         r"""Express the same moments about ``origin``.

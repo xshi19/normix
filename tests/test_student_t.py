@@ -1,4 +1,5 @@
 """Dense Student-t distribution and its four-block joint exponential family."""
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -6,10 +7,12 @@ import pytest
 from scipy import special, stats
 
 from normix import (
-    InverseGamma, JointStudentT, StudentT, StudentTEta, affine_combine,
+    BatchEMFitter, IncrementalEMFitter, InverseGamma, JointStudentT, RobbinsMonroUpdate,
+    StudentT, StudentTEta, UnivariateStudentT, affine_combine, eta0_diagonal,
     kl_divergence, squared_hellinger,
 )
 from normix.fitting.em import _em_reference_eta
+from normix.utils.constants import SIGMA_REG
 from normix.fitting.eta_rules import IdentityUpdate, Shrinkage
 
 
@@ -199,7 +202,7 @@ def test_replace_and_project():
         model.replace(gamma=jnp.ones(2))
     w = jnp.array([0.2, -0.8])
     projected = updated.project(w)
-    assert type(projected) is StudentT and projected.d == 1
+    assert type(projected) is UnivariateStudentT and projected.d == 1
     ref = stats.t(df=7, loc=w @ updated.mu, scale=np.sqrt(w @ updated.sigma() @ w))
     np.testing.assert_allclose(projected.pdf(jnp.array([0.9])), ref.pdf(0.9), rtol=1e-11)
 
@@ -218,18 +221,300 @@ def test_joint_divergences(nu):
         assert jnp.isposinf(model.kl_divergence(model.to_generalized_hyperbolic(boundary_eps=1.)))
 
 
-def test_fitting_is_unavailable():
+@pytest.mark.parametrize("nu", [0.5, 1., 3.])
+def test_posterior_needs_no_forward_moment(nu):
+    model = UnivariateStudentT.from_classical(mu=1., sigma=4., nu=nu)
+    X = jnp.array([[1.], [2.], [7.]])
+    post = jax.jit(jax.vmap(model.joint.conditional_expectations))(X)
+    assert "E_Y" not in post
+    h = (nu + 1) / 2
+    b = (nu + np.array([0., .25, 9.])) / 2
+    np.testing.assert_allclose(post["E_inv_Y"], h / b, rtol=1e-13)
+    np.testing.assert_allclose(post["E_log_Y"], np.log(b) - special.digamma(h), atol=1e-13)
+    for backend in ("jax", "cpu"):
+        step = model.e_step(X, backend=backend)
+        assert isinstance(step.eta, StudentTEta)
+        assert all(np.isfinite(v).all() for v in jax.tree.leaves(step))
+        np.testing.assert_allclose(step.eta.E_log_Y, post["E_log_Y"].mean(), atol=1e-13)
+        np.testing.assert_allclose(step.log_lik, model.marginal_log_likelihood(X), atol=1e-13)
+
+
+@pytest.mark.contract
+def test_symmetric_m_step():
+    r"""Start at zero location and skew, unit scatter and :math:`\nu=3`."""
+    model = StudentT.from_classical(mu=jnp.zeros(1), sigma=jnp.eye(1), nu=3.)
+    X = jnp.array([[0.], [1.], [3.]])
+    eta = model.e_step(X).eta
+    normal = model.m_step_normal(eta)
+    np.testing.assert_allclose(normal.mu, [3/4], atol=1e-15, rtol=0)
+    np.testing.assert_allclose(normal.sigma(), [[5/6]], atol=1e-15, rtol=0)
+    assert normal.nu == 3
+    skewed = model.to_normal_inverse_gamma()
+    full = skewed.e_step(X).eta
+    np.testing.assert_allclose(full.E_Y, np.mean([3/2, 2., 6.]), rtol=1e-12)
+    unrestricted = skewed.m_step_normal(full).replace(gamma=jnp.zeros(1))
+    np.testing.assert_allclose(unrestricted.mu, [3/7], atol=1e-12)
+    np.testing.assert_allclose(unrestricted.sigma(), [[2/3 + SIGMA_REG]], atol=1e-12)
+    reciprocal_means = eqx.tree_at(lambda e: e.E_Y, full, jnp.mean(jnp.array([3/4, 1., 3.])))
+    cleared = skewed.m_step_normal(reciprocal_means).replace(gamma=jnp.zeros(1))
+    np.testing.assert_allclose(cleared.mu, [-15/22], rtol=1e-12)
+    np.testing.assert_allclose(cleared.sigma(), [[1/11 + SIGMA_REG]], rtol=1e-11)
+    updated = model.m_step(eta)
+    np.testing.assert_array_equal(updated.mu, normal.mu)
+    a = float(updated.nu / 2)
+    u = np.array([4/3, 1., 1/3])
+    target = np.log(2.) - special.digamma(2.) + np.mean(u - 1 - np.log(u))
+    np.testing.assert_allclose(np.log(a) - special.digamma(a), target, rtol=1e-12)
+
+
+@pytest.mark.parametrize("nu,d", [(2., 1), (3., 3), (5., 5), (50., 5)])
+def test_ecm_recovery_and_likelihood(nu, d):
+    model = _model(nu, d)
+    rng = np.random.default_rng(151)
+    n = 2048
+    z = rng.multivariate_normal(np.zeros(d), model.sigma(), size=n)
+    X = model.mu + z / np.sqrt(rng.chisquare(nu, (n, 1)) / nu)
+    start = StudentT.default_init(X)
+    result = start.fit(X, max_iter=400, tol=1e-8, track_ll=True)
+    assert result.converged and not result.diverged and not result.solver_failed
+    fitted = result.model
+    history = np.append(result.log_likelihoods, fitted.marginal_log_likelihood(X))
+    np.testing.assert_allclose(history[0], start.marginal_log_likelihood(X), atol=1e-12)
+    assert np.all(np.diff(history) >= -1e-12)
+    np.testing.assert_allclose(fitted.mu, model.mu, atol=0.1)
+    np.testing.assert_allclose(fitted.sigma(), model.sigma(), atol=0.15)
+    np.testing.assert_allclose(fitted.nu, nu, rtol=0.35 if nu == 50 else 0.15)
+
+
+def test_weighted_ecm_matches_repeated_rows_and_rescaling():
+    X = np.random.default_rng(3).normal(size=(16, 2))
+    weights = np.array([0, 1, 2, 3] * 4)
+
+    def fit(x, w=None):
+        start = StudentT.default_init(x, sample_weight=w)
+        return start.fit(x, sample_weight=w, max_iter=6, tol=0., track_ll=True)
+
+    repeated = fit(np.repeat(X, weights, axis=0))
+    for w in (weights, weights * 1e300):
+        actual = fit(X, w)
+        np.testing.assert_allclose(actual.log_likelihoods, repeated.log_likelihoods, atol=2e-12)
+        for a, b in zip(jax.tree.leaves(actual.model), jax.tree.leaves(repeated.model), strict=True):
+            np.testing.assert_allclose(a, b, atol=1e-11, rtol=1e-11)
+
+
+def test_translated_ecm():
     model = _model()
-    X = jnp.ones((4, model.d))
-    eta = model.compute_eta_from_model()
-    shrinkage = Shrinkage(IdentityUpdate(), None, tau=0.1)
-    for call in [lambda: model.e_step(X), lambda: model.m_step(eta),
-                 lambda: model.m_step_normal(eta), lambda: model.m_step_subordinator(eta),
-                 lambda: model.fit(X), lambda: model.fit(X, eta_update=shrinkage),
-                 lambda: model.joint.conditional_expectations(X[0]),
-                 lambda: _em_reference_eta(model)]:
-        with pytest.raises(NotImplementedError, match="StudentT"):
-            call()
+    X = jnp.asarray(np.random.default_rng(24).normal(size=(32, 2)))
+    shift = jnp.array([-1e6, 1e6])
+    far = model.replace(mu=model.mu + shift)
+    for fit in (lambda m, x: m.m_step(m.e_step(x).eta),
+                lambda m, x: m.fit(x, max_iter=5).model):
+        near_fit, far_fit = fit(model, X), fit(far, X + shift)
+        np.testing.assert_allclose(near_fit.mu, far_fit.mu - shift, rtol=0, atol=2e-10)
+        np.testing.assert_allclose(near_fit.sigma(), far_fit.sigma(), rtol=0, atol=2e-10)
+        np.testing.assert_allclose(near_fit.nu, far_fit.nu, rtol=1e-9)
+
+
+def test_model_targets_and_shrinkage():
+    model = _model(nu=0.5)
+    prior = _em_reference_eta(model)
+    assert isinstance(prior, StudentTEta)
+    np.testing.assert_allclose(prior.E_inv_Y, 1.)
+    np.testing.assert_allclose(prior.E_log_Y, np.log(.25) - special.digamma(.25), rtol=1e-13)
+    np.testing.assert_allclose(prior.E_X_inv_Y, model.mu)
+    np.testing.assert_allclose(prior.E_XXT_inv_Y, model.sigma() + jnp.outer(model.mu, model.mu))
+    target = eta0_diagonal(model, jnp.array([1., 2.]))
+    recovered = StudentT.from_expectation(target)
+    np.testing.assert_allclose(recovered.sigma(), np.diag([1., 2.]), atol=1e-12)
+    np.testing.assert_allclose(recovered.nu, model.nu, rtol=1e-11)
+    bad = StudentTEta(1., 2., jnp.ones(2), jnp.eye(2))
+    with pytest.raises(ValueError, match="same tau"):
+        Shrinkage(IdentityUpdate(), tau=bad)
+    X = np.random.default_rng(89).normal(size=(32, 2))
+    for rule in (Shrinkage(IdentityUpdate(), tau=0.3), Shrinkage(IdentityUpdate(), prior, 0.3)):
+        result = model.fit(X, nu_bounds=(0.25, 20.), eta_update=rule, max_iter=3, track_ll=True)
+        assert not result.solver_failed and not result.diverged
+        assert np.all(np.diff(result.log_likelihoods) >= 0)
+        joint = model.joint
+        penalty = joint.natural_params() @ joint.expectation_params() - joint.log_partition()
+        np.testing.assert_allclose(result.log_likelihoods[0],
+                                   model.marginal_log_likelihood(X) + 0.3 * penalty, atol=1e-12)
+
+
+def test_mcecm_refreshes_the_same_prior_for_nu():
+    model = _model(nu=3.)
+    X = np.random.default_rng(48).normal(size=(24, 2))
+    prior = _model(nu=12.).compute_eta_from_model()
+    rule = Shrinkage(IdentityUpdate(), prior, tau=1.)
+    result = model.fit(X, eta_update=rule, algorithm="mcecm", max_iter=1)
+    normal = model.m_step_normal(affine_combine(prior, model.e_step(X).eta, 0.5, 0.5))
+    expected = normal.m_step_subordinator(affine_combine(prior, normal.e_step(X).eta, 0.5, 0.5))
+    np.testing.assert_allclose(result.model.nu, expected.nu, rtol=1e-11)
+
+
+@pytest.mark.parametrize("inner,estimate", [(1, True), (2, False)])
+def test_incremental_shrinkage(inner, estimate):
+    model = _model(nu=0.5)
+    X = np.random.default_rng(34).normal(size=(28, 2))
+    results = []
+    for backend in ("jax", "cpu"):
+        fitter = IncrementalEMFitter(
+            eta_update=Shrinkage(RobbinsMonroUpdate(2.), tau=0.15),
+            max_steps=3, batch_size=10, inner_iter=inner,
+            e_step_backend=backend, m_step_backend=backend,
+            m_step_kwargs={"fit_nu": estimate},
+        )
+        result = fitter.fit(model, X, key=jax.random.key(7))
+        assert result.n_iter == 3 and np.isfinite(result.param_changes).all()
+        assert result.model.nu >= 1. if estimate else result.model.nu == 0.5
+        results.append(result.model)
+    for a, b in zip(*map(jax.tree.leaves, results), strict=True):
+        np.testing.assert_allclose(a, b, rtol=1e-11, atol=1e-12)
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_support_diagnostics():
+    X = jnp.array([[0.], [0.], [1.], [2.], [3.]])
+    weights = jnp.array([2., 2., 1., 1., 1.])
+    model = _model(nu=3., d=1)
+    with pytest.warns(UserWarning, match="rho=.*unbounded"):
+        model.fit(X, sample_weight=weights, max_iter=1)
+    model.fit(X, sample_weight=weights, fit_nu=False, max_iter=1)
+    model.fit(X, sample_weight=weights, nu_bounds=(2., 10.), max_iter=1)
+    model.fit(X[:4], max_iter=1)
+    with pytest.warns(UserWarning, match="rho="):
+        model.replace(nu=0.5).fit(X, fit_nu=False, max_iter=1)
+    with pytest.warns(UserWarning, match=r"n=2\b.*d=2\b"):
+        _model().fit(jnp.eye(2), fit_nu=False, max_iter=1)
+    model.fit(X, sample_weight=weights, max_iter=1, eta_update=Shrinkage(IdentityUpdate()))
+
+
+def test_nu_score_extremes_and_implicit_derivative():
+    model = UnivariateStudentT.from_classical(mu=0., sigma=1., nu=1e12)
+    eta = model.e_step(jnp.array([-1., 1.])).eta
+    assert eta.E_inv_Y == 1.
+    np.testing.assert_allclose(eta.E_log_Y, 1 / (1e12 + 1), rtol=1e-12)
+    free = model.m_step_subordinator(eta, nu_bounds=(1., 2e12))
+    np.testing.assert_allclose(free.nu, 1e12 + 1, rtol=2e-12)
+    small = model.replace(nu=1e-12)
+    np.testing.assert_allclose(small.e_step(jnp.zeros(2)).eta.E_log_Y,
+                               np.log(5e-13) - special.digamma((1 + 1e-12) / 2), rtol=1e-12)
+
+    def solve(target):
+        stats = eqx.tree_at(lambda e: e.E_log_Y, eta, target)
+        return model.m_step_subordinator(stats).nu
+
+    t = 3.5
+    nu, grad = jax.jit(jax.value_and_grad(solve))(np.log(t) - special.digamma(t))
+    np.testing.assert_allclose(nu, 2*t, rtol=1e-11)
+    np.testing.assert_allclose(grad, 2 / (1/t - special.polygamma(1, t)), rtol=1e-10)
+    assert solve(0.) == 200.
+    assert jax.grad(solve)(0.) == 0.
+
+
+def test_weighted_jit_with_masked_outlier():
+    model = _model(nu=1.)
+    X = jnp.array([[1., 0.], [0., -1.], [-2., 0.], [1e200, -1e200]])
+    weights = jnp.array([1., 1., 1., 0.])
+
+    def update(x, w):
+        step = model.e_step(x, sample_weight=w)
+        return model.m_step(step.eta), step.log_lik
+
+    actual = jax.jit(update)(X, weights)
+    expected = update(X[:-1], None)
+    for a, b in zip(jax.tree.leaves(actual), jax.tree.leaves(expected), strict=True):
+        np.testing.assert_allclose(a, b, atol=2e-12)
+
+
+def test_nu_bounds_and_fixed_nu():
+    X = np.random.default_rng(22).normal(size=(256, 2))
+    model = StudentT.default_init(X, nu=0.5)
+    fixed = model.fit(X, fit_nu=False, max_iter=4)
+    assert fixed.model.nu == 0.5 and fixed.nu_bound is None
+    bounded = model.fit(X, nu_bounds=(1., 4.), max_iter=20)
+    assert bounded.model.nu == 4. and bounded.nu_bound == "upper"
+    heavy = model.fit(X * 100, nu_bounds=(3., 10.), max_iter=1)
+    assert heavy.model.nu == 3. and heavy.nu_bound == "lower"
+    assert model.m_step_subordinator(_model(nu=500.).compute_eta_from_model()).nu == 200.
+    assert model.m_step_subordinator(model.compute_eta_from_model()).nu == 1.
+    for bounds in [(0., 2.), (10., 1.), (1., np.inf)]:
+        with pytest.raises(ValueError, match="nu_bounds"):
+            model.fit(X, nu_bounds=bounds)
+
+
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("inner", [None, 1, 2])
+def test_failed_solve_retains_previous_model(backend, inner):
+    model = _model()
+    X = np.random.default_rng(73).normal(size=(16, 2))
+    kwargs = dict(m_step_backend=backend, m_step_kwargs={"maxiter": 0})
+    if inner is None:
+        result = BatchEMFitter(max_iter=4, track_ll=True, **kwargs).fit(model, X)
+        assert np.isnan(result.log_likelihoods[0])
+    else:
+        fitter = IncrementalEMFitter(max_steps=2, batch_size=8, inner_iter=inner, **kwargs)
+        result = fitter.fit(model, X, key=jax.random.key(1))
+    assert result.solver_failed and not result.converged and not result.diverged
+    assert result.n_iter == 1
+    for a, b in zip(jax.tree.leaves(result.model), jax.tree.leaves(model), strict=True):
+        np.testing.assert_allclose(a, b, atol=1e-15)
+
+
+@pytest.mark.parametrize("nu", [0.5, 1., 3., 30.])
+def test_univariate_vs_scipy(nu):
+    model = UnivariateStudentT.from_classical(mu=-0.3, sigma=4., nu=nu)
+    ref = stats.t(nu, loc=-0.3, scale=2.)
+    q = jnp.array([1e-12, 1e-8, .001, .1, .25, .5, .8, .999, 1-1e-8, 1-1e-12])
+    x = model.ppf(q)
+    np.testing.assert_allclose(x, ref.ppf(q), rtol=1e-10, atol=1e-13)
+    np.testing.assert_allclose(model.cdf(x), ref.cdf(x), rtol=2e-12)
+    np.testing.assert_allclose(model.cdf(x), q, rtol=2e-12)
+    np.testing.assert_allclose(jax.vmap(model.log_prob)(x), ref.logpdf(x), atol=1e-12)
+    np.testing.assert_allclose(jax.vmap(model.pdf)(x), ref.pdf(x), rtol=1e-12)
+
+
+def test_univariate_jit_and_grad():
+    model = UnivariateStudentT.from_classical(mu=0., sigma=4., nu=0.5)
+    q = jnp.array([1e-12, 0.1, 0.5, 0.9, 1-1e-12])
+    x = jax.jit(UnivariateStudentT.ppf)(model, q)
+    pdf = stats.t.pdf(x, df=.5, scale=2.)
+    dx = jax.jit(jax.vmap(jax.grad(model.cdf)))(x)
+    dq = jax.jit(jax.vmap(jax.grad(model.ppf)))(q)
+    np.testing.assert_allclose(dx, pdf, rtol=1e-11)
+    np.testing.assert_allclose(dq, 1 / pdf, rtol=1e-11)
+    for fn, point, reference in [(UnivariateStudentT.cdf, 1., stats.t.cdf),
+                                 (UnivariateStudentT.ppf, .9, stats.t.ppf)]:
+        grad = jax.grad(fn)(model, point)
+        step = 1e-5
+        diff = (reference(point, .5+step, scale=2.) - reference(point, .5-step, scale=2.))
+        np.testing.assert_allclose(grad.nu, diff / (2*step), rtol=1e-7)
+
+
+def test_univariate_limits_mask_gradients():
+    model = UnivariateStudentT.from_classical(mu=-0.3, sigma=2., nu=1.)
+    for fn, xs, expected in [(UnivariateStudentT.log_prob, [-np.inf, np.inf], [-np.inf, -np.inf]),
+                             (UnivariateStudentT.cdf, [-np.inf, np.inf], [0., 1.]),
+                             (UnivariateStudentT.ppf, [-1., 0., 1., 2.], [np.nan, -np.inf, np.inf, np.nan])]:
+        values, grads = jax.vmap(jax.value_and_grad(fn, (0, 1)), in_axes=(None, 0))(model, jnp.array(xs))
+        np.testing.assert_array_equal(values, expected)
+        for leaf in jax.tree.leaves(grads):
+            np.testing.assert_array_equal(leaf, 0.)
+
+
+def test_univariate_fit_and_moments():
+    model = UnivariateStudentT.from_classical(mu=[1.], sigma=[2.], nu=6.)
+    assert model.mean() == 1. and model.skewness() == 0. and model.kurtosis() == 3.
+    np.testing.assert_allclose([model.var(), model.std()], [3., np.sqrt(3.)])
+    X = model.rvs(1024, seed=15)
+    assert X.shape == (1024,)
+    assert model.sample(jax.random.key(1), (2, 3)).shape == (2, 3)
+    fitted = UnivariateStudentT.default_init(X, nu=6.).fit(X, fit_nu=False).model
+    assert isinstance(fitted, UnivariateStudentT)
+    np.testing.assert_allclose(fitted.mean(), 1., atol=0.15)
+    np.testing.assert_allclose(fitted.var(), 3., rtol=0.2)
+    with pytest.raises(ValueError, match="d=1"):
+        UnivariateStudentT(_model().joint)
 
 
 @pytest.mark.parametrize("y", [0.0, -1.5])

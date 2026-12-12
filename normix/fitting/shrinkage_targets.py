@@ -3,8 +3,7 @@ Shrinkage target builders for penalised EM.
 
 The :class:`~normix.fitting.eta_rules.Shrinkage` combinator pulls the
 running expectation parameters toward a prior :math:`\eta_0`. The helpers
-below construct that prior from a fitted (or moment-initialised)
-:class:`~normix.mixtures.marginal.NormalMixture`, optionally substituting
+below construct that prior from a marginal model, optionally substituting
 a custom dispersion :math:`\Sigma_0`.
 
 Per :doc:`/theory/shrinkage` (Shrunk Sufficient Statistics), the
@@ -23,28 +22,21 @@ prior expectation parameters are
            + \mu_0\gamma_0^\top + \gamma_0\mu_0^\top.
 
 The constructors return exact moments, including :math:`+\infty` for
-nonexistent moments. Full-covariance models return a six-field
-:class:`~normix.fitting.eta.NormalMixtureEta`. The Σ-only variants reuse
-the model's own :math:`(\mu, \gamma, p, a, b)` to fill the other five
-fields, keeping the public contract simple ("``eta0`` is always a full
-prior") while the user's per-field ``tau`` selects which fields are
-actually shrunk.
+nonexistent moments. :class:`~normix.distributions.student_t.StudentT`
+uses :class:`~normix.fitting.eta.StudentTEta` with only
+:math:`s_3,s_1,s_5,s_6`. All four moments exist for every :math:`\nu>0`.
+The dispersion variants change only :math:`s_6`. Per-field ``tau`` selects
+which statistics to shrink.
 """
 from __future__ import annotations
-
-from typing import TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
 
 from normix.distributions.gamma import Gamma
 from normix.distributions.inverse_gamma import InverseGamma
-from normix.fitting.eta import NormalMixtureEta
-from normix.mixtures.factor import FactorNormalMixture
-from normix.mixtures.marginal import NormalMixture
-
-if TYPE_CHECKING:  # pragma: no cover
-    from normix.mixtures.marginal import MarginalMixture
+from normix.fitting.eta import NormalMixtureEta, StudentTEta
+from normix.mixtures.marginal import MarginalMixture, _FullCovarianceMixture
 
 
 __all__ = [
@@ -55,17 +47,14 @@ __all__ = [
 ]
 
 
-def _em_reference_eta(model: "MarginalMixture") -> NormalMixtureEta:
+def _em_reference_eta(model: MarginalMixture) -> NormalMixtureEta | StudentTEta:
     """Build the running-state or shrinkage reference at the model's own shape."""
     if isinstance(model.subordinator(), (Gamma, InverseGamma)):
-        if not isinstance(model, (NormalMixture, FactorNormalMixture)):
-            raise NotImplementedError(
-                f"EM reference for {type(model).__name__} is not yet supported.")
         return model._prior_eta(model.sigma(), em_reference=True)
     return model.compute_eta_from_model()
 
 
-def eta0_from_model(model: "MarginalMixture") -> NormalMixtureEta:
+def eta0_from_model(model: MarginalMixture) -> NormalMixtureEta | StudentTEta:
     r"""Prior :math:`\eta_0` equal to the model's current expectation parameters.
 
     Equivalent to ``model.compute_eta_from_model()``, including :math:`+\infty`
@@ -79,16 +68,16 @@ def eta0_from_model(model: "MarginalMixture") -> NormalMixtureEta:
 
     Returns
     -------
-    NormalMixtureEta
+    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta
         Expectation pytree with an explicit origin and the model's statistic layout.
     """
     return model.compute_eta_from_model()
 
 
 def eta0_with_sigma(
-    model: "NormalMixture",
+    model: _FullCovarianceMixture,
     Sigma0: jax.Array,
-) -> NormalMixtureEta:
+) -> NormalMixtureEta | StudentTEta:
     r"""Prior :math:`\eta_0` reusing model parameters with a custom :math:`\Sigma_0`.
 
     Substitutes ``Sigma0`` for the model's covariance in the
@@ -99,42 +88,40 @@ def eta0_with_sigma(
 
     Parameters
     ----------
-    model : NormalMixture
-        Source model; provides :math:`(\mu, \gamma, p, a, b)`.
+    model : MarginalMixture
+        Full-covariance or univariate source model.
     Sigma0 : jax.Array
         Prior dispersion to embed in :math:`s_6`, shape :math:`(d, d)`.
         Must be positive semi-definite (not checked).
 
     Returns
     -------
-    NormalMixtureEta
-        Six-statistic expectation pytree with an explicit origin with ``E_XXT_inv_Y`` rebuilt from
-        ``Sigma0``.
+    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta
+        Expectation pytree with ``E_XXT_inv_Y`` rebuilt from ``Sigma0``.
     """
-    from normix.mixtures.marginal import NormalMixture
-    if not isinstance(model, NormalMixture):
+    if not isinstance(model, _FullCovarianceMixture):
         raise TypeError("Dispersion-substitution targets require a full or univariate mixture")
     Sigma0 = jnp.asarray(Sigma0, dtype=jnp.float64)
     return model._prior_eta(Sigma0, group_cross=False)
 
 
 def eta0_isotropic(
-    model: "NormalMixture",
+    model: _FullCovarianceMixture,
     sigma2: float,
-) -> NormalMixtureEta:
+) -> NormalMixtureEta | StudentTEta:
     r"""Prior with an isotropic dispersion :math:`\Sigma_0 = \sigma^2 I_d`.
 
     Parameters
     ----------
-    model : NormalMixture
-        Source model; provides :math:`(\mu, \gamma, p, a, b)`.
+    model : MarginalMixture
+        Full-covariance or univariate source model.
     sigma2 : float
         Common variance for the isotropic prior. Must be positive.
 
     Returns
     -------
-    NormalMixtureEta
-        Six-statistic expectation pytree with an explicit origin.
+    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta
+        Expectation pytree with an explicit origin.
     """
     d = model.d
     Sigma0 = jnp.asarray(sigma2, dtype=jnp.float64) * jnp.eye(d, dtype=jnp.float64)
@@ -142,23 +129,23 @@ def eta0_isotropic(
 
 
 def eta0_diagonal(
-    model: "NormalMixture",
+    model: _FullCovarianceMixture,
     diag: jax.Array,
-) -> NormalMixtureEta:
+) -> NormalMixtureEta | StudentTEta:
     r"""Prior with a diagonal dispersion :math:`\Sigma_0 = \mathrm{diag}(\text{diag})`.
 
     Parameters
     ----------
-    model : NormalMixture
-        Source model; provides :math:`(\mu, \gamma, p, a, b)`.
+    model : MarginalMixture
+        Full-covariance or univariate source model.
     diag : jax.Array
         Diagonal entries of :math:`\Sigma_0`, shape :math:`(d,)`. Must be
         positive.
 
     Returns
     -------
-    NormalMixtureEta
-        Six-statistic expectation pytree with an explicit origin.
+    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta
+        Expectation pytree with an explicit origin.
     """
     diag = jnp.asarray(diag, dtype=jnp.float64)
     Sigma0 = jnp.diag(diag)

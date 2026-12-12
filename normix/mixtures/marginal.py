@@ -974,31 +974,8 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
 # ============================================================================
 
 
-class _UnivariateNormalMixtureMixin:
-    r"""Common 1-D surface for ``Univariate*`` marginal-mixture classes.
-
-    Subclasses use multiple inheritance with their multivariate parent
-    (e.g. ``class UnivariateVarianceGamma(_UnivariateNormalMixtureMixin,
-    VarianceGamma)``). Provides:
-
-    - d=1 validation in ``__init__``;
-    - ``cdf`` / ``ppf`` via :func:`build_pinv_table`;
-    - scalar ``mean``, ``var``, ``std``, ``log_prob``, ``pdf``;
-    - ``(n,)``-shaped ``rvs``.
-
-    EM machinery (``e_step``, ``m_step``, ``from_expectation``,
-    ``replace``, ``fit``, regularisation) is inherited unchanged because
-    the underlying joint is still a 1-D :class:`JointNormalMixture`.
-
-    The PINV grid is centred at the marginal mean, or at :math:`\mu` when
-    the mean does not exist. Its body width is
-    :math:`\sigma\sqrt{y_0} + |\gamma|y_0`, where
-    :math:`y_0 = \exp(E[\log Y])` is the geometric mean of the mixing variable
-    clipped to the float64 normal range. For Gamma mixing with finite :math:`E[Y]`,
-    the Gaussian width is at least :math:`\sigma\sqrt{E[Y]/(-2\log\epsilon)}`.
-    At this width the Gaussian density one RMS displacement :math:`\sigma\sqrt{E[Y]}`
-    from the centre is machine epsilon times its peak.
-    """
+class _UnivariateMixtureMixin:
+    """Scalar observations, moments and samples for a one-dimensional joint law."""
 
     def __init__(self, joint):
         if int(joint.mu.shape[0]) != 1:
@@ -1011,44 +988,9 @@ class _UnivariateNormalMixtureMixin:
         return self._joint.mu[0]
 
     @property
-    def _gamma_scalar(self) -> jax.Array:
-        return self._joint.gamma[0]
-
-    @property
     def _sigma_scalar(self) -> jax.Array:
         r"""Scalar :math:`\sigma = \sqrt{\Sigma}` (Cholesky diagonal for :math:`d=1`)."""
         return self._joint.L_Sigma[0, 0]
-
-    def _pinv_grids(self) -> tuple[jax.Array, jax.Array]:
-        log_kernel = lambda w: self.log_prob(jnp.atleast_1d(w))
-        m = self.mean()
-        anchor = jnp.where(jnp.isfinite(m), m, self._mu_scalar)
-        E_log_Y, _, E_Y = self._subordinator_expectations()
-        finfo = jnp.finfo(jnp.float64)
-        y0 = jnp.exp(jnp.clip(E_log_Y, jnp.log(finfo.tiny), jnp.log(finfo.max)))
-        gamma_mixing = self.subordinator().to_gig().b == 0
-        mean_y = jnp.where(gamma_mixing & jnp.isfinite(E_Y), E_Y, 0.)
-        width = self._sigma_scalar * jnp.sqrt(jnp.maximum(y0, mean_y / (-2 * jnp.log(finfo.eps))))
-        gamma_abs = jnp.abs(self._gamma_scalar)
-        scale = width + jnp.where(gamma_abs == 0, 0., gamma_abs * y0)
-        return build_pinv_table(log_kernel, anchor, scale=scale)
-
-    def quantile_table(self) -> QuantileTable:
-        r"""Frozen PINV table for amortised :meth:`cdf` / :meth:`ppf` / sampling.
-
-        Per-call :meth:`cdf` / :meth:`ppf` rebuild the table; hold the return
-        value when evaluating many quantiles at fixed parameters.
-        """
-        u_grid, x_grid = self._pinv_grids()
-        return QuantileTable(u_grid=u_grid, x_grid=x_grid)
-
-    def cdf(self, x: jax.Array) -> jax.Array:
-        r"""CDF :math:`F(x)` via PINV lookup."""
-        return self.quantile_table().cdf(x)
-
-    def ppf(self, q: jax.Array) -> jax.Array:
-        r"""Quantile function :math:`F^{-1}(q)` via PINV lookup."""
-        return self.quantile_table().ppf(q)
 
     def mean(self) -> jax.Array:
         r"""Scalar :math:`E[X]` (unwraps the parent's ``(1,)`` return)."""
@@ -1090,3 +1032,65 @@ class _UnivariateNormalMixtureMixin:
     def pdf(self, x: jax.Array) -> jax.Array:
         r"""Marginal density :math:`f(x)`."""
         return jnp.exp(self.log_prob(x))
+
+
+class _UnivariateNormalMixtureMixin(_UnivariateMixtureMixin):
+    r"""Common 1-D surface for ``Univariate*`` marginal-mixture classes.
+
+    Subclasses use multiple inheritance with their multivariate parent
+    (e.g. ``class UnivariateVarianceGamma(_UnivariateNormalMixtureMixin,
+    VarianceGamma)``). Provides:
+
+    - d=1 validation in ``__init__``;
+    - ``cdf`` / ``ppf`` via :func:`build_pinv_table`;
+    - scalar ``mean``, ``var``, ``std``, ``log_prob``, ``pdf``;
+    - ``(n,)``-shaped ``rvs``.
+
+    EM machinery (``e_step``, ``m_step``, ``from_expectation``,
+    ``replace``, ``fit``, regularisation) is inherited unchanged because
+    the underlying joint is still a 1-D :class:`JointNormalMixture`.
+
+    The PINV grid is centred at the marginal mean, or at :math:`\mu` when
+    the mean does not exist. Its body width is
+    :math:`\sigma\sqrt{y_0} + |\gamma|y_0`, where
+    :math:`y_0 = \exp(E[\log Y])` is the geometric mean of the mixing variable
+    clipped to the float64 normal range. For Gamma mixing with finite :math:`E[Y]`,
+    the Gaussian width is at least :math:`\sigma\sqrt{E[Y]/(-2\log\epsilon)}`.
+    At this width the Gaussian density one RMS displacement :math:`\sigma\sqrt{E[Y]}`
+    from the centre is machine epsilon times its peak.
+    """
+
+    @property
+    def _gamma_scalar(self) -> jax.Array:
+        return self._joint.gamma[0]
+
+    def _pinv_grids(self) -> tuple[jax.Array, jax.Array]:
+        log_kernel = lambda w: self.log_prob(jnp.atleast_1d(w))
+        m = self.mean()
+        anchor = jnp.where(jnp.isfinite(m), m, self._mu_scalar)
+        E_log_Y, _, E_Y = self._subordinator_expectations()
+        finfo = jnp.finfo(jnp.float64)
+        y0 = jnp.exp(jnp.clip(E_log_Y, jnp.log(finfo.tiny), jnp.log(finfo.max)))
+        gamma_mixing = self.subordinator().to_gig().b == 0
+        mean_y = jnp.where(gamma_mixing & jnp.isfinite(E_Y), E_Y, 0.)
+        width = self._sigma_scalar * jnp.sqrt(jnp.maximum(y0, mean_y / (-2 * jnp.log(finfo.eps))))
+        gamma_abs = jnp.abs(self._gamma_scalar)
+        scale = width + jnp.where(gamma_abs == 0, 0., gamma_abs * y0)
+        return build_pinv_table(log_kernel, anchor, scale=scale)
+
+    def quantile_table(self) -> QuantileTable:
+        r"""Frozen PINV table for amortised :meth:`cdf` / :meth:`ppf` / sampling.
+
+        Per-call :meth:`cdf` / :meth:`ppf` rebuild the table; hold the return
+        value when evaluating many quantiles at fixed parameters.
+        """
+        u_grid, x_grid = self._pinv_grids()
+        return QuantileTable(u_grid=u_grid, x_grid=x_grid)
+
+    def cdf(self, x: jax.Array) -> jax.Array:
+        r"""CDF :math:`F(x)` via PINV lookup."""
+        return self.quantile_table().cdf(x)
+
+    def ppf(self, q: jax.Array) -> jax.Array:
+        r"""Quantile function :math:`F^{-1}(q)` via PINV lookup."""
+        return self.quantile_table().ppf(q)

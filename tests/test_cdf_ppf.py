@@ -5,7 +5,7 @@ Covers:
 
 - Univariate subordinator distributions: analytical ppf (Gamma, InverseGamma)
   vs ``scipy.stats``; PINV-backed ppf (InverseGaussian, GIG) vs ``scipy.stats``.
-- Univariate marginal mixtures (``UnivariateVarianceGamma``,
+- Univariate marginal mixtures (``UnivariateStudentT``, ``UnivariateVarianceGamma``,
   ``UnivariateNormalInverseGamma``, ``UnivariateNormalInverseGaussian``,
   ``UnivariateGeneralizedHyperbolic``): cdf is monotone, ``ppf(cdf(x)) ≈ x``,
   and ``cdf(ppf(q)) ≈ q``.
@@ -19,7 +19,7 @@ from scipy import stats
 from normix import (
     Gamma, InverseGamma, InverseGaussian, GIG,
     UnivariateVarianceGamma,
-    UnivariateNormalInverseGamma,
+    UnivariateNormalInverseGamma, UnivariateStudentT,
     UnivariateNormalInverseGaussian,
     UnivariateGeneralizedHyperbolic,
 )
@@ -170,6 +170,7 @@ def _univariate_models():
             mu=0.0, gamma=0.3, sigma=1.0, alpha=2.0, beta=1.0)),
         ("NInvG", UnivariateNormalInverseGamma.from_classical(
             mu=0.0, gamma=0.0, sigma=1.0, alpha=3.0, beta=1.0)),
+        ("StudentT", UnivariateStudentT.from_classical(mu=0.1, sigma=1.2, nu=3.0)),
         ("NIG", UnivariateNormalInverseGaussian.from_classical(
             mu=0.0, gamma=0.2, sigma=1.0, mu_ig=1.0, lam=1.5)),
         ("GH", UnivariateGeneralizedHyperbolic.from_classical(

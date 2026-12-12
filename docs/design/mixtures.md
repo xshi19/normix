@@ -89,9 +89,10 @@ class MarginalMixture(eqx.Module):
     def fit(self, X, **kw) -> "EMResult": ...
 ```
 
-The fitters use this interface for `NormalMixture` and `FactorNormalMixture`.
-`StudentT` shares the dense distribution methods. Its fitting hooks raise
-`NotImplementedError`.
+The fitters use this interface for `NormalMixture`, `FactorNormalMixture`,
+and `StudentT`. The {ref}`Student-t update <student-t-ecm>` fixes skew at zero
+and keeps the inverse-gamma shape and rate equal. It needs only four
+expectation blocks, all finite even for the Cauchy law.
 
 On `NormalMixture`, `joint_entropy`, `joint_varentropy` and `joint_renyi`
 describe the observation and its mixing variable together. The joint

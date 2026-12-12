@@ -77,7 +77,14 @@ for differentiation (JEF-1). Divergences use the exact GH embedding
 and the NInvG tail split (DEC-1). See `tests/test_student_t.py`.
 
 Revisit sharing when another family needs the same four-block statistic.
-This decision leaves factor storage and fitting unchanged.
+Factor storage and fitting stay unchanged.
+
+The owner authorized dense ECM and the scalar subclass on 2026-12-11
+(session-reported). Estimating a free rate changes the scatter update.
+Clearing skew after an unrestricted M-step gives location $3/7$ on
+$(0,1,3)$ at zero location, unit scatter and $\nu=3$. The constrained
+maximizer is $3/4$. See `test_symmetric_m_step` in `tests/test_student_t.py`.
+Revisit acceleration if the near-Gaussian iteration count limits applications.
 
 ---
 
@@ -108,9 +115,10 @@ class MarginalMixture(eqx.Module):
     def fit(self, X, **kw) -> "EMResult": ...
 ```
 
-The fitters use this interface for `NormalMixture` and `FactorNormalMixture`.
-`StudentT` shares the dense distribution methods. Its fitting hooks raise
-`NotImplementedError`.
+The fitters use this interface for `NormalMixture`, `FactorNormalMixture`,
+and `StudentT`. The [Student-t update](../../docs/theory/em_algorithm.md#student-t) fixes skew at zero
+and keeps the inverse-gamma shape and rate equal. It needs only four
+expectation blocks, all finite even for the Cauchy law.
 
 ---
 

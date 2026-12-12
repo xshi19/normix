@@ -51,7 +51,7 @@ from normix.distributions.variance_gamma import (
 from normix.distributions.normal_inverse_gamma import (
     NormalInverseGamma, JointNormalInverseGamma, FactorNormalInverseGamma,
     UnivariateNormalInverseGamma)
-from normix.distributions.student_t import JointStudentT, StudentT
+from normix.distributions.student_t import JointStudentT, StudentT, UnivariateStudentT
 from normix.distributions.normal_inverse_gaussian import (
     NormalInverseGaussian, JointNormalInverseGaussian,
     FactorNormalInverseGaussian, UnivariateNormalInverseGaussian)
@@ -118,6 +118,7 @@ __all__ = [
     # Univariate (d=1) marginal mixtures — scipy-style scalar API + cdf/ppf
     "UnivariateVarianceGamma",
     "UnivariateNormalInverseGamma",
+    "UnivariateStudentT",
     "UnivariateNormalInverseGaussian",
     "UnivariateGeneralizedHyperbolic",
     # Mixture distributions (joint)

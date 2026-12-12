@@ -17,7 +17,7 @@ normix/                     # JAX implementation
 │   ├── normal.py                         # MultivariateNormal(μ, L_Sigma)
 │   ├── variance_gamma.py                 # Joint + Marginal + Factor VarianceGamma
 │   ├── normal_inverse_gamma.py           # Joint + Marginal + Factor NormalInverseGamma
-│   ├── student_t.py                      # JointStudentT + StudentT
+│   ├── student_t.py                      # JointStudentT + StudentT + UnivariateStudentT
 │   ├── normal_inverse_gaussian.py        # Joint + Marginal + Factor NormalInverseGaussian
 │   └── generalized_hyperbolic.py         # Joint + Marginal + Factor GeneralizedHyperbolic
 ├── mixtures/
@@ -138,7 +138,7 @@ Each distribution stores canonical parameters as named `eqx.Module` fields. Chol
 | MultivariateNormal | `mu`, `L_Sigma` | mean, Cholesky of covariance |
 | VarianceGamma | `mu`, `gamma`, `L_Sigma`, `alpha`, `beta` | Gamma subordinator |
 | NormalInverseGamma | `mu`, `gamma`, `L_Sigma`, `alpha`, `beta` | InverseGamma subordinator |
-| StudentT | `mu`, `L_Sigma`, `nu` | InverseGamma with $\alpha=\beta=\nu/2$ |
+| StudentT, UnivariateStudentT | `mu`, `L_Sigma`, `nu` | InverseGamma with $\alpha=\beta=\nu/2$ |
 | NormalInverseGaussian | `mu`, `gamma`, `L_Sigma`, `mu_ig`, `lam` | InverseGaussian subordinator |
 | GeneralizedHyperbolic | `mu`, `gamma`, `L_Sigma`, `p`, `a`, `b` | GIG subordinator |
 
@@ -156,6 +156,7 @@ _JointLocationScaleMixture(ExponentialFamily)
 MarginalMixture(eqx.Module)              abstract; fitter contract
 ├── _FullCovarianceMixture
 │   ├── StudentT                          owns a JointStudentT
+│   │   └── UnivariateStudentT            scalar observations and quantiles
 │   └── NormalMixture                     owns a JointNormalMixture
 │       ├── VarianceGamma
 │       ├── NormalInverseGamma
@@ -285,6 +286,10 @@ from there. Never define magic numbers locally in distribution files.
 | `SIGMA_INIT_REG` | `1e-4` | Regularisation for empirical Σ during moment init |
 | `RENYI_TAYLOR_EPS` | `1e-6` | Half-width of Rényi Taylor window about α = 1 |
 | `STUDENT_T_BETALN_MIN` | `1024` | Minimum shape for the log-beta form of the Student-t gamma ratio |
+| `STUDENT_T_NU_BOUNDS` | `(1, 200)` | Default inclusive ECM bounds |
+| `STUDENT_T_DIGAMMA_MIN` | `128` | Minimum shape for the digamma gap expansion |
+| `STUDENT_T_BETA_PAIRS` | `48` | Term pairs in the incomplete beta continued fraction |
+| `STUDENT_T_PPF_STEPS` | `64` | Bisections for scalar Student-t quantiles |
 | `BESSEL_QUAD_NODES` | `192` | GL nodes for the whole-line `log_kv` kernel (two panels) |
 | `BESSEL_QUAD_LOG_DROP` | `40` | Target log-density drop at each window edge |
 | `BESSEL_WINDOW_TILT` | `2` | Largest \|k\| the window must cover |

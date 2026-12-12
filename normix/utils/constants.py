@@ -85,6 +85,18 @@ RENYI_TAYLOR_EPS: float = 1e-6
 #: Use log beta for the Student-t gamma ratio once subtraction loses precision.
 STUDENT_T_BETALN_MIN: float = 1024.0
 
+#: Inclusive bounds for estimated Student-t degrees of freedom.
+STUDENT_T_NU_BOUNDS = (1.0, 200.0)
+
+#: Above this shape the digamma expansion through order six has sub-ulp remainder.
+STUDENT_T_DIGAMMA_MIN: float = 128.0
+
+#: Pairs of terms in the Student-t incomplete beta continued fraction.
+STUDENT_T_BETA_PAIRS: int = 48
+
+#: Bisections in the inverse hyperbolic sine coordinate for Student-t quantiles.
+STUDENT_T_PPF_STEPS: int = 64
+
 # ── Bessel moment-quadrature kernel (S10) ─────────────────────────────
 
 #: Gauss–Legendre nodes per whole-line integral (two equal panels at the mode).
