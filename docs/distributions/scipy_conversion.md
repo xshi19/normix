@@ -15,7 +15,7 @@ For Gamma and Inverse Gamma, `beta` is the rate of the underlying Gamma law.
 For a univariate mixture with mixing variable $Y$, `sigma` is the scalar
 $\Sigma>0$ in $\operatorname{Var}(X\mid Y)=Y\Sigma$. For the generalized
 hyperbolic (GH) rows, set `A = a + gamma**2 / sigma`, where `a` and `b` are
-the positive GIG parameters. SciPy's mixture distributions cover only $d=1$.
+the positive GIG parameters. SciPy's GH and NIG classes cover only $d=1$.
 For a multivariate normix mixture, `model.project(w)` gives the univariate
 law of $w^\top X$ for a nonzero vector $w$, with classical parameters
 $w^\top\mu$, $w^\top\gamma$, $w^\top\Sigma w$, and the same subordinator parameters.
@@ -31,6 +31,8 @@ The conversions and limits below apply to those projected parameters.
 | `UnivariateGeneralizedHyperbolic` with `mu, gamma, sigma, p, a, b` | `stats.genhyperbolic(p=p, a=sqrt(A*b), b=gamma*sqrt(b/sigma), loc=mu, scale=sqrt(sigma*b))` |
 | `UnivariateNormalInverseGaussian` with `mu, gamma, sigma, mu_ig, lam` | Set `a = lam/mu_ig**2` and `b = lam` in the GH conversion. Use `stats.norminvgauss(a=sqrt(A*b), b=gamma*sqrt(b/sigma), loc=mu, scale=sqrt(sigma*b))`. |
 | `UnivariateNormalInverseGamma` with `mu, gamma, sigma, alpha, beta` | For $\gamma=0$, use the Student-t distribution `stats.t(df=2*alpha, loc=mu, scale=sqrt(beta * sigma / alpha))`. For $\gamma\ne0$, see the boundary below. |
+| `StudentT` with `mu, sigma, nu` | `stats.multivariate_t(loc=mu, shape=sigma, df=nu)` |
+| `UnivariateStudentT` with `mu, sigma, nu` | `stats.t(df=nu, loc=mu, scale=sqrt(sigma))` |
 | `UnivariateVarianceGamma` with `mu, gamma, sigma, alpha, beta` | SciPy has no variance-gamma class. |
 
 Since SciPy 1.15, `scipy.stats.normal_inverse_gamma` is the conjugate prior for a

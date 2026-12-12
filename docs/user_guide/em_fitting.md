@@ -41,7 +41,7 @@ On the Python loop, `SolverDidNotConverge` or `ValueError` sets that flag too.
 A failed CPU GH warm start sets `solver_failed` the same way.
 
 A non-finite normal-block update sets `diverged`.
-Each flag keeps the last finite model.
+Each flag keeps the last finite model. Incremental EM follows the same rule.
 `fit` raises `ValueError` when the sample is empty or non-finite.
 It also raises `ValueError` when a backend is not `'jax'` or `'cpu'`.
 

@@ -400,6 +400,41 @@ The scalar solve is in the
 | Variance-gamma | $(\log Y,\, Y)$ | digamma root, then $\beta = \alpha/\hat s_2$ |
 | Normal-inverse Gaussian | $(Y,\, Y^{-1})$ | closed form for $(\mu_{IG}, \lambda)$ |
 | Normal-inverse gamma | $(\log Y,\, Y^{-1})$ | digamma root, then $\beta = \alpha/\hat s_1$ |
+| Student-t | $(\log Y,\, Y^{-1})$ | bounded digamma root with $\alpha=\beta=\nu/2$ |
+
+(student-t-ecm)=
+### Student-t
+
+For {doc}`Student-t <../distributions/student_t>`, $\gamma=0$ and $\nu>0$.
+Write $h=(\nu+d)/2$ and $b_i=(\nu+q(x_i))/2$. The inverse-gamma
+posterior gives the two moments
+
+$$
+u_i=E[Y^{-1}\mid x_i]=h/b_i,\qquad
+E[\log Y\mid x_i]=\log b_i-\psi_0(h).
+$$
+
+{py:class}`~normix.fitting.eta.StudentTEta` retains $s_3,s_1,s_5,s_6$ of
+{eq}`e-step`. These expectations exist even when $E[Y\mid x_i]$ diverges.
+With skew fixed at zero, the normal equations reduce to
+
+$$
+\mu'=\frac{\sum_i\bar w_i u_i x_i}{\sum_i\bar w_i u_i},\qquad
+\Sigma'=\sum_i\bar w_i u_i(x_i-\mu')(x_i-\mu')^\top.
+$$
+
+The two conditional maximizations use the same E-step
+({ref}`MengRubin1993 <mengrubbin1993>`). For estimated degrees of
+freedom, the inverse-gamma shape and rate both equal $t=\nu'/2$.
+The score vanishes at
+
+$$
+\log t-\psi_0(t)=s_1+s_3-1
+=\log h-\psi_0(h)+\sum_i\bar w_i(u_i-1-\log u_i).
+$$
+
+The left side decreases strictly. If the root lies outside the
+permitted interval, the closer endpoint maximizes the conditional objective.
 
 ## Numerical remarks
 

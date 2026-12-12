@@ -103,7 +103,7 @@ the class as `@classmethod` or `@staticmethod`.
 | M6 | Parameter facade | `replace(**)` on `NormalMixture`; subordinator forwarders per subclass | `mixtures.md` § 4 |
 | M7 | `DispersionModel` ABC | **deferred** | Only two storage variants today — `mixtures.md` § 6.5 |
 | M8 | Convergence diagnostic on FA $F$ | Compare $\Sigma = F F^\top + \mathrm{diag}(D)$, not $(F, D)$, in `em_convergence_params()` | $F$ is gauge-only; Aitken stop is on $\ell_n$ — `em_framework.md` § 2.1 |
-| M9 | Dense Student-t | `JointStudentT` and `StudentT` share only the location and scatter machinery with the skew families. | Four finite expectation blocks for all $\nu>0$. [Decision and alternatives](mixtures.md#dense-student-t-m9). |
+| M9 | Dense Student-t | `JointStudentT` and `StudentT` share only the location and scatter machinery with the skew families. | Bounded ECM and scalar projections use four finite expectation blocks for all $\nu>0$. [Decision and alternatives](mixtures.md#dense-student-t-m9). |
 
 ### EM and η-update rules
 

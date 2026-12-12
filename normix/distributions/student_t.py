@@ -1,11 +1,14 @@
 r"""Multivariate Student-:math:`t` with a single inverse-gamma scale per observation."""
 from __future__ import annotations
 
-from math import isqrt
+import math
+import warnings
+from typing import TYPE_CHECKING
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jax.scipy.special import betaln, digamma, gammaln, polygamma
 
 from normix.distributions.generalized_hyperbolic import (
@@ -14,11 +17,109 @@ from normix.distributions.generalized_hyperbolic import (
 from normix.distributions.inverse_gamma import InverseGamma
 from normix.distributions.normal import MultivariateNormal
 from normix.distributions.normal_inverse_gamma import JointNormalInverseGamma, NormalInverseGamma
-from normix.exponential_family import _check_backend
-from normix.fitting.eta import StudentTEta, _moment_origin
+from normix.exponential_family import _check_backend, _normalize_sample_weight, _weighted_mean
+from normix.fitting.eta import EStepResult, StudentTEta, _moment_origin
+from normix.fitting.solvers import _require_solved_theta
 from normix.mixtures.joint import _JointLocationScaleMixture
-from normix.mixtures.marginal import _FullCovarianceMixture
-from normix.utils.constants import STUDENT_T_BETALN_MIN
+from normix.mixtures.marginal import _FullCovarianceMixture, _UnivariateMixtureMixin
+from normix.utils.constants import (
+    SIGMA_INIT_REG, SIGMA_REG, STUDENT_T_BETALN_MIN, STUDENT_T_BETA_PAIRS,
+    STUDENT_T_ASINH_LOG_MIN, STUDENT_T_DIGAMMA_MIN, STUDENT_T_NU_BOUNDS, STUDENT_T_PPF_STEPS,
+)
+
+if TYPE_CHECKING:
+    from normix.fitting.em import EMResult
+
+
+def _digamma_gap(t: jax.Array) -> jax.Array:
+    r"""Evaluate :math:`\log t-\psi(t)` without cancellation at large shape."""
+    large = t >= STUDENT_T_DIGAMMA_MIN
+    r = 1 / jnp.where(large, t, 1.0)
+    series = r / 2 + r**2 * (1 / 12 + r**2 * (-1 / 120 + r**2 / 252))
+    return jnp.where(large, series, jnp.log(t) - digamma(t))
+
+
+def _reciprocal_gap(u: jax.Array) -> jax.Array:
+    r"""Evaluate :math:`u-1-\log u`, including the quadratic minimum at one."""
+    v = u - 1
+    small = jnp.abs(v) < jnp.finfo(u.dtype).eps**0.25
+    z = jnp.where(small, v, 0.)
+    series = z**2 * (0.5 + z * (-1 / 3 + z / 4))
+    log_u = jnp.where(u < 0.5, jnp.log(u), jnp.log1p(jnp.where(u < 0.5, 0.0, v)))
+    return jnp.where(small, series, v - log_u)
+
+
+def _check_nu_bounds(bounds: tuple[float, float]) -> None:
+    if bounds is None or len(bounds) != 2 or not 0 < bounds[0] < bounds[1] < math.inf:
+        raise ValueError("nu_bounds must be finite, positive and strictly increasing.")
+
+
+@jax.jit
+def _solve_nu(target, lo, hi, maxiter, tol):
+    r"""Solve the decreasing score in :math:`t=\nu/2` and return the constrained residual."""
+    lo, hi = lo / 2, hi / 2
+
+    def score(t):
+        return _digamma_gap(t) - target
+
+    lower, upper = score(lo) <= 0, score(hi) >= 0
+    active = lower | upper
+    initial = jnp.clip(0.5 / jnp.where(target > 0, target, 1.), lo, hi)
+
+    def solve(f, t):
+        def cond(state):
+            i, _, _, _, residual = state
+            return (~active) & (i < maxiter) & (jnp.abs(residual) > tol * target)
+
+        def step(state):
+            i, left, right, t, residual = state
+            left = jnp.where(residual > 0, t, left)
+            right = jnp.where(residual > 0, right, t)
+            newton = t - residual / jax.grad(_digamma_gap)(t)
+            t = jnp.where((left < newton) & (newton < right), newton, (left + right) / 2)
+            return i + 1, left, right, t, f(t)
+
+        return jax.lax.while_loop(cond, step, (0, lo, hi, t, f(t)))[3]
+
+    root = jax.lax.custom_root(score, initial, solve, lambda g, y: y / g(jnp.ones_like(y)))
+    t = jnp.where(lower, lo, jnp.where(upper, hi, root))
+    residual = jnp.where(active, 0., jnp.abs(score(t)))
+    solved = (target >= 0) & jnp.isfinite(target) & (residual <= tol * target)
+    return 2 * t, residual, solved
+
+
+def _nu_from_eta(eta: StudentTEta, *, nu_bounds, backend, maxiter, tol) -> jax.Array:
+    r"""Bracket the free root using :math:`1/(2t)<\log t-\psi(t)<1/t` or use explicit bounds."""
+    target = jnp.asarray(eta.E_log_Y, dtype=jnp.float64) + (eta.E_inv_Y - 1)
+    if nu_bounds is None:
+        target = eqx.error_if(target, (target <= 0) | ~jnp.isfinite(target),
+                              "An unbounded Student-t inversion needs a positive finite score target.")
+        lo, hi = 1 / target, 2 / target
+    else:
+        _check_nu_bounds(nu_bounds)
+        lo, hi = nu_bounds
+    args = (target, lo, hi, maxiter, tol)
+    if backend == "cpu":
+        args = jax.device_put(args, jax.devices("cpu")[0])
+    nu, residual, solved = _solve_nu(*args)
+    if backend == "cpu" and not isinstance(target, jax.core.Tracer):
+        nu, solved = jax.device_put((nu, solved), target.sharding)
+    return _require_solved_theta(nu, solved & (eta.E_inv_Y > 0), grad_norm=residual)
+
+
+def _normal_params(eta: StudentTEta) -> tuple[jax.Array, jax.Array]:
+    r"""Solve the normal equations with zero skew and restore the origin."""
+    valid = eta.E_inv_Y > 0
+    for leaf in jax.tree.leaves(eta):
+        valid &= jnp.all(jnp.isfinite(leaf))
+    message = "Student-t requires finite moments and positive E[1/Y]."
+    if isinstance(valid, jax.core.Tracer):
+        eta = eqx.error_if(eta, ~valid, message)
+    elif not bool(valid):
+        raise ValueError(message)
+    offset = eta.E_X_inv_Y / eta.E_inv_Y
+    sigma = eta.E_XXT_inv_Y - jnp.outer(eta.E_X_inv_Y, offset)
+    return eta.origin + offset, (sigma + sigma.T) / 2
 
 
 class JointStudentT(_JointLocationScaleMixture):
@@ -59,7 +160,7 @@ class JointStudentT(_JointLocationScaleMixture):
     @staticmethod
     def _dimension(n: int) -> int:
         """Recover the dimension from the length of a flat parameter vector."""
-        d = (isqrt(4 * n - 7) - 1) // 2
+        d = (math.isqrt(4 * n - 7) - 1) // 2
         if d < 1 or n != 2 + d + d * d:
             raise ValueError("Expected 2 + d + d² entries for JointStudentT.")
         return d
@@ -99,18 +200,17 @@ class JointStudentT(_JointLocationScaleMixture):
         return jnp.concatenate([jnp.array([jnp.log(y), 1 / y]),
                                 MultivariateNormal.sufficient_statistics(x) / y])
 
-    def _moments(self, origin: jax.Array) -> StudentTEta:
+    def _moments(self, origin: jax.Array, sigma: jax.Array) -> StudentTEta:
         a = self.nu / 2
         mu = self.mu - origin
-        return StudentTEta(jnp.log(a) - digamma(a), jnp.ones_like(a), mu,
-                           self.sigma() + jnp.outer(mu, mu), origin=origin)
+        return StudentTEta(_digamma_gap(a), jnp.ones_like(a), mu,
+                           sigma + jnp.outer(mu, mu), origin=origin)
 
     def expectation_params(self, backend: str = "jax") -> jax.Array:
         r"""Return the four ambient blocks of :math:`E[t]` in statistic order."""
         _check_backend(backend)
-        eta = self._moments(jnp.zeros_like(self.mu))
-        return jnp.concatenate([jnp.array([eta.E_log_Y, eta.E_inv_Y]),
-                                eta.E_X_inv_Y, eta.E_XXT_inv_Y.ravel()])
+        eta = self._moments(jnp.zeros_like(self.mu), self.sigma())
+        return eta._joint_vector()
 
     def fisher_information(self, backend: str = "jax") -> jax.Array:
         r"""Return :math:`\mathrm{Cov}(t)` by conditioning on :math:`1/Y`."""
@@ -186,24 +286,24 @@ class JointStudentT(_JointLocationScaleMixture):
         return cls(normal.mu, normal.L_Sigma, nu)
 
     @classmethod
-    def from_expectation(cls, eta: StudentTEta | jax.Array, **kwargs) -> JointStudentT:
+    def from_expectation(
+        cls, eta: StudentTEta | jax.Array, *, nu_bounds: tuple[float, float] | None = None,
+        backend: str = "jax", maxiter: int = 64, tol: float = 1e-12, **kwargs,
+    ) -> JointStudentT:
         r"""Recover the joint from a ``StudentTEta`` or flat expectation vector.
 
         For :math:`a=\nu/2`, solve
         :math:`\log a-\psi_0(a)=E[\log Y]+E[1/Y]-1`
-        using the inverse-gamma solver with unit reciprocal mean.
+        on the positive line or within the supplied bounds on :math:`\nu`.
         """
+        _check_backend(backend)
         if not isinstance(eta, StudentTEta):
             eta = jnp.asarray(eta, dtype=jnp.float64)
             d = cls._dimension(eta.shape[0])
             eta = StudentTEta(eta[0], eta[1], eta[2:2 + d], eta[2 + d:].reshape(d, d))
-        gap = jnp.asarray(eta.E_log_Y, dtype=jnp.float64) + (eta.E_inv_Y - 1)
-        gap = eqx.error_if(gap, (eta.E_inv_Y <= 0) | (gap <= 0) | ~jnp.isfinite(gap),
-                           "Student-t needs positive E[1/Y] and E[log Y] + E[1/Y] > 1.")
-        mixer = InverseGamma.from_expectation(jnp.array([-1., gap]), **kwargs)
-        mu = eta.E_X_inv_Y / eta.E_inv_Y
-        sigma = eta.E_XXT_inv_Y - jnp.outer(eta.E_X_inv_Y, mu)
-        return cls.from_classical(mu=mu + eta.origin, sigma=sigma, nu=2 * mixer.alpha)
+        mu, sigma = _normal_params(eta)
+        nu = _nu_from_eta(eta, nu_bounds=nu_bounds, backend=backend, maxiter=maxiter, tol=tol)
+        return cls.from_classical(mu=mu, sigma=sigma, nu=nu)
 
     def to_joint_normal_inverse_gamma(self, *, gamma: jax.Array | None = None) -> JointNormalInverseGamma:
         r"""Embed at :math:`\alpha=\beta=\nu/2`. Nonzero ``gamma`` adds skew."""
@@ -217,7 +317,18 @@ class JointStudentT(_JointLocationScaleMixture):
             boundary_eps=boundary_eps)
 
     def conditional_expectations(self, x: jax.Array) -> dict[str, jax.Array]:
-        raise NotImplementedError("StudentT fitting is not yet supported.")
+        r"""Return the two conditional moments used by the symmetric M-step.
+
+        For :math:`q=\|L_\Sigma^{-1}(x-\mu)\|^2` the posterior is inverse gamma
+        with shape :math:`h=(\nu+d)/2` and rate :math:`b=(\nu+q)/2`.
+        The reciprocal mean :math:`h/b` and log mean :math:`\log b-\psi(h)`
+        exist for every :math:`\nu>0`.
+        """
+        z = self._standardized_residual(jnp.asarray(x, dtype=jnp.float64))
+        q = jnp.dot(z, z)
+        h = (self.nu + self.d) / 2
+        u = (self.nu + self.d) / (self.nu + q)
+        return {"E_inv_Y": u, "E_log_Y": _digamma_gap(h) - jnp.log(u), "delta2": q}
 
     def _divergence_eta(self, backend: str = "jax") -> tuple[jax.Array, jax.Array, jax.Array]:
         r"""Use the GH statistic layout with :math:`E[Y]` split off for KL."""
@@ -256,15 +367,18 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         r"""Degrees of freedom :math:`\nu`."""
         return self._joint.nu
 
+    def _log_beta(self) -> jax.Array:
+        r"""Return :math:`\log B(\nu/2,d/2)` for the density and scalar tails."""
+        a, b = self.nu / 2, self.d / 2
+        small = a < STUDENT_T_BETALN_MIN
+        shape = jnp.where(small, a, 1.)
+        return jnp.where(small, gammaln(shape) - gammaln(shape + b) + gammaln(b), betaln(a, b))
+
     def _log_normalizer(self) -> jax.Array:
         r"""Negative log-density at :math:`\mu`."""
-        a, half_d = self.nu / 2, self.d / 2
-        log_ratio = jax.lax.cond(
-            a < STUDENT_T_BETALN_MIN,
-            lambda: gammaln(a) - gammaln(a + half_d),
-            lambda: betaln(a, half_d) - gammaln(half_d),
-        )
-        return 0.5 * self.log_det_sigma() + half_d * (jnp.log(self.nu) + jnp.log(jnp.pi)) + log_ratio
+        b = self.d / 2
+        return (0.5 * self.log_det_sigma() + b * (jnp.log(self.nu) + jnp.log(jnp.pi))
+                + self._log_beta() - gammaln(b))
 
     def log_prob(self, x: jax.Array) -> jax.Array:
         r"""Evaluate the log-density at one observation :math:`x\in\mathbb R^d`.
@@ -275,9 +389,14 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
             -\tfrac d2\log(\pi\nu)-\tfrac12\log|\Sigma|
             -\tfrac{\nu+d}{2}\log(1+\|L_\Sigma^{-1}(x-\mu)\|^2/\nu).
         """
-        z = self._joint._standardized_residual(jnp.asarray(x, dtype=jnp.float64))
-        return (-self._log_normalizer()
-                - 0.5 * (self.nu + self.d) * jnp.log1p(jnp.dot(z, z) / self.nu))
+        x = jnp.asarray(x, dtype=jnp.float64)
+        infinite = jnp.any(jnp.isinf(x))
+        z = self._joint._standardized_residual(jnp.where(infinite, self.mu, x))
+        value = self._log_prob_from_delta2(jnp.dot(z, z))
+        return jnp.where(infinite, -jnp.inf, value)
+
+    def _log_prob_from_delta2(self, delta2: jax.Array) -> jax.Array:
+        return -self._log_normalizer() - (self.nu + self.d) / 2 * jnp.log1p(delta2 / self.nu)
 
     def sample(self, key: jax.Array, sample_shape: tuple[int, ...] = ()) -> jax.Array:
         """Draw observations of shape ``sample_shape + (d,)`` using a PRNG key."""
@@ -304,12 +423,12 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         excess = 6 / jnp.where(exists, self.nu - 4, 1.0)
         return jnp.full_like(self.mu, jnp.where(exists, excess, jnp.inf))
 
-    def project(self, w: jax.Array) -> StudentT:
+    def project(self, w: jax.Array) -> UnivariateStudentT:
         r"""Return the one-dimensional law of :math:`w^\top X` with scatter :math:`w^\top\Sigma w`."""
         w = jnp.asarray(w, dtype=jnp.float64)
         location = jnp.atleast_1d(w @ self.mu)
         scale = jnp.atleast_2d(jnp.linalg.norm(w @ self.L_Sigma))
-        return StudentT(JointStudentT(location, scale, self.nu))
+        return UnivariateStudentT(JointStudentT(location, scale, self.nu))
 
     def to_normal_inverse_gamma(self, *, gamma: jax.Array | None = None) -> NormalInverseGamma:
         r"""Convert with :math:`\alpha=\beta=\nu/2` and optional skew vector ``gamma``."""
@@ -322,24 +441,311 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
 
     def compute_eta_from_model(self) -> StudentTEta:
         """Return the four moments, centered when the location would obscure the scatter."""
-        return self._joint._moments(_moment_origin(self.mu, jnp.ones_like(self.nu)))
+        return self._prior_eta(self.sigma())
+
+    def _prior_eta(self, sigma, *, em_reference=False, group_cross=True) -> StudentTEta:
+        origin = _moment_origin(self.mu, jnp.ones_like(self.nu))
+        return self._joint._moments(origin, sigma)
 
     def em_convergence_params(self) -> tuple[jax.Array, jax.Array]:
         """Return the normal parameters without the subordinator."""
         return self.mu, self.L_Sigma
 
-    def fit(self, X: jax.Array, **kwargs) -> StudentT:
-        raise NotImplementedError("StudentT fitting is not yet supported.")
+    @classmethod
+    def default_init(
+        cls, X: jax.Array, *, nu: float = 8.0, sample_weight: jax.Array | None = None,
+    ) -> StudentT:
+        r"""Initialize from the sample mean and regularized population covariance.
 
-    def e_step(self, X: jax.Array, *, backend: str = "jax",
-               sample_weight: jax.Array | None = None) -> None:
-        raise NotImplementedError("StudentT fitting is not yet supported.")
+        For :math:`\nu>2`, convert the empirical covariance to scatter.
+        Otherwise use the empirical covariance as an initial scatter.
+        """
+        X = _observations(X)
+        n, d = X.shape
+        weights = _normalize_sample_weight(sample_weight, n)
+        mu = _weighted_mean(X, weights)
+        centered = X - mu
+        if weights is not None:
+            centered = jnp.where(weights[:, None] > 0, centered, 0.)
+        cov = (centered.T @ centered / n if weights is None else
+               centered.T @ (weights[:, None] * centered))
+        nu = jnp.asarray(nu, dtype=jnp.float64)
+        scale = jnp.where(nu > 2, (nu - 2) / nu, 1.)
+        return cls.from_classical(mu=mu, sigma=scale * cov + SIGMA_INIT_REG * jnp.eye(d), nu=nu)
 
-    def m_step(self, eta: StudentTEta, **kwargs) -> StudentT:
-        raise NotImplementedError("StudentT fitting is not yet supported.")
+    @classmethod
+    def from_expectation(cls, eta: StudentTEta, **kwargs) -> StudentT:
+        """Construct from the four expectation blocks of the joint law."""
+        return cls(JointStudentT.from_expectation(eta, **kwargs))
+
+    def e_step(
+        self, X: jax.Array, backend: str = "jax", *, sample_weight: jax.Array | None = None,
+    ) -> EStepResult:
+        r"""Aggregate the posterior moments and mean observed log-likelihood.
+
+        Both backends use the analytical inverse-gamma posterior. With
+        :math:`h=(\nu+d)/2` and :math:`u_i=E[1/Y_i\mid x_i]`, accumulate
+        :math:`\log h-\psi(h)+\sum_i w_i(u_i-1-\log u_i)` for the mixer score.
+        When the mean reciprocal exceeds two, average the log moments
+        directly to avoid subtracting two large quantities.
+        """
+        _check_backend(backend)
+        X = _observations(X)
+        if X.shape[1] != self.d:
+            raise ValueError(f"Expected observations with {self.d} coordinates.")
+        weights = _normalize_sample_weight(sample_weight, X.shape[0])
+        if weights is not None:
+            X = jnp.where(weights[:, None] > 0, X, self.mu)
+        post = jax.vmap(self.joint.conditional_expectations)(X)
+        u = post["E_inv_Y"]
+        inv = _weighted_mean(u, weights)
+        h = (self.nu + self.d) / 2
+        target = _digamma_gap(h) + _weighted_mean(_reciprocal_gap(u), weights)
+        log_y = jnp.where(inv > 2, _weighted_mean(post["E_log_Y"], weights), target - (inv - 1))
+        origin = _moment_origin(self.mu, inv)
+        centered = X - origin
+        weighted = (u / X.shape[0] if weights is None else weights * u)[:, None] * centered
+        eta = StudentTEta(
+            E_log_Y=log_y, E_inv_Y=inv,
+            E_X_inv_Y=weighted.sum(axis=0), E_XXT_inv_Y=centered.T @ weighted,
+            origin=origin,
+        )
+        log_lik = _weighted_mean(self._log_prob_from_delta2(post["delta2"]), weights)
+        return EStepResult(eta=eta, log_lik=log_lik)
 
     def m_step_normal(self, eta: StudentTEta) -> StudentT:
-        raise NotImplementedError("StudentT fitting is not yet supported.")
+        r"""Update location and scatter at fixed :math:`\nu`.
 
-    def m_step_subordinator(self, eta: StudentTEta, **kwargs) -> StudentT:
-        raise NotImplementedError("StudentT fitting is not yet supported.")
+        With moments about :math:`o`, the new location is
+        :math:`o+s_5/s_1` and scatter is :math:`s_6-s_5s_5^\top/s_1`.
+        Retry the Cholesky factorization with a diagonal ridge if singular.
+        """
+        mu, sigma = _normal_params(eta)
+        L = jnp.linalg.cholesky(sigma)
+        L = jax.lax.cond(jnp.all(jnp.isfinite(L)), lambda: L,
+                         lambda: jnp.linalg.cholesky(sigma + SIGMA_REG * jnp.eye(self.d)))
+        return self.replace(mu=mu, L_Sigma=L)
+
+    def m_step_subordinator(
+        self, eta: StudentTEta, *, fit_nu: bool = True,
+        nu_bounds: tuple[float, float] = STUDENT_T_NU_BOUNDS,
+        backend: str = "jax", method: str = "newton", maxiter: int = 64, tol: float = 1e-12,
+    ) -> StudentT:
+        r"""Maximize the expected inverse-gamma log-density over :math:`\nu`.
+
+        The shape and rate remain equal. A bracketed Newton step solves
+        :math:`\log t-\psi(t)=E[\log Y]+E[1/Y]-1` for :math:`t=\nu/2`.
+        The maximizer can equal either endpoint.
+        The scalar solve has no alternative methods, so ``method`` only keeps the
+        fitter call signature.
+        """
+        _check_backend(backend)
+        if not fit_nu:
+            return self
+        nu = _nu_from_eta(eta, nu_bounds=nu_bounds, backend=backend, maxiter=maxiter, tol=tol)
+        return self.replace(nu=nu)
+
+    def m_step(self, eta: StudentTEta, **kwargs) -> StudentT:
+        """Maximize both conditional objectives using one E-step."""
+        return self.m_step_normal(eta).m_step_subordinator(eta, **kwargs)
+
+    @classmethod
+    def _fit_defaults(cls) -> dict:
+        return {"m_step_backend": "jax"}
+
+    def fit(
+        self, X: jax.Array, *, sample_weight: jax.Array | None = None,
+        fit_nu: bool = True, nu_bounds: tuple[float, float] = STUDENT_T_NU_BOUNDS,
+        **fitter_kwargs,
+    ) -> EMResult:
+        r"""Fit by expectation conditional maximization starting from this model.
+
+        Parameters
+        ----------
+        X : jax.Array
+            Observations of shape ``(n, d)`` or ``(n,)`` for one dimension.
+        sample_weight : jax.Array, optional
+            Nonnegative weights of shape ``(n,)`` with positive sum.
+        fit_nu : bool
+            If false, retain the initial :math:`\nu>0` throughout.
+        nu_bounds : tuple of float
+            Inclusive bounds for estimated :math:`\nu`. Project the initial
+            value into this interval before the first E-step.
+        **fitter_kwargs
+            Additional options for :class:`~normix.fitting.em.BatchEMFitter`.
+
+        Returns
+        -------
+        EMResult
+            Fitted model and convergence diagnostics.
+        """
+        options = {"fit_nu": fit_nu, "nu_bounds": nu_bounds}
+        options.update(fitter_kwargs.pop("m_step_kwargs", None) or {})
+        return super().fit(X, sample_weight=sample_weight, m_step_kwargs=options, **fitter_kwargs)
+
+    def _prepare_fit(self, X, weights, options, *, scatter_prior):
+        estimate = options.get("fit_nu", True)
+        bounds = options.get("nu_bounds", STUDENT_T_NU_BOUNDS)
+        if estimate:
+            _check_nu_bounds(bounds)
+        nu = bounds[0] if estimate else self.nu
+        if _observations(X).shape[1] != self.d:
+            raise ValueError(f"Expected observations with {self.d} coordinates.")
+        if not scatter_prior and not any(isinstance(x, jax.core.Tracer) for x in (X, weights, nu)):
+            _, groups = np.unique(np.asarray(X), axis=0, return_inverse=True)
+            mass = np.bincount(groups.ravel(), weights=None if weights is None else np.asarray(weights))
+            rho = mass.max() / mass.sum()
+            threshold = float(nu) / (float(nu) + self.d)
+            if rho > threshold:
+                warnings.warn(
+                    f"Identical observations carry weight fraction rho={rho:.6g} > "
+                    f"nu/(nu+d)={threshold:.6g}. The Student-t likelihood is unbounded "
+                    "as scatter collapses. Consider positive scatter shrinkage.",
+                    UserWarning, stacklevel=3,
+                )
+        return self.replace(nu=jnp.clip(self.nu, *bounds)) if estimate else self
+
+    def _active_nu_bound(self, options: dict) -> str | None:
+        if options.get("fit_nu", True) and not isinstance(self.nu, jax.core.Tracer):
+            lo, hi = options.get("nu_bounds", STUDENT_T_NU_BOUNDS)
+            if float(self.nu) == lo:
+                return "lower"
+            if float(self.nu) == hi:
+                return "upper"
+        return None
+
+
+def _observations(X: jax.Array) -> jax.Array:
+    X = jnp.asarray(X, dtype=jnp.float64)
+    if X.ndim == 1:
+        X = X[:, None]
+    if X.ndim != 2 or not X.size:
+        raise ValueError("Expected a nonempty sample of shape (n, d).")
+    return X
+
+
+def _beta_fraction(a, b, x, complement):
+    r"""Denominator of the incomplete beta fraction (DLMF 8.17.23).
+
+    Evaluate backward in pairs for shape derivatives. Carry the correction
+    to one so the odd terms near :math:`-1` retain precision as :math:`x\to1`.
+    """
+    def pair(i, correction):
+        m = STUDENT_T_BETA_PAIRS - i
+        k = a + 2 * m
+        odd = complement + x * (a * (2*m + 1 - b) + m * (3*m + 2 - b)) / (k * (k + 1))
+        even = m * (b - m) * x / ((k - 1) * k)
+        return even * (1 + correction) / (odd + correction)
+
+    tail = jax.lax.fori_loop(0, STUDENT_T_BETA_PAIRS, pair, jnp.zeros_like(x))
+    return (complement + x * (1 - b) / (a + 1) + tail) / (1 + tail)
+
+
+def _log_cosh(s):
+    r"""Evaluate :math:`\log\cosh s` for :math:`s\ge 0` without overflow or cancellation."""
+    small = s < 1.
+    near = jnp.log1p(2 * jnp.sinh(jnp.where(small, s, 0.) / 2)**2)
+    far = jnp.where(small, 1., s)
+    return jnp.where(small, near, far - jnp.log(2.) + jnp.log1p(jnp.exp(-2 * far)))
+
+
+def _arcsinh_ratio(z, nu):
+    r"""Evaluate :math:`\operatorname{arcsinh}(z/\sqrt\nu)` for :math:`z\ge 0`, using the logarithmic form when the ratio overflows."""
+    ratio = z / jnp.sqrt(nu)
+    large = ratio > STUDENT_T_ASINH_LOG_MIN
+    direct = jnp.arcsinh(jnp.where(large, 1., ratio))
+    asymptotic = jnp.log(2.) + jnp.log(jnp.where(large, z, 1.)) - jnp.log(nu) / 2
+    return jnp.where(large, asymptotic, direct)
+
+
+def _scaled_sinh(s, nu):
+    r"""Evaluate :math:`\sqrt\nu\sinh s` for :math:`s\ge 0` and overflow only when the result does."""
+    small = s < 1.
+    near = jnp.sinh(jnp.where(small, s, 0.))
+    far = jnp.where(small, 1., s)
+    log_far = far - jnp.log(2.) + jnp.log1p(-jnp.exp(-2 * far))
+    return jnp.sqrt(nu) * jnp.where(small, near, jnp.exp(log_far))
+
+
+def _student_tail(s, nu, log_beta):
+    r"""Return :math:`P(T>\sqrt{\nu}\sinh s)` for :math:`s\ge 0` and standard Student :math:`T`."""
+    log_cosh = _log_cosh(s)
+    y = jnp.tanh(s)
+    body = y**2 < 3 / (nu + 5)
+    a = jnp.where(body, 0.5, nu / 2)
+    b = jnp.where(body, nu / 2, 0.5)
+    sech2 = jnp.exp(-2 * log_cosh)
+    x = jnp.where(body, y**2, sech2)
+    complement = jnp.where(body, sech2, y**2)
+    beta = y * jnp.exp(-nu * log_cosh - log_beta) / (a * _beta_fraction(a, b, x, complement))
+    return jnp.where(body, 1 - beta, beta) / 2
+
+
+class UnivariateStudentT(_UnivariateMixtureMixin, StudentT):
+    r"""Scalar Student-:math:`t` with location :math:`\mu` and scatter :math:`\Sigma`.
+
+    The scale parameter in a location-scale representation is :math:`\sqrt{\Sigma}`.
+    """
+
+    @classmethod
+    def from_classical(cls, *, mu, sigma, nu) -> UnivariateStudentT:
+        r"""Construct from scalar location, scatter and :math:`\nu>0`.
+
+        Accepts ``mu`` of shape ``(1,)`` and ``sigma`` of shape ``(1,)`` or
+        ``(1, 1)`` as well as scalars.
+        """
+        return super().from_classical(
+            mu=jnp.atleast_1d(jnp.asarray(mu, dtype=jnp.float64)),
+            sigma=jnp.atleast_2d(jnp.asarray(sigma, dtype=jnp.float64)), nu=nu,
+        )
+
+    def sample(self, key: jax.Array, sample_shape: tuple[int, ...] = ()) -> jax.Array:
+        """Draw scalar observations with shape ``sample_shape``."""
+        return super().sample(key, sample_shape)[..., 0]
+
+    def cdf(self, x: jax.Array) -> jax.Array:
+        r"""Evaluate the CDF using the regularized incomplete beta function.
+
+        For :math:`z=(x-\mu)/\sqrt{\Sigma}\le 0`, the CDF is
+        :math:`I_{\nu/(\nu+z^2)}(\nu/2,1/2)/2`. Use symmetry above the median.
+        """
+        x = jnp.asarray(x, dtype=jnp.float64)
+        finite = jnp.isfinite(x)
+        z = (jnp.where(finite, x, self._mu_scalar) - self._mu_scalar) / self._sigma_scalar
+        s = _arcsinh_ratio(jnp.where(z < 0, -z, z), self.nu)
+        tail = _student_tail(s, self.nu, self._log_beta())
+        value = jnp.where(z < 0, tail, 1 - tail)
+        limit = jnp.where(jnp.isnan(x), jnp.nan, x > 0)
+        return jnp.where(finite, value, limit)
+
+    def ppf(self, q: jax.Array) -> jax.Array:
+        r"""Invert the smaller tail for :math:`0<q<1` with implicit derivatives.
+
+        For :math:`s\ge0`, the transformed density is proportional to
+        :math:`\cosh^{-\nu}(s)`. The tail is at most
+        :math:`(2e^{-s})^\nu/2`, giving a finite bracket even for Cauchy tails.
+        """
+        q = jnp.asarray(q, dtype=jnp.float64)
+        interior = (q > 0) & (q < 1)
+        p = jnp.where(interior, jnp.where(q < 0.5, q, 1 - q), 0.5)
+        log_beta = self._log_beta()
+
+        def score(s):
+            return _student_tail(s, self.nu, log_beta) - p
+
+        def solve(f, lo):
+            def bisect(_, bounds):
+                left, right = bounds
+                mid = (left + right) / 2
+                below = f(mid) > 0
+                return jnp.where(below, mid, left), jnp.where(below, right, mid)
+
+            hi = jnp.log(2.) - jnp.log(2 * p) / self.nu
+            left, right = jax.lax.fori_loop(0, STUDENT_T_PPF_STEPS, bisect, (lo, hi))
+            return jnp.where(p == 0.5, 0., (left + right) / 2)
+
+        s = jax.lax.custom_root(score, jnp.zeros_like(p), solve, lambda g, y: y / g(jnp.ones_like(y)))
+        z = _scaled_sinh(s, self.nu)
+        value = self._mu_scalar + self._sigma_scalar * jnp.where(q < 0.5, -z, z)
+        limit = jnp.where(q == 0, -jnp.inf, jnp.where(q == 1, jnp.inf, jnp.nan))
+        return jnp.where(interior, value, limit)
