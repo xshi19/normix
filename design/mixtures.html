@@ -194,7 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -589,9 +589,10 @@ contract that fitters and downstream code depend on:</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">fit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;EMResult&quot;</span><span class="p">:</span> <span class="o">...</span>
 </pre></div>
 </div>
-<p>The fitters use this interface for <code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code> and <code class="docutils literal notranslate"><span class="pre">FactorNormalMixture</span></code>.
-<code class="docutils literal notranslate"><span class="pre">StudentT</span></code> shares the dense distribution methods. Its fitting hooks raise
-<code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.</p>
+<p>The fitters use this interface for <code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code>, <code class="docutils literal notranslate"><span class="pre">FactorNormalMixture</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">StudentT</span></code>. The <a class="reference internal" href="../theory/em_algorithm.html#student-t-ecm"><span class="std std-ref">Student-t update</span></a> fixes skew at zero
+and keeps the inverse-gamma shape and rate equal. It needs only four
+expectation blocks, all finite even for the Cauchy law.</p>
 <p>On <code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code>, <code class="docutils literal notranslate"><span class="pre">joint_entropy</span></code>, <code class="docutils literal notranslate"><span class="pre">joint_varentropy</span></code> and <code class="docutils literal notranslate"><span class="pre">joint_renyi</span></code>
 describe the observation and its mixing variable together. The joint
 exponential family supplies these in closed form. For the observation

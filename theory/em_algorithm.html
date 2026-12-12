@@ -194,7 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -487,6 +487,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#variance-gamma">Variance-gamma</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normal-inverse-gaussian">Normal-inverse Gaussian</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normal-inverse-gamma">Normal-inverse gamma</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#student-t">Student-t</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#numerical-remarks">Numerical remarks</a></li>
@@ -845,9 +846,43 @@ The posterior used by the E-step is</p>
 <td><p><span class="math notranslate nohighlight">\((\log Y,\, Y^{-1})\)</span></p></td>
 <td><p>digamma root, then <span class="math notranslate nohighlight">\(\beta = \alpha/\hat s_1\)</span></p></td>
 </tr>
+<tr class="row-even"><td><p>Student-t</p></td>
+<td><p><span class="math notranslate nohighlight">\((\log Y,\, Y^{-1})\)</span></p></td>
+<td><p>bounded digamma root with <span class="math notranslate nohighlight">\(\alpha=\beta=\nu/2\)</span></p></td>
+</tr>
 </tbody>
 </table>
 </div>
+</section>
+<section id="student-t">
+<span id="student-t-ecm"></span><h3>Student-t<a class="headerlink" href="#student-t" title="Link to this heading">#</a></h3>
+<p>For <a class="reference internal" href="../distributions/student_t.html"><span class="doc">Student-t</span></a>, <span class="math notranslate nohighlight">\(\gamma=0\)</span> and <span class="math notranslate nohighlight">\(\nu&gt;0\)</span>.
+Write <span class="math notranslate nohighlight">\(h=(\nu+d)/2\)</span> and <span class="math notranslate nohighlight">\(b_i=(\nu+q(x_i))/2\)</span>. The inverse-gamma
+posterior gives the two moments</p>
+<div class="math notranslate nohighlight">
+\[
+u_i=E[Y^{-1}\mid x_i]=h/b_i,\qquad
+E[\log Y\mid x_i]=\log b_i-\psi_0(h).
+\]</div>
+<p><a class="reference internal" href="../api/fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><code class="xref py py-class docutils literal notranslate"><span class="pre">StudentTEta</span></code></a> retains <span class="math notranslate nohighlight">\(s_3,s_1,s_5,s_6\)</span> of
+<a class="reference internal" href="#equation-e-step">(2)</a>. These expectations exist even when <span class="math notranslate nohighlight">\(E[Y\mid x_i]\)</span> diverges.
+With skew fixed at zero, the normal equations reduce to</p>
+<div class="math notranslate nohighlight">
+\[
+\mu'=\frac{\sum_i\bar w_i u_i x_i}{\sum_i\bar w_i u_i},\qquad
+\Sigma'=\sum_i\bar w_i u_i(x_i-\mu')(x_i-\mu')^\top.
+\]</div>
+<p>The two conditional maximizations use the same E-step
+(<a class="reference internal" href="../references.html#mengrubbin1993"><span class="std std-ref">MengRubin1993</span></a>). For estimated degrees of
+freedom, the inverse-gamma shape and rate both equal <span class="math notranslate nohighlight">\(t=\nu'/2\)</span>.
+The score vanishes at</p>
+<div class="math notranslate nohighlight">
+\[
+\log t-\psi_0(t)=s_1+s_3-1
+=\log h-\psi_0(h)+\sum_i\bar w_i(u_i-1-\log u_i).
+\]</div>
+<p>The left side decreases strictly. If the root lies outside the
+permitted interval, the closer endpoint maximizes the conditional objective.</p>
 </section>
 </section>
 <section id="numerical-remarks">
@@ -923,6 +958,7 @@ Direct maximization of the observed likelihood is compared in
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#variance-gamma">Variance-gamma</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normal-inverse-gaussian">Normal-inverse Gaussian</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normal-inverse-gamma">Normal-inverse gamma</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#student-t">Student-t</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#numerical-remarks">Numerical remarks</a></li>

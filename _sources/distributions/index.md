@@ -111,7 +111,7 @@ plt.show()
 | {doc}`MultivariateNormal <multivariate_normal>` | $\mathbb{R}^d$ | the Gaussian core that gets mixed |
 | {doc}`VarianceGamma <variance_gamma>` | $\mathbb{R}^d$ | mixture with a Gamma subordinator |
 | {doc}`NormalInverseGamma <normal_inverse_gamma>` | $\mathbb{R}^d$ | mixture with an InverseGamma subordinator |
-| {doc}`StudentT <student_t>` | $\mathbb{R}^d$ | symmetric inverse-gamma mixture with $\alpha=\beta=\nu/2$ |
+| {doc}`StudentT and UnivariateStudentT <student_t>` | $\mathbb{R}^d$ | symmetric inverse-gamma mixture with $\alpha=\beta=\nu/2$ |
 | {doc}`NormalInverseGaussian <normal_inverse_gaussian>` | $\mathbb{R}^d$ | mixture with an InverseGaussian subordinator |
 | {doc}`GeneralizedHyperbolic <generalized_hyperbolic>` | $\mathbb{R}^d$ | mixture with a GIG subordinator — nests them all |
 | {doc}`Factor variants <factor_variants>` | $\mathbb{R}^d$ | low-rank-plus-diagonal covariance for high dimensions |

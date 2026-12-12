@@ -185,7 +185,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../distributions/student_t.html">Multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../distributions/student_t.html">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/factor_variants.html">Factor variants</a></li>
@@ -425,8 +425,7 @@
 
 <span class="sd">The :class:`~normix.fitting.eta_rules.Shrinkage` combinator pulls the</span>
 <span class="sd">running expectation parameters toward a prior :math:`\eta_0`. The helpers</span>
-<span class="sd">below construct that prior from a fitted (or moment-initialised)</span>
-<span class="sd">:class:`~normix.mixtures.marginal.NormalMixture`, optionally substituting</span>
+<span class="sd">below construct that prior from a marginal model, optionally substituting</span>
 <span class="sd">a custom dispersion :math:`\Sigma_0`.</span>
 
 <span class="sd">Per :doc:`/theory/shrinkage` (Shrunk Sufficient Statistics), the</span>
@@ -445,28 +444,21 @@
 <span class="sd">           + \mu_0\gamma_0^\top + \gamma_0\mu_0^\top.</span>
 
 <span class="sd">The constructors return exact moments, including :math:`+\infty` for</span>
-<span class="sd">nonexistent moments. Full-covariance models return a six-field</span>
-<span class="sd">:class:`~normix.fitting.eta.NormalMixtureEta`. The Σ-only variants reuse</span>
-<span class="sd">the model&#39;s own :math:`(\mu, \gamma, p, a, b)` to fill the other five</span>
-<span class="sd">fields, keeping the public contract simple (&quot;``eta0`` is always a full</span>
-<span class="sd">prior&quot;) while the user&#39;s per-field ``tau`` selects which fields are</span>
-<span class="sd">actually shrunk.</span>
+<span class="sd">nonexistent moments. :class:`~normix.distributions.student_t.StudentT`</span>
+<span class="sd">uses :class:`~normix.fitting.eta.StudentTEta` with only</span>
+<span class="sd">:math:`s_3,s_1,s_5,s_6`. All four moments exist for every :math:`\nu&gt;0`.</span>
+<span class="sd">The dispersion variants change only :math:`s_6`. Per-field ``tau`` selects</span>
+<span class="sd">which statistics to shrink.</span>
 <span class="sd">&quot;&quot;&quot;</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.gamma</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gamma</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.inverse_gamma</span><span class="w"> </span><span class="kn">import</span> <span class="n">InverseGamma</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.eta</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixtureEta</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.factor</span><span class="w"> </span><span class="kn">import</span> <span class="n">FactorNormalMixture</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
-
-<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>  <span class="c1"># pragma: no cover</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">MarginalMixture</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.eta</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">StudentTEta</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">MarginalMixture</span><span class="p">,</span> <span class="n">_FullCovarianceMixture</span>
 
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
@@ -477,19 +469,16 @@
 <span class="p">]</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_em_reference_eta</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="s2">&quot;MarginalMixture&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_em_reference_eta</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="n">MarginalMixture</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Build the running-state or shrinkage reference at the model&#39;s own shape.&quot;&quot;&quot;</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">subordinator</span><span class="p">(),</span> <span class="p">(</span><span class="n">Gamma</span><span class="p">,</span> <span class="n">InverseGamma</span><span class="p">)):</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="p">(</span><span class="n">NormalMixture</span><span class="p">,</span> <span class="n">FactorNormalMixture</span><span class="p">)):</span>
-            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">&quot;EM reference for </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">model</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> is not yet supported.&quot;</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">_prior_eta</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">sigma</span><span class="p">(),</span> <span class="n">em_reference</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">compute_eta_from_model</span><span class="p">()</span>
 
 
 <div class="viewcode-block" id="eta0_from_model">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.shrinkage_targets.eta0_from_model">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">eta0_from_model</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="s2">&quot;MarginalMixture&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">eta0_from_model</span><span class="p">(</span><span class="n">model</span><span class="p">:</span> <span class="n">MarginalMixture</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Prior :math:`\eta_0` equal to the model&#39;s current expectation parameters.</span>
 
 <span class="sd">    Equivalent to ``model.compute_eta_from_model()``, including :math:`+\infty`</span>
@@ -503,7 +492,7 @@
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
-<span class="sd">    NormalMixtureEta</span>
+<span class="sd">    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta</span>
 <span class="sd">        Expectation pytree with an explicit origin and the model&#39;s statistic layout.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">compute_eta_from_model</span><span class="p">()</span></div>
@@ -513,9 +502,9 @@
 <div class="viewcode-block" id="eta0_with_sigma">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.shrinkage_targets.eta0_with_sigma">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">eta0_with_sigma</span><span class="p">(</span>
-    <span class="n">model</span><span class="p">:</span> <span class="s2">&quot;NormalMixture&quot;</span><span class="p">,</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">_FullCovarianceMixture</span><span class="p">,</span>
     <span class="n">Sigma0</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Prior :math:`\eta_0` reusing model parameters with a custom :math:`\Sigma_0`.</span>
 
 <span class="sd">    Substitutes ``Sigma0`` for the model&#39;s covariance in the</span>
@@ -526,20 +515,18 @@
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    model : NormalMixture</span>
-<span class="sd">        Source model; provides :math:`(\mu, \gamma, p, a, b)`.</span>
+<span class="sd">    model : MarginalMixture</span>
+<span class="sd">        Full-covariance or univariate source model.</span>
 <span class="sd">    Sigma0 : jax.Array</span>
 <span class="sd">        Prior dispersion to embed in :math:`s_6`, shape :math:`(d, d)`.</span>
 <span class="sd">        Must be positive semi-definite (not checked).</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
-<span class="sd">    NormalMixtureEta</span>
-<span class="sd">        Six-statistic expectation pytree with an explicit origin with ``E_XXT_inv_Y`` rebuilt from</span>
-<span class="sd">        ``Sigma0``.</span>
+<span class="sd">    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta</span>
+<span class="sd">        Expectation pytree with ``E_XXT_inv_Y`` rebuilt from ``Sigma0``.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">NormalMixture</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">_FullCovarianceMixture</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">&quot;Dispersion-substitution targets require a full or univariate mixture&quot;</span><span class="p">)</span>
     <span class="n">Sigma0</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">Sigma0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">_prior_eta</span><span class="p">(</span><span class="n">Sigma0</span><span class="p">,</span> <span class="n">group_cross</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></div>
@@ -549,22 +536,22 @@
 <div class="viewcode-block" id="eta0_isotropic">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.shrinkage_targets.eta0_isotropic">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">eta0_isotropic</span><span class="p">(</span>
-    <span class="n">model</span><span class="p">:</span> <span class="s2">&quot;NormalMixture&quot;</span><span class="p">,</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">_FullCovarianceMixture</span><span class="p">,</span>
     <span class="n">sigma2</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Prior with an isotropic dispersion :math:`\Sigma_0 = \sigma^2 I_d`.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    model : NormalMixture</span>
-<span class="sd">        Source model; provides :math:`(\mu, \gamma, p, a, b)`.</span>
+<span class="sd">    model : MarginalMixture</span>
+<span class="sd">        Full-covariance or univariate source model.</span>
 <span class="sd">    sigma2 : float</span>
 <span class="sd">        Common variance for the isotropic prior. Must be positive.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
-<span class="sd">    NormalMixtureEta</span>
-<span class="sd">        Six-statistic expectation pytree with an explicit origin.</span>
+<span class="sd">    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta</span>
+<span class="sd">        Expectation pytree with an explicit origin.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">d</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">d</span>
     <span class="n">Sigma0</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">sigma2</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
@@ -575,23 +562,23 @@
 <div class="viewcode-block" id="eta0_diagonal">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.shrinkage_targets.eta0_diagonal">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">eta0_diagonal</span><span class="p">(</span>
-    <span class="n">model</span><span class="p">:</span> <span class="s2">&quot;NormalMixture&quot;</span><span class="p">,</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">_FullCovarianceMixture</span><span class="p">,</span>
     <span class="n">diag</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span><span class="p">:</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Prior with a diagonal dispersion :math:`\Sigma_0 = \mathrm{diag}(\text{diag})`.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    model : NormalMixture</span>
-<span class="sd">        Source model; provides :math:`(\mu, \gamma, p, a, b)`.</span>
+<span class="sd">    model : MarginalMixture</span>
+<span class="sd">        Full-covariance or univariate source model.</span>
 <span class="sd">    diag : jax.Array</span>
 <span class="sd">        Diagonal entries of :math:`\Sigma_0`, shape :math:`(d,)`. Must be</span>
 <span class="sd">        positive.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
-<span class="sd">    NormalMixtureEta</span>
-<span class="sd">        Six-statistic expectation pytree with an explicit origin.</span>
+<span class="sd">    normix.fitting.eta.NormalMixtureEta or normix.fitting.eta.StudentTEta</span>
+<span class="sd">        Expectation pytree with an explicit origin.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">diag</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">diag</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
     <span class="n">Sigma0</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">diag</span><span class="p">)</span>

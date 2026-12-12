@@ -194,7 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -686,6 +686,7 @@
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.from_expectation"><code class="docutils literal notranslate"><span class="pre">JointStudentT.from_expectation()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.to_joint_normal_inverse_gamma"><code class="docutils literal notranslate"><span class="pre">JointStudentT.to_joint_normal_inverse_gamma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.to_joint_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">JointStudentT.to_joint_generalized_hyperbolic()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.conditional_expectations"><code class="docutils literal notranslate"><span class="pre">JointStudentT.conditional_expectations()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.log_base_measure"><code class="docutils literal notranslate"><span class="pre">JointStudentT.log_base_measure()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">JointStudentT.log_det_sigma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.sigma"><code class="docutils literal notranslate"><span class="pre">JointStudentT.sigma()</span></code></a></li>
@@ -704,6 +705,13 @@
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.to_normal_inverse_gamma"><code class="docutils literal notranslate"><span class="pre">StudentT.to_normal_inverse_gamma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.to_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">StudentT.to_generalized_hyperbolic()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.compute_eta_from_model"><code class="docutils literal notranslate"><span class="pre">StudentT.compute_eta_from_model()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.em_convergence_params"><code class="docutils literal notranslate"><span class="pre">StudentT.em_convergence_params()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.default_init"><code class="docutils literal notranslate"><span class="pre">StudentT.default_init()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.from_expectation"><code class="docutils literal notranslate"><span class="pre">StudentT.from_expectation()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.e_step"><code class="docutils literal notranslate"><span class="pre">StudentT.e_step()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.m_step_normal"><code class="docutils literal notranslate"><span class="pre">StudentT.m_step_normal()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.m_step_subordinator"><code class="docutils literal notranslate"><span class="pre">StudentT.m_step_subordinator()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.m_step"><code class="docutils literal notranslate"><span class="pre">StudentT.m_step()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.fit"><code class="docutils literal notranslate"><span class="pre">StudentT.fit()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.L_Sigma"><code class="docutils literal notranslate"><span class="pre">StudentT.L_Sigma</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.joint_entropy"><code class="docutils literal notranslate"><span class="pre">StudentT.joint_entropy()</span></code></a></li>
@@ -717,6 +725,46 @@
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.sigma"><code class="docutils literal notranslate"><span class="pre">StudentT.sigma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">StudentT.squared_hellinger()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.subordinator"><code class="docutils literal notranslate"><span class="pre">StudentT.subordinator()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.from_classical"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.from_classical()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.sample"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.sample()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.L_Sigma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.L_Sigma</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.cdf"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.cdf()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.compute_eta_from_model"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.compute_eta_from_model()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.cov"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.cov()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.default_init"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.default_init()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.e_step"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.e_step()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.em_convergence_params"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.em_convergence_params()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.fit"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.fit()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.from_expectation"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.from_expectation()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.joint_entropy"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.joint_entropy()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.joint_renyi"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.joint_renyi()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.joint_varentropy"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.joint_varentropy()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.kl_divergence"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.kl_divergence()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.kurtosis"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.kurtosis()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.log_det_sigma()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.log_prob"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.log_prob()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.m_step"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.m_step()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.m_step_normal"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.m_step_normal()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.m_step_subordinator"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.m_step_subordinator()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.mean"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.mean()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.mu"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.mu</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.nu"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.nu</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.pdf"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.pdf()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.project"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.project()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.replace"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.replace()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.rvs"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.rvs()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.sigma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.sigma()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.skewness"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.skewness()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.squared_hellinger()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.std"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.std()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.subordinator"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.subordinator()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.to_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.to_generalized_hyperbolic()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.to_normal_inverse_gamma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.to_normal_inverse_gamma()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.var"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.var()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.ppf"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.ppf()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -831,7 +879,7 @@
 Generalized Hyperbolic each provide four classes in one module. These are the
 joint <span class="math notranslate nohighlight">\((X,Y)\)</span> law, the marginal-of-<span class="math notranslate nohighlight">\(X\)</span> law, a scalar
 (<span class="math notranslate nohighlight">\(d=1\)</span>) convenience wrapper, and the factor-analysis variant.
-Student-t provides the joint and full-covariance marginal laws.</p>
+Student-t provides the joint law, the full-covariance marginal, and a scalar wrapper.</p>
 <section id="univariate-distributions">
 <h2><a class="toc-backref" href="#id1" role="doc-backlink">Univariate Distributions</a><a class="headerlink" href="#univariate-distributions" title="Link to this heading">#</a></h2>
 <section id="module-normix.distributions.gamma">
@@ -3113,14 +3161,20 @@ on the location before evaluating the integral.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.student_t.JointStudentT.from_expectation">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_expectation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#JointStudentT.from_expectation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.JointStudentT.from_expectation" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_expectation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu_bounds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">64</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#JointStudentT.from_expectation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.JointStudentT.from_expectation" title="Link to this definition">#</a></dt>
 <dd><p>Recover the joint from a <code class="docutils literal notranslate"><span class="pre">StudentTEta</span></code> or flat expectation vector.</p>
 <p>For <span class="math notranslate nohighlight">\(a=\nu/2\)</span>, solve
 <span class="math notranslate nohighlight">\(\log a-\psi_0(a)=E[\log Y]+E[1/Y]-1\)</span>
-using the inverse-gamma solver with unit reciprocal mean.</p>
+on the positive line or within the supplied bounds on <span class="math notranslate nohighlight">\(\nu\)</span>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a><em> | </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a><em> | </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>nu_bounds</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>] </em><em>| </em><em>None</em>)</p></li>
+<li><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>maxiter</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+<li><p><strong>tol</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
+</ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.JointStudentT" title="normix.distributions.student_t.JointStudentT"><em>JointStudentT</em></a></p>
@@ -3152,6 +3206,24 @@ using the inverse-gamma solver with unit reciprocal mean.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic" title="normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic"><em>JointGeneralizedHyperbolic</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.JointStudentT.conditional_expectations">
+<span class="sig-name descname"><span class="pre">conditional_expectations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#JointStudentT.conditional_expectations"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.JointStudentT.conditional_expectations" title="Link to this definition">#</a></dt>
+<dd><p>Return the two conditional moments used by the symmetric M-step.</p>
+<p>For <span class="math notranslate nohighlight">\(q=\|L_\Sigma^{-1}(x-\mu)\|^2\)</span> the posterior is inverse gamma
+with shape <span class="math notranslate nohighlight">\(h=(\nu+d)/2\)</span> and rate <span class="math notranslate nohighlight">\(b=(\nu+q)/2\)</span>.
+The reciprocal mean <span class="math notranslate nohighlight">\(h/b\)</span> and log mean <span class="math notranslate nohighlight">\(\log b-\psi(h)\)</span>
+exist for every <span class="math notranslate nohighlight">\(\nu&gt;0\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)">dict</a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a>, <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -3319,7 +3391,7 @@ joint laws and bound the marginal divergences from above.</p>
 <dd class="field-odd"><p><strong>w</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.UnivariateStudentT" title="normix.distributions.student_t.UnivariateStudentT"><em>UnivariateStudentT</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -3364,49 +3436,151 @@ joint laws and bound the marginal divergences from above.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.fit">
-<span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.fit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.fit" title="Link to this definition">#</a></dt>
-<dd><p>Fit using <code class="docutils literal notranslate"><span class="pre">self</span></code> as initialisation. Returns
-<a class="reference internal" href="fitting.html#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult"><code class="xref py py-class docutils literal notranslate"><span class="pre">EMResult</span></code></a>.</p>
-<p>Other keyword arguments are forwarded to
-<a class="reference internal" href="fitting.html#normix.fitting.em.BatchEMFitter" title="normix.fitting.em.BatchEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a> (<code class="docutils literal notranslate"><span class="pre">algorithm</span></code>,
-<code class="docutils literal notranslate"><span class="pre">track_ll</span></code>, <code class="docutils literal notranslate"><span class="pre">eta_update</span></code>, <code class="docutils literal notranslate"><span class="pre">m_step_kwargs</span></code>, backends, …).
-Family-specific defaults come from <code class="docutils literal notranslate"><span class="pre">_fit_defaults</span></code> and are
-overridden by any explicitly supplied kwarg.</p>
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.em_convergence_params">
+<span class="sig-name descname"><span class="pre">em_convergence_params</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.em_convergence_params"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.em_convergence_params" title="Link to this definition">#</a></dt>
+<dd><p>Return the normal parameters without the subordinator.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)">tuple</a>[<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>, <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.default_init">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">default_init</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">8.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.default_init"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.default_init" title="Link to this definition">#</a></dt>
+<dd><p>Initialize from the sample mean and regularized population covariance.</p>
+<p>For <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>, convert the empirical covariance to scatter.
+Otherwise use the empirical covariance as an initial scatter.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a><em>, </em><em>optional</em>) – Finite, nonnegative observation weights of shape <code class="docutils literal notranslate"><span class="pre">(n,)</span></code>,
-with positive total weight. Normalized internally to sum to
-one for sufficient statistics, centering, and log-likelihood.
-Eta update rules receive the effective sample size
-<span class="math notranslate nohighlight">\((\sum_i w_i)^2 / \sum_i w_i^2\)</span>. <code class="docutils literal notranslate"><span class="pre">None</span></code> retains
-the unweighted path. Use the same weights in <code class="docutils literal notranslate"><span class="pre">default_init</span></code>.</p></li>
-<li><p><strong>alpha_min</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><em>'density'</em><em> or </em><em>'inverse_moment'</em><em>, </em><em>optional</em>) – Opt-in lower bound on the Gamma subordinator shape <span class="math notranslate nohighlight">\(\alpha\)</span>
-(Variance Gamma only — the unique family whose marginal
-likelihood is unbounded at <span class="math notranslate nohighlight">\(x=\mu\)</span>). Restricts the
-estimator to a region where that degeneracy cannot occur; the
-<code class="docutils literal notranslate"><span class="pre">ghyp</span></code> “fix-<span class="math notranslate nohighlight">\(\lambda\)</span>” analogue. <code class="docutils literal notranslate"><span class="pre">None</span></code> (default) leaves
-<span class="math notranslate nohighlight">\(\alpha\)</span> unconstrained. A float is used directly; the
-<span class="math notranslate nohighlight">\(d\)</span>-aware sentinels resolve to
-<span class="math notranslate nohighlight">\(d/2 + \varepsilon\)</span> (<code class="docutils literal notranslate"><span class="pre">'density'</span></code> — marginal density
-bounded) or <span class="math notranslate nohighlight">\(d/2 + 1 + \varepsilon\)</span>
-(<code class="docutils literal notranslate"><span class="pre">'inverse_moment'</span></code> — <span class="math notranslate nohighlight">\(E[1/Y\mid x]\)</span> also bounded), with
-<span class="math notranslate nohighlight">\(\varepsilon=\)</span> <a class="reference internal" href="utils.html#normix.utils.constants.ALPHA_MIN_MARGIN" title="normix.utils.constants.ALPHA_MIN_MARGIN"><code class="xref py py-data docutils literal notranslate"><span class="pre">ALPHA_MIN_MARGIN</span></code></a>.
-Has no effect on NInvG / NIG / GH (their prior <span class="math notranslate nohighlight">\(b&gt;0\)</span> keeps
-the likelihood bounded for every <span class="math notranslate nohighlight">\(\alpha\)</span>). When set, it is
-merged into <code class="docutils literal notranslate"><span class="pre">m_step_kwargs</span></code> and wins over any
-<code class="docutils literal notranslate"><span class="pre">alpha_min</span></code> already present there.</p></li>
 <li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>nu</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
+<li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><em>None</em>)</p></li>
 </ul>
 </dd>
-<dt class="field-even">Warns<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>UserWarning</strong> – For a full-covariance fit without a scatter prior, the
-centered sample scatter is singular when the number of
-positive-weight observations is at most the dimension.</p>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.from_expectation">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_expectation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.from_expectation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.from_expectation" title="Link to this definition">#</a></dt>
+<dd><p>Construct from the four expectation blocks of the joint law.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.e_step">
+<span class="sig-name descname"><span class="pre">e_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.e_step"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.e_step" title="Link to this definition">#</a></dt>
+<dd><p>Aggregate the posterior moments and mean observed log-likelihood.</p>
+<p>Both backends use the analytical inverse-gamma posterior. With
+<span class="math notranslate nohighlight">\(h=(\nu+d)/2\)</span> and <span class="math notranslate nohighlight">\(u_i=E[1/Y_i\mid x_i]\)</span>, accumulate
+<span class="math notranslate nohighlight">\(\log h-\psi(h)+\sum_i w_i(u_i-1-\log u_i)\)</span> for the mixer score.
+When the mean reciprocal exceeds two, average the log moments
+directly to avoid subtracting two large quantities.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="fitting.html#normix.fitting.eta.EStepResult" title="normix.fitting.eta.EStepResult"><em>EStepResult</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.m_step_normal">
+<span class="sig-name descname"><span class="pre">m_step_normal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.m_step_normal"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.m_step_normal" title="Link to this definition">#</a></dt>
+<dd><p>Update location and scatter at fixed <span class="math notranslate nohighlight">\(\nu\)</span>.</p>
+<p>With moments about <span class="math notranslate nohighlight">\(o\)</span>, the new location is
+<span class="math notranslate nohighlight">\(o+s_5/s_1\)</span> and scatter is <span class="math notranslate nohighlight">\(s_6-s_5s_5^\top/s_1\)</span>.
+Retry the Cholesky factorization with a diagonal ridge if singular.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.m_step_subordinator">
+<span class="sig-name descname"><span class="pre">m_step_subordinator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">fit_nu</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu_bounds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(1.0,</span> <span class="pre">200.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'newton'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">64</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.m_step_subordinator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.m_step_subordinator" title="Link to this definition">#</a></dt>
+<dd><p>Maximize the expected inverse-gamma log-density over <span class="math notranslate nohighlight">\(\nu\)</span>.</p>
+<p>The shape and rate remain equal. A bracketed Newton step solves
+<span class="math notranslate nohighlight">\(\log t-\psi(t)=E[\log Y]+E[1/Y]-1\)</span> for <span class="math notranslate nohighlight">\(t=\nu/2\)</span>.
+The maximizer can equal either endpoint.
+The scalar solve has no alternative methods, so <code class="docutils literal notranslate"><span class="pre">method</span></code> only keeps the
+fitter call signature.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p></li>
+<li><p><strong>fit_nu</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>)</p></li>
+<li><p><strong>nu_bounds</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>]</em>)</p></li>
+<li><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>method</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>maxiter</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+<li><p><strong>tol</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.m_step">
+<span class="sig-name descname"><span class="pre">m_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.m_step"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.m_step" title="Link to this definition">#</a></dt>
+<dd><p>Maximize both conditional objectives using one E-step.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.fit">
+<span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fit_nu</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu_bounds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(1.0,</span> <span class="pre">200.0)</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">fitter_kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#StudentT.fit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.StudentT.fit" title="Link to this definition">#</a></dt>
+<dd><p>Fit by expectation conditional maximization starting from this model.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a>) – Observations of shape <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">d)</span></code> or <code class="docutils literal notranslate"><span class="pre">(n,)</span></code> for one dimension.</p></li>
+<li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a><em>, </em><em>optional</em>) – Nonnegative weights of shape <code class="docutils literal notranslate"><span class="pre">(n,)</span></code> with positive sum.</p></li>
+<li><p><strong>fit_nu</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If false, retain the initial <span class="math notranslate nohighlight">\(\nu&gt;0\)</span> throughout.</p></li>
+<li><p><strong>nu_bounds</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em> of </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Inclusive bounds for estimated <span class="math notranslate nohighlight">\(\nu\)</span>. Project the initial
+value into this interval before the first E-step.</p></li>
+<li><p><strong>**fitter_kwargs</strong> – Additional options for <a class="reference internal" href="fitting.html#normix.fitting.em.BatchEMFitter" title="normix.fitting.em.BatchEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Fitted model and convergence diagnostics.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+<dd class="field-odd"><p><a class="reference internal" href="fitting.html#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult">EMResult</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -3568,6 +3742,540 @@ mixture with skewness <span class="math notranslate nohighlight">\(\gamma\)</spa
 <dt class="sig sig-object py" id="normix.distributions.student_t.StudentT.subordinator">
 <span class="sig-name descname"><span class="pre">subordinator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.StudentT.subordinator" title="Link to this definition">#</a></dt>
 <dd><p>Subordinator distribution <span class="math notranslate nohighlight">\(Y\)</span> (forwarded from the joint).</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.distributions.student_t.</span></span><span class="sig-name descname"><span class="pre">UnivariateStudentT</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">joint</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#UnivariateStudentT"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_UnivariateMixtureMixin</span></code>, <a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">StudentT</span></code></a></p>
+<p>Scalar Student-<span class="math notranslate nohighlight">\(t\)</span> with location <span class="math notranslate nohighlight">\(\mu\)</span> and scatter <span class="math notranslate nohighlight">\(\Sigma\)</span>.</p>
+<p>The scale parameter in a location-scale representation is <span class="math notranslate nohighlight">\(\sqrt{\Sigma}\)</span>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.from_classical">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_classical</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">mu</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sigma</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#UnivariateStudentT.from_classical"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.from_classical" title="Link to this definition">#</a></dt>
+<dd><p>Construct from scalar location, scatter and <span class="math notranslate nohighlight">\(\nu&gt;0\)</span>.</p>
+<p>Accepts <code class="docutils literal notranslate"><span class="pre">mu</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(1,)</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(1,)</span></code> or
+<code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1)</span></code> as well as scalars.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#normix.distributions.student_t.UnivariateStudentT" title="normix.distributions.student_t.UnivariateStudentT"><em>UnivariateStudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.sample">
+<span class="sig-name descname"><span class="pre">sample</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_shape</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#UnivariateStudentT.sample"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.sample" title="Link to this definition">#</a></dt>
+<dd><p>Draw scalar observations with shape <code class="docutils literal notranslate"><span class="pre">sample_shape</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>key</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>sample_shape</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>, </em><em>...</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.L_Sigma">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">L_Sigma</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.L_Sigma" title="Link to this definition">#</a></dt>
+<dd><p>Lower Cholesky factor of <span class="math notranslate nohighlight">\(\Sigma\)</span> (forwarded from the joint).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.cdf">
+<span class="sig-name descname"><span class="pre">cdf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#UnivariateStudentT.cdf"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.cdf" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate the CDF using the regularized incomplete beta function.</p>
+<p>For <span class="math notranslate nohighlight">\(z=(x-\mu)/\sqrt{\Sigma}\le 0\)</span>, the CDF is
+<span class="math notranslate nohighlight">\(I_{\nu/(\nu+z^2)}(\nu/2,1/2)/2\)</span>. Use symmetry above the median.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.compute_eta_from_model">
+<span class="sig-name descname"><span class="pre">compute_eta_from_model</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.compute_eta_from_model" title="Link to this definition">#</a></dt>
+<dd><p>Return the four moments, centered when the location would obscure the scatter.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.cov">
+<span class="sig-name descname"><span class="pre">cov</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.cov" title="Link to this definition">#</a></dt>
+<dd><p>Return <span class="math notranslate nohighlight">\(\nu\Sigma/(\nu-2)\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;2\)</span> and <span class="math notranslate nohighlight">\(+\infty\)</span> otherwise.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.default_init">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">default_init</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">8.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.default_init" title="Link to this definition">#</a></dt>
+<dd><p>Initialize from the sample mean and regularized population covariance.</p>
+<p>For <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>, convert the empirical covariance to scatter.
+Otherwise use the empirical covariance as an initial scatter.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>nu</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
+<li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.e_step">
+<span class="sig-name descname"><span class="pre">e_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.e_step" title="Link to this definition">#</a></dt>
+<dd><p>Aggregate the posterior moments and mean observed log-likelihood.</p>
+<p>Both backends use the analytical inverse-gamma posterior. With
+<span class="math notranslate nohighlight">\(h=(\nu+d)/2\)</span> and <span class="math notranslate nohighlight">\(u_i=E[1/Y_i\mid x_i]\)</span>, accumulate
+<span class="math notranslate nohighlight">\(\log h-\psi(h)+\sum_i w_i(u_i-1-\log u_i)\)</span> for the mixer score.
+When the mean reciprocal exceeds two, average the log moments
+directly to avoid subtracting two large quantities.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><em>None</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="fitting.html#normix.fitting.eta.EStepResult" title="normix.fitting.eta.EStepResult"><em>EStepResult</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.em_convergence_params">
+<span class="sig-name descname"><span class="pre">em_convergence_params</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.em_convergence_params" title="Link to this definition">#</a></dt>
+<dd><p>Return the normal parameters without the subordinator.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)">tuple</a>[<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>, <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.fit">
+<span class="sig-name descname"><span class="pre">fit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">sample_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fit_nu</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu_bounds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(1.0,</span> <span class="pre">200.0)</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">fitter_kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.fit" title="Link to this definition">#</a></dt>
+<dd><p>Fit by expectation conditional maximization starting from this model.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a>) – Observations of shape <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">d)</span></code> or <code class="docutils literal notranslate"><span class="pre">(n,)</span></code> for one dimension.</p></li>
+<li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a><em>, </em><em>optional</em>) – Nonnegative weights of shape <code class="docutils literal notranslate"><span class="pre">(n,)</span></code> with positive sum.</p></li>
+<li><p><strong>fit_nu</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – If false, retain the initial <span class="math notranslate nohighlight">\(\nu&gt;0\)</span> throughout.</p></li>
+<li><p><strong>nu_bounds</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em> of </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Inclusive bounds for estimated <span class="math notranslate nohighlight">\(\nu\)</span>. Project the initial
+value into this interval before the first E-step.</p></li>
+<li><p><strong>**fitter_kwargs</strong> – Additional options for <a class="reference internal" href="fitting.html#normix.fitting.em.BatchEMFitter" title="normix.fitting.em.BatchEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Fitted model and convergence diagnostics.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="fitting.html#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult">EMResult</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.from_expectation">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_expectation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.from_expectation" title="Link to this definition">#</a></dt>
+<dd><p>Construct from the four expectation blocks of the joint law.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.joint_entropy">
+<span class="sig-name descname"><span class="pre">joint_entropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.joint_entropy" title="Link to this definition">#</a></dt>
+<dd><p>Entropy of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>,
+<span class="math notranslate nohighlight">\(H(X,Y) = C_\Sigma + H(Y) + \tfrac{d}{2}E[\log Y] + \tfrac{d}{2}\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.joint_renyi">
+<span class="sig-name descname"><span class="pre">joint_renyi</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.joint_renyi" title="Link to this definition">#</a></dt>
+<dd><p>Rényi entropy of order <span class="math notranslate nohighlight">\(\alpha\)</span> of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>alpha</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.joint_varentropy">
+<span class="sig-name descname"><span class="pre">joint_varentropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.joint_varentropy" title="Link to this definition">#</a></dt>
+<dd><p>Varentropy of the joint <span class="math notranslate nohighlight">\((X, Y)\)</span>.</p>
+<div class="math notranslate nohighlight">
+\[V_H(X, Y) = \tfrac{d}{2}
++ \mathrm{Var}\!\big[-\log g(Y) + \tfrac{d}{2}\log Y\big].\]</div>
+<p>For general variance-mean mixtures the marginal varentropy
+<span class="math notranslate nohighlight">\(\mathrm{Var}[-\log f(X)]\)</span> has no closed form. The joint
+value remains tractable.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.kl_divergence">
+<span class="sig-name descname"><span class="pre">kl_divergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.kl_divergence" title="Link to this definition">#</a></dt>
+<dd><p>KL divergence of the joints, an upper bound on the marginal divergence.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>other</strong> (<em>_FullCovarianceMixture</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.kurtosis">
+<span class="sig-name descname"><span class="pre">kurtosis</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.kurtosis" title="Link to this definition">#</a></dt>
+<dd><p>Scalar excess kurtosis (unwraps the parent’s <code class="docutils literal notranslate"><span class="pre">(1,)</span></code> return).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.log_det_sigma">
+<span class="sig-name descname"><span class="pre">log_det_sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.log_det_sigma" title="Link to this definition">#</a></dt>
+<dd><p><span class="math notranslate nohighlight">\(\log|\Sigma|\)</span> (forwarded from the joint).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.log_prob">
+<span class="sig-name descname"><span class="pre">log_prob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.log_prob" title="Link to this definition">#</a></dt>
+<dd><p>Marginal <span class="math notranslate nohighlight">\(\log f(x)\)</span> for a scalar (or <code class="docutils literal notranslate"><span class="pre">(1,)</span></code>) input.</p>
+<p>Batch a length-<span class="math notranslate nohighlight">\(n\)</span> vector with <code class="docutils literal notranslate"><span class="pre">jax.vmap(dist.log_prob)</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.m_step">
+<span class="sig-name descname"><span class="pre">m_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.m_step" title="Link to this definition">#</a></dt>
+<dd><p>Maximize both conditional objectives using one E-step.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.m_step_normal">
+<span class="sig-name descname"><span class="pre">m_step_normal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.m_step_normal" title="Link to this definition">#</a></dt>
+<dd><p>Update location and scatter at fixed <span class="math notranslate nohighlight">\(\nu\)</span>.</p>
+<p>With moments about <span class="math notranslate nohighlight">\(o\)</span>, the new location is
+<span class="math notranslate nohighlight">\(o+s_5/s_1\)</span> and scatter is <span class="math notranslate nohighlight">\(s_6-s_5s_5^\top/s_1\)</span>.
+Retry the Cholesky factorization with a diagonal ridge if singular.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.m_step_subordinator">
+<span class="sig-name descname"><span class="pre">m_step_subordinator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">fit_nu</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu_bounds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(1.0,</span> <span class="pre">200.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'newton'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxiter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">64</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.m_step_subordinator" title="Link to this definition">#</a></dt>
+<dd><p>Maximize the expected inverse-gamma log-density over <span class="math notranslate nohighlight">\(\nu\)</span>.</p>
+<p>The shape and rate remain equal. A bracketed Newton step solves
+<span class="math notranslate nohighlight">\(\log t-\psi(t)=E[\log Y]+E[1/Y]-1\)</span> for <span class="math notranslate nohighlight">\(t=\nu/2\)</span>.
+The maximizer can equal either endpoint.
+The scalar solve has no alternative methods, so <code class="docutils literal notranslate"><span class="pre">method</span></code> only keeps the
+fitter call signature.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>eta</strong> (<a class="reference internal" href="fitting.html#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a>)</p></li>
+<li><p><strong>fit_nu</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>)</p></li>
+<li><p><strong>nu_bounds</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><em>tuple</em></a><em>[</em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>]</em>)</p></li>
+<li><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>method</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p></li>
+<li><p><strong>maxiter</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+<li><p><strong>tol</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><em>StudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.mean">
+<span class="sig-name descname"><span class="pre">mean</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.mean" title="Link to this definition">#</a></dt>
+<dd><p>Scalar <span class="math notranslate nohighlight">\(E[X]\)</span> (unwraps the parent’s <code class="docutils literal notranslate"><span class="pre">(1,)</span></code> return).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.mu">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">mu</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.mu" title="Link to this definition">#</a></dt>
+<dd><p><span class="math notranslate nohighlight">\(\mu\)</span> — location parameter (forwarded from the joint).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.nu">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">nu</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><span class="pre">Array</span></a></span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.nu" title="Link to this definition">#</a></dt>
+<dd><p>Degrees of freedom <span class="math notranslate nohighlight">\(\nu\)</span>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.pdf">
+<span class="sig-name descname"><span class="pre">pdf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.pdf" title="Link to this definition">#</a></dt>
+<dd><p>Marginal density <span class="math notranslate nohighlight">\(f(x)\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>x</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.project">
+<span class="sig-name descname"><span class="pre">project</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">w</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.project" title="Link to this definition">#</a></dt>
+<dd><p>Return the one-dimensional law of <span class="math notranslate nohighlight">\(w^\top X\)</span> with scatter <span class="math notranslate nohighlight">\(w^\top\Sigma w\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>w</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.student_t.UnivariateStudentT" title="normix.distributions.student_t.UnivariateStudentT"><em>UnivariateStudentT</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.replace">
+<span class="sig-name descname"><span class="pre">replace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">updates</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.replace" title="Link to this definition">#</a></dt>
+<dd><p>Return a new model with selected parameters replaced.</p>
+<p>Accepts any subset of:</p>
+<ul class="simple">
+<li><p>normal parameters <code class="docutils literal notranslate"><span class="pre">mu</span></code>, <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code>, and <code class="docutils literal notranslate"><span class="pre">gamma</span></code> for skew families,</p></li>
+<li><p>dispersion alias <code class="docutils literal notranslate"><span class="pre">sigma</span></code> — converted to <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code> via
+Cholesky (mutually exclusive with <code class="docutils literal notranslate"><span class="pre">L_Sigma</span></code>);</p></li>
+<li><p>subordinator parameters declared by <code class="docutils literal notranslate"><span class="pre">_subordinator_keys</span></code>
+(e.g. <code class="docutils literal notranslate"><span class="pre">alpha,</span> <span class="pre">beta</span></code> for VG / NInvG, <code class="docutils literal notranslate"><span class="pre">mu_ig,</span> <span class="pre">lam</span></code> for NIG,
+<code class="docutils literal notranslate"><span class="pre">p,</span> <span class="pre">a,</span> <span class="pre">b</span></code> for GH, <code class="docutils literal notranslate"><span class="pre">nu</span></code> for Student-t).</p></li>
+</ul>
+<p>The actual storage lives in <code class="docutils literal notranslate"><span class="pre">joint</span></code>; this method does an
+immutable update via <a class="reference external" href="https://docs.kidger.site/equinox/api/manipulation/#equinox.tree_at" title="(in Equinox v0.0.0)"><code class="xref py py-func docutils literal notranslate"><span class="pre">equinox.tree_at()</span></code></a>.</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">vg2</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">mu</span><span class="o">=</span><span class="n">new_mu</span><span class="p">)</span>                    <span class="c1"># change μ</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">vg3</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">beta</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>          <span class="c1"># change subordinator</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">vg4</span> <span class="o">=</span> <span class="n">vg</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">sigma</span><span class="o">=</span><span class="n">sigma2</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">d</span><span class="p">))</span>    <span class="c1"># set Σ via covariance</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Self" title="(in Python v3.15)"><em>Self</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.rvs">
+<span class="sig-name descname"><span class="pre">rvs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">42</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.rvs" title="Link to this definition">#</a></dt>
+<dd><p>Sample <code class="docutils literal notranslate"><span class="pre">n</span></code> scalars (shape <code class="docutils literal notranslate"><span class="pre">(n,)</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>n</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+<li><p><strong>seed</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.sigma">
+<span class="sig-name descname"><span class="pre">sigma</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.sigma" title="Link to this definition">#</a></dt>
+<dd><p>Dispersion <span class="math notranslate nohighlight">\(\Sigma = L_\Sigma L_\Sigma^\top\)</span> (forwarded from the joint).</p>
+<p><a class="reference internal" href="#normix.distributions.student_t.UnivariateStudentT.cov" title="normix.distributions.student_t.UnivariateStudentT.cov"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cov()</span></code></a> returns the marginal covariance. For a variance-mean
+mixture with skewness <span class="math notranslate nohighlight">\(\gamma\)</span>, this is
+<span class="math notranslate nohighlight">\(E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.skewness">
+<span class="sig-name descname"><span class="pre">skewness</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.skewness" title="Link to this definition">#</a></dt>
+<dd><p>Scalar skewness (unwraps the parent’s <code class="docutils literal notranslate"><span class="pre">(1,)</span></code> return).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.squared_hellinger">
+<span class="sig-name descname"><span class="pre">squared_hellinger</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.squared_hellinger" title="Link to this definition">#</a></dt>
+<dd><p>Squared Hellinger distance via joint distributions (upper bound on marginal).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>other</strong> (<em>_FullCovarianceMixture</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.std">
+<span class="sig-name descname"><span class="pre">std</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.std" title="Link to this definition">#</a></dt>
+<dd><p>Scalar standard deviation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.subordinator">
+<span class="sig-name descname"><span class="pre">subordinator</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.subordinator" title="Link to this definition">#</a></dt>
+<dd><p>Subordinator distribution <span class="math notranslate nohighlight">\(Y\)</span> (forwarded from the joint).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.to_generalized_hyperbolic">
+<span class="sig-name descname"><span class="pre">to_generalized_hyperbolic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">boundary_eps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.to_generalized_hyperbolic" title="Link to this definition">#</a></dt>
+<dd><p>Convert to GH, exactly on the <span class="math notranslate nohighlight">\(a=0\)</span> boundary by default.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>boundary_eps</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic"><em>GeneralizedHyperbolic</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.to_normal_inverse_gamma">
+<span class="sig-name descname"><span class="pre">to_normal_inverse_gamma</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">gamma</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.to_normal_inverse_gamma" title="Link to this definition">#</a></dt>
+<dd><p>Convert with <span class="math notranslate nohighlight">\(\alpha=\beta=\nu/2\)</span> and optional skew vector <code class="docutils literal notranslate"><span class="pre">gamma</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>gamma</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a><em> | </em><em>None</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#normix.distributions.normal_inverse_gamma.NormalInverseGamma" title="normix.distributions.normal_inverse_gamma.NormalInverseGamma"><em>NormalInverseGamma</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.var">
+<span class="sig-name descname"><span class="pre">var</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.var" title="Link to this definition">#</a></dt>
+<dd><p>Scalar <span class="math notranslate nohighlight">\(\mathrm{Var}[X] = \mathrm{Cov}[X][0,0]\)</span>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.student_t.UnivariateStudentT.ppf">
+<span class="sig-name descname"><span class="pre">ppf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">q</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/student_t.html#UnivariateStudentT.ppf"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.student_t.UnivariateStudentT.ppf" title="Link to this definition">#</a></dt>
+<dd><p>Invert the smaller tail for <span class="math notranslate nohighlight">\(0&lt;q&lt;1\)</span> with implicit derivatives.</p>
+<p>For <span class="math notranslate nohighlight">\(s\ge0\)</span>, the transformed density is proportional to
+<span class="math notranslate nohighlight">\(\cosh^{-\nu}(s)\)</span>. The tail is at most
+<span class="math notranslate nohighlight">\((2e^{-s})^\nu/2\)</span>, giving a finite bracket even for Cauchy tails.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>q</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -4603,6 +5311,7 @@ That fit is not traceable.</p>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.from_expectation"><code class="docutils literal notranslate"><span class="pre">JointStudentT.from_expectation()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.to_joint_normal_inverse_gamma"><code class="docutils literal notranslate"><span class="pre">JointStudentT.to_joint_normal_inverse_gamma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.to_joint_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">JointStudentT.to_joint_generalized_hyperbolic()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.conditional_expectations"><code class="docutils literal notranslate"><span class="pre">JointStudentT.conditional_expectations()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.log_base_measure"><code class="docutils literal notranslate"><span class="pre">JointStudentT.log_base_measure()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">JointStudentT.log_det_sigma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.JointStudentT.sigma"><code class="docutils literal notranslate"><span class="pre">JointStudentT.sigma()</span></code></a></li>
@@ -4621,6 +5330,13 @@ That fit is not traceable.</p>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.to_normal_inverse_gamma"><code class="docutils literal notranslate"><span class="pre">StudentT.to_normal_inverse_gamma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.to_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">StudentT.to_generalized_hyperbolic()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.compute_eta_from_model"><code class="docutils literal notranslate"><span class="pre">StudentT.compute_eta_from_model()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.em_convergence_params"><code class="docutils literal notranslate"><span class="pre">StudentT.em_convergence_params()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.default_init"><code class="docutils literal notranslate"><span class="pre">StudentT.default_init()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.from_expectation"><code class="docutils literal notranslate"><span class="pre">StudentT.from_expectation()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.e_step"><code class="docutils literal notranslate"><span class="pre">StudentT.e_step()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.m_step_normal"><code class="docutils literal notranslate"><span class="pre">StudentT.m_step_normal()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.m_step_subordinator"><code class="docutils literal notranslate"><span class="pre">StudentT.m_step_subordinator()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.m_step"><code class="docutils literal notranslate"><span class="pre">StudentT.m_step()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.fit"><code class="docutils literal notranslate"><span class="pre">StudentT.fit()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.L_Sigma"><code class="docutils literal notranslate"><span class="pre">StudentT.L_Sigma</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.joint_entropy"><code class="docutils literal notranslate"><span class="pre">StudentT.joint_entropy()</span></code></a></li>
@@ -4634,6 +5350,46 @@ That fit is not traceable.</p>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.sigma"><code class="docutils literal notranslate"><span class="pre">StudentT.sigma()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">StudentT.squared_hellinger()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.StudentT.subordinator"><code class="docutils literal notranslate"><span class="pre">StudentT.subordinator()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.from_classical"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.from_classical()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.sample"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.sample()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.L_Sigma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.L_Sigma</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.cdf"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.cdf()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.compute_eta_from_model"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.compute_eta_from_model()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.cov"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.cov()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.default_init"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.default_init()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.e_step"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.e_step()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.em_convergence_params"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.em_convergence_params()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.fit"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.fit()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.from_expectation"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.from_expectation()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.joint_entropy"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.joint_entropy()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.joint_renyi"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.joint_renyi()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.joint_varentropy"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.joint_varentropy()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.kl_divergence"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.kl_divergence()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.kurtosis"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.kurtosis()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.log_det_sigma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.log_det_sigma()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.log_prob"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.log_prob()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.m_step"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.m_step()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.m_step_normal"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.m_step_normal()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.m_step_subordinator"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.m_step_subordinator()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.mean"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.mean()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.mu"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.mu</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.nu"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.nu</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.pdf"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.pdf()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.project"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.project()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.replace"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.replace()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.rvs"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.rvs()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.sigma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.sigma()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.skewness"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.skewness()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.squared_hellinger"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.squared_hellinger()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.std"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.std()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.subordinator"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.subordinator()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.to_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.to_generalized_hyperbolic()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.to_normal_inverse_gamma"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.to_normal_inverse_gamma()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.var"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.var()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.student_t.UnivariateStudentT.ppf"><code class="docutils literal notranslate"><span class="pre">UnivariateStudentT.ppf()</span></code></a></li>
 </ul>
 </li>
 </ul>

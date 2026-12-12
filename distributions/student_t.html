@@ -7,14 +7,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta property="og:title" content="Multivariate Student-t" />
+<meta property="og:title" content="Student-t" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/distributions/student_t.html" />
 <meta property="og:site_name" content="normix" />
 <meta property="og:description" content="StudentT takes a location\mu, a positive definite scatter matrix\Sigma and degrees of freedom\nu&gt;0. Every coordinate of an observation shares one scale Y. Y\sim\mathrm{InvGamma}(\nu/2,\nu/2),\qq..." />
 <meta name="description" content="StudentT takes a location\mu, a positive definite scatter matrix\Sigma and degrees of freedom\nu&gt;0. Every coordinate of an observation shares one scale Y. Y\sim\mathrm{InvGamma}(\nu/2,\nu/2),\qq..." />
 
-    <title>Multivariate Student-t &#8212; normix</title>
+    <title>Student-t &#8212; normix</title>
   
   
   
@@ -194,7 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2 current active"><a class="current reference internal" href="#">Multivariate Student-t</a></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="factor_variants.html">Factor variants</a></li>
@@ -451,7 +451,9 @@
 <button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
     <i class="fa-solid fa-magnifying-glass fa-lg"></i>
 </button>
-
+<button class="sidebar-toggle secondary-toggle btn btn-sm pst-navbar-icon" title="Toggle secondary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <span class="fa-solid fa-list"></span>
+</button>
 </div></div>
       
     </div>
@@ -462,11 +464,20 @@
               
 
 <div id="jb-print-docs-body" class="onlyprint">
-    <h1>Multivariate Student-t</h1>
+    <h1>Student-t</h1>
     <!-- Table of contents -->
     <div id="print-main-content">
         <div id="jb-print-toc">
             
+            <div>
+                <h2> Contents </h2>
+            </div>
+            <nav aria-label="Page">
+                <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#scalar-distribution-and-projections">Scalar distribution and projections</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fitting">Fitting</a></li>
+</ul>
+            </nav>
         </div>
     </div>
 </div>
@@ -476,8 +487,8 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section class="tex2jax_ignore mathjax_ignore" id="multivariate-student-t">
-<h1>Multivariate Student-t<a class="headerlink" href="#multivariate-student-t" title="Link to this heading">#</a></h1>
+  <section class="tex2jax_ignore mathjax_ignore" id="student-t">
+<h1>Student-t<a class="headerlink" href="#student-t" title="Link to this heading">#</a></h1>
 <p><a class="reference internal" href="../api/distributions.html#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">StudentT</span></code></a> takes a location <span class="math notranslate nohighlight">\(\mu\)</span>,
 a positive definite scatter matrix <span class="math notranslate nohighlight">\(\Sigma\)</span> and degrees of freedom <span class="math notranslate nohighlight">\(\nu&gt;0\)</span>.
 Every coordinate of an observation shares one scale <span class="math notranslate nohighlight">\(Y\)</span>.</p>
@@ -501,14 +512,59 @@ Y\sim\mathrm{InvGamma}(\nu/2,\nu/2),\qquad X\mid Y\sim\mathcal N_d(\mu,Y\Sigma).
 covariance is <span class="math notranslate nohighlight">\(\nu\Sigma/(\nu-2)\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>. Component skewness is zero
 for <span class="math notranslate nohighlight">\(\nu&gt;3\)</span> and excess kurtosis is <span class="math notranslate nohighlight">\(6/(\nu-4)\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;4\)</span>.
 These methods return <span class="math notranslate nohighlight">\(+\infty\)</span> when the corresponding moment does not exist.</p>
-<p><code class="docutils literal notranslate"><span class="pre">project(w)</span></code> returns a one-dimensional <code class="docutils literal notranslate"><span class="pre">StudentT</span></code> with scatter <span class="math notranslate nohighlight">\(w^\top\Sigma w\)</span>.
-<code class="docutils literal notranslate"><span class="pre">to_normal_inverse_gamma()</span></code> gives the same law in
+<p><code class="docutils literal notranslate"><span class="pre">to_normal_inverse_gamma()</span></code> gives the same law in
 <a class="reference internal" href="normal_inverse_gamma.html"><span class="doc">Normal Inverse Gamma distribution in JAX</span></a> coordinates. Supplying a nonzero <code class="docutils literal notranslate"><span class="pre">gamma</span></code> adds skew.</p>
 <p><a class="reference internal" href="../api/distributions.html#normix.distributions.student_t.JointStudentT" title="normix.distributions.student_t.JointStudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointStudentT</span></code></a> describes <span class="math notranslate nohighlight">\((X,Y)\)</span>.
 Its <a class="reference internal" href="../theory/gh.html"><span class="doc">four expectation blocks</span></a> stay finite even for the
 Cauchy law (<span class="math notranslate nohighlight">\(\nu=1\)</span>). Use <code class="docutils literal notranslate"><span class="pre">joint_entropy()</span></code> for the entropy of <span class="math notranslate nohighlight">\((X,Y)\)</span>.
 KL and squared Hellinger methods return the joint divergences, which bound
-the marginal divergences from above. Marginal fitting is unavailable.</p>
+the marginal divergences from above.</p>
+<section id="scalar-distribution-and-projections">
+<h2>Scalar distribution and projections<a class="headerlink" href="#scalar-distribution-and-projections" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">project(w)</span></code> returns a <a class="reference internal" href="../api/distributions.html#normix.distributions.student_t.UnivariateStudentT" title="normix.distributions.student_t.UnivariateStudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code></a>
+with location <span class="math notranslate nohighlight">\(w^\top\mu\)</span>, scatter <span class="math notranslate nohighlight">\(w^\top\Sigma w\)</span> and the same <span class="math notranslate nohighlight">\(\nu\)</span>.
+For a scalar law, <code class="docutils literal notranslate"><span class="pre">sigma</span></code> is the scatter. For example, <code class="docutils literal notranslate"><span class="pre">sigma=4.</span></code>
+corresponds to <code class="docutils literal notranslate"><span class="pre">scale=2.</span></code> in <a class="reference internal" href="scipy_conversion.html"><span class="doc">Parameter conversion to SciPy</span></a>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnivariateStudentT</span>
+
+<span class="n">scalar</span> <span class="o">=</span> <span class="n">UnivariateStudentT</span><span class="o">.</span><span class="n">from_classical</span><span class="p">(</span><span class="n">mu</span><span class="o">=</span><span class="mf">0.</span><span class="p">,</span> <span class="n">sigma</span><span class="o">=</span><span class="mf">4.</span><span class="p">,</span> <span class="n">nu</span><span class="o">=</span><span class="mf">3.</span><span class="p">)</span>
+<span class="n">p</span> <span class="o">=</span> <span class="n">scalar</span><span class="o">.</span><span class="n">cdf</span><span class="p">(</span><span class="o">-</span><span class="mf">2.</span><span class="p">)</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">scalar</span><span class="o">.</span><span class="n">ppf</span><span class="p">(</span><span class="mf">1e-12</span><span class="p">)</span>
+<span class="n">draws</span> <span class="o">=</span> <span class="n">scalar</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">1000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>  <span class="c1"># shape (1000,)</span>
+</pre></div>
+</div>
+<p>The CDF uses the regularized incomplete beta function
+(<a class="reference internal" href="../references.html#dlmf"><span class="std std-ref">DLMF</span></a>, <a class="reference external" href="https://dlmf.nist.gov/8.17#E23">§8.17</a>).
+The quantile solver inverts the smaller tail and returns <span class="math notranslate nohighlight">\(-\infty\)</span> and
+<span class="math notranslate nohighlight">\(+\infty\)</span> at probabilities zero and one.</p>
+</section>
+<section id="fitting">
+<h2>Fitting<a class="headerlink" href="#fitting" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">default_init</span></code> starts at the sample mean with <span class="math notranslate nohighlight">\(\nu=8\)</span> and a regularized
+scatter estimate. To start from specific parameters, call <code class="docutils literal notranslate"><span class="pre">fit</span></code> on a
+model built with <code class="docutils literal notranslate"><span class="pre">from_classical</span></code>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">start</span> <span class="o">=</span> <span class="n">StudentT</span><span class="o">.</span><span class="n">default_init</span><span class="p">(</span><span class="n">samples</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">start</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">samples</span><span class="p">,</span> <span class="n">nu_bounds</span><span class="o">=</span><span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">200.</span><span class="p">),</span> <span class="n">track_ll</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-7</span><span class="p">)</span>
+<span class="n">fitted</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">model</span>
+<span class="n">fixed</span> <span class="o">=</span> <span class="n">scalar</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">draws</span><span class="p">,</span> <span class="n">fit_nu</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The <a class="reference internal" href="../theory/em_algorithm.html#student-t-ecm"><span class="std std-ref">ECM update</span></a> fits location and scatter with zero skew,
+then estimates <span class="math notranslate nohighlight">\(\nu\)</span> in the inclusive interval <code class="docutils literal notranslate"><span class="pre">nu_bounds</span></code>.
+If the estimate reaches a bound, <code class="docutils literal notranslate"><span class="pre">result.nu_bound</span></code> reports <code class="docutils literal notranslate"><span class="pre">&quot;lower&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;upper&quot;</span></code>.
+An estimate at the upper bound can indicate a nearly Gaussian sample.
+Use a lower bound above two to require finite covariance.
+With <code class="docutils literal notranslate"><span class="pre">fit_nu=False</span></code>, the supplied <span class="math notranslate nohighlight">\(\nu&gt;0\)</span> stays fixed even outside the interval.</p>
+<p>Pass the same <code class="docutils literal notranslate"><span class="pre">sample_weight</span></code> to <code class="docutils literal notranslate"><span class="pre">default_init</span></code> and <code class="docutils literal notranslate"><span class="pre">fit</span></code> for a weighted analysis.
+For direct calls to <a class="reference internal" href="../api/fitting.html#normix.fitting.em.BatchEMFitter" title="normix.fitting.em.BatchEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a> or
+<a class="reference internal" href="../api/fitting.html#normix.fitting.em.IncrementalEMFitter" title="normix.fitting.em.IncrementalEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">IncrementalEMFitter</span></code></a>, put <code class="docutils literal notranslate"><span class="pre">fit_nu</span></code> and <code class="docutils literal notranslate"><span class="pre">nu_bounds</span></code>
+in <code class="docutils literal notranslate"><span class="pre">m_step_kwargs</span></code>. Both fitters accept model-based <a class="reference internal" href="../theory/shrinkage.html"><span class="doc">shrinkage</span></a>.</p>
+<p>Without a scatter prior, fitting warns when <span class="math notranslate nohighlight">\(n\le d\)</span> observations have positive weight.
+It also warns if the largest weight fraction <span class="math notranslate nohighlight">\(\rho\)</span> at one point exceeds
+<span class="math notranslate nohighlight">\(\nu/(\nu+d)\)</span> for the fixed <span class="math notranslate nohighlight">\(\nu\)</span> or the lower bound.
+In that case the likelihood is unbounded as scatter collapses at the point.
+Passing these checks does not guarantee a finite maximum.</p>
+</section>
 </section>
 
 
@@ -546,6 +602,24 @@ the marginal divergences from above. Marginal fitting is unavailable.</p>
             </div>
             
             
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item"><div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> Contents
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#scalar-distribution-and-projections">Scalar distribution and projections</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fitting">Fitting</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
               
             
           </div>

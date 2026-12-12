@@ -194,7 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
@@ -484,6 +484,7 @@
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.elapsed_time"><code class="docutils literal notranslate"><span class="pre">EMResult.elapsed_time</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.diverged"><code class="docutils literal notranslate"><span class="pre">EMResult.diverged</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.solver_failed"><code class="docutils literal notranslate"><span class="pre">EMResult.solver_failed</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.nu_bound"><code class="docutils literal notranslate"><span class="pre">EMResult.nu_bound</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.BatchEMFitter"><code class="docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a><ul class="nav section-nav flex-column">
@@ -640,7 +641,7 @@ when both backends are JAX, otherwise a Python for-loop).
 update rules.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="normix.fitting.em.EMResult">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.fitting.em.</span></span><span class="sig-name descname"><span class="pre">EMResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_likelihoods</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">param_changes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_iter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">converged</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elapsed_time</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diverged</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">solver_failed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/em.html#EMResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.em.EMResult" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.fitting.em.</span></span><span class="sig-name descname"><span class="pre">EMResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_likelihoods</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">param_changes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_iter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">converged</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elapsed_time</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diverged</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">solver_failed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nu_bound</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/em.html#EMResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.em.EMResult" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Result of an EM fitting procedure.</p>
 <p><code class="docutils literal notranslate"><span class="pre">converged</span></code>, <code class="docutils literal notranslate"><span class="pre">diverged</span></code>, and <code class="docutils literal notranslate"><span class="pre">solver_failed</span></code> are separate.
@@ -650,8 +651,11 @@ A non-finite mixing distribution after the M-step is
 <code class="docutils literal notranslate"><span class="pre">solver_failed=True</span></code>, again with the last finite model kept.
 On the Python loop, <a class="reference internal" href="#normix.fitting.solvers.SolverDidNotConverge" title="normix.fitting.solvers.SolverDidNotConverge"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code></a>
 or <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> sets the same flag.
+Incremental EM applies the same rule to every update.
 Exhausting <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> leaves all three false. They are not
 opposites.</p>
+<p>For Student-t fits, <code class="docutils literal notranslate"><span class="pre">nu_bound</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;lower&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;upper&quot;</span></code> when
+the estimate reaches an endpoint. Otherwise it is <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
 <p>On the batch scan path, <code class="docutils literal notranslate"><span class="pre">elapsed_time</span></code> measures wall-clock seconds
 from the core call until all its outputs are ready. It includes
 compilation on a cache miss.</p>
@@ -666,6 +670,7 @@ compilation on a cache miss.</p>
 <li><p><strong>elapsed_time</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>)</p></li>
 <li><p><strong>diverged</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>)</p></li>
 <li><p><strong>solver_failed</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>)</p></li>
+<li><p><strong>nu_bound</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> | </em><em>None</em>)</p></li>
 </ul>
 </dd>
 </dl>
@@ -707,6 +712,11 @@ compilation on a cache miss.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="normix.fitting.em.EMResult.solver_failed">
 <span class="sig-name descname"><span class="pre">solver_failed</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#normix.fitting.em.EMResult.solver_failed" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="normix.fitting.em.EMResult.nu_bound">
+<span class="sig-name descname"><span class="pre">nu_bound</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#normix.fitting.em.EMResult.nu_bound" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -792,7 +802,7 @@ stay compatible with the <code class="docutils literal notranslate"><span class=
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a>) – Instance of a NormalMixture subclass, used as initial parameters.</p></li>
+<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.MarginalMixture" title="normix.mixtures.marginal.MarginalMixture"><em>MarginalMixture</em></a>) – Initial marginal distribution.</p></li>
 <li><p><strong>X</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a>) – Data array, shape <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">d)</span></code>.</p></li>
 <li><p><strong>sample_weight</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a><em>, </em><em>optional</em>) – Finite, nonnegative observation weights, shape <code class="docutils literal notranslate"><span class="pre">(n,)</span></code>,
 with positive total weight. Normalized to sum to one for
@@ -815,7 +825,8 @@ Eta update rules receive the effective sample size
 </dd>
 <dt class="field-odd">Warns<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>UserWarning</strong> – A full-covariance fit without a scatter prior has at most as
-many positive-weight observations as dimensions.</p>
+many positive-weight observations as dimensions. Student-t fits
+also check for excessive weight at a single observation.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#normix.fitting.em.EMResult" title="normix.fitting.em.EMResult"><em>EMResult</em></a></p>
@@ -827,7 +838,7 @@ many positive-weight observations as dimensions.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="normix.fitting.em.IncrementalEMFitter">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.fitting.em.</span></span><span class="sig-name descname"><span class="pre">IncrementalEMFitter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">eta_update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">256</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_steps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inner_iter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">regularization</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'none'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">e_step_backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m_step_backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cpu'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m_step_method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'newton'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/em.html#IncrementalEMFitter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.em.IncrementalEMFitter" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.fitting.em.</span></span><span class="sig-name descname"><span class="pre">IncrementalEMFitter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">eta_update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">256</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_steps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">200</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inner_iter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">regularization</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'none'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">e_step_backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m_step_backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cpu'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m_step_method</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'newton'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">m_step_kwargs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/em.html#IncrementalEMFitter"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.em.IncrementalEMFitter" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Incremental EM with pluggable eta update rules.</p>
 <p>Replaces <code class="docutils literal notranslate"><span class="pre">OnlineEMFitter</span></code> and <code class="docutils literal notranslate"><span class="pre">MiniBatchEMFitter</span></code>.  Processes data
@@ -852,6 +863,7 @@ side effects each step.</p>
 <li><p><strong>e_step_backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Passed through to <code class="docutils literal notranslate"><span class="pre">e_step</span></code> / <code class="docutils literal notranslate"><span class="pre">m_step</span></code>.</p></li>
 <li><p><strong>m_step_backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Passed through to <code class="docutils literal notranslate"><span class="pre">e_step</span></code> / <code class="docutils literal notranslate"><span class="pre">m_step</span></code>.</p></li>
 <li><p><strong>m_step_method</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Passed through to <code class="docutils literal notranslate"><span class="pre">e_step</span></code> / <code class="docutils literal notranslate"><span class="pre">m_step</span></code>.</p></li>
+<li><p><strong>m_step_kwargs</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><em>dict</em></a><em>, </em><em>optional</em>) – Extra options for every M-step, including inner iterations.</p></li>
 </ul>
 </dd>
 </dl>
@@ -1140,11 +1152,10 @@ The private packing helpers convert between these layouts by name.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.fitting.eta.</span></span><span class="sig-name descname"><span class="pre">EStepResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eta</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">log_lik</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/eta.html#EStepResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.eta.EStepResult" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.kidger.site/equinox/api/module/module/#equinox.Module" title="(in Equinox v0.0.0)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
 <p>E-step output: aggregated <span class="math notranslate nohighlight">\(\eta\)</span> and mean log-likelihood.</p>
-<p><span class="math notranslate nohighlight">\(\ell_n\)</span> is <em>not</em> a field of <a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code></a> —
-<code class="docutils literal notranslate"><span class="pre">affine_combine</span></code> / shrinkage would mix it. It is computed from the
-E-step’s posterior GIG log-partition (already in
-<code class="docutils literal notranslate"><span class="pre">BesselMoments.log_k</span></code>) via conjugacy, with no extra Bessel calls
-and no cache on the model.</p>
+<p>Keeping <span class="math notranslate nohighlight">\(\ell_n\)</span> separate from the statistics excludes it from
+shrinkage and running averages. The GIG posterior supplies its
+log-partition via <code class="docutils literal notranslate"><span class="pre">BesselMoments.log_k</span></code>. Student-t reuses the
+squared Mahalanobis distances from its inverse-gamma posterior.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1478,7 +1489,7 @@ base class provides a single <code class="xref py py-meth docutils literal notra
 <dd class="field-odd"><p><strong>state</strong> (<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>)</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a>[<a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a> | None, <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>, <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>]</p>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><em>Tuple</em></a>[<a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a> | <a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>StudentTEta</em></a> | None, <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>, <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><em>Dict</em></a>]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1586,15 +1597,16 @@ base class provides a single <code class="xref py py-meth docutils literal notra
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>base</strong> (<a class="reference internal" href="#normix.fitting.eta_rules.EtaUpdateRule" title="normix.fitting.eta_rules.EtaUpdateRule"><em>EtaUpdateRule</em></a>) – Base rule that produces the unshrunk update
 <span class="math notranslate nohighlight">\(\mathrm{base}(\eta_{t-1}, \hat\eta)\)</span>.</p></li>
-<li><p><strong>eta0</strong> (<a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em>, </em><em>optional</em>) – Finite prior statistics of the same type as <code class="docutils literal notranslate"><span class="pre">eta_prev</span></code> and <code class="docutils literal notranslate"><span class="pre">eta_new</span></code>.
+<li><p><strong>eta0</strong> (<a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> or </em><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>normix.fitting.eta.StudentTEta</em></a><em>, </em><em>optional</em>) – Finite prior statistics of the same type as <code class="docutils literal notranslate"><span class="pre">eta_prev</span></code> and <code class="docutils literal notranslate"><span class="pre">eta_new</span></code>.
 With <code class="docutils literal notranslate"><span class="pre">None</span></code>, the fitter builds a finite reference from the initial model.</p></li>
-<li><p><strong>tau</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a><em>, or </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a>) – <p>Shrinkage strength.</p>
+<li><p><strong>tau</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a><em>, </em><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> or </em><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>normix.fitting.eta.StudentTEta</em></a>) – <p>Shrinkage strength.</p>
 <ul>
 <li><p><strong>scalar</strong> — uniform shrinkage on every sufficient statistic;
 matches the penalised-MLE in
 <a class="reference internal" href="../theory/shrinkage.html"><span class="doc">Shrinkage with Penalized Likelihood</span></a>.</p></li>
-<li><p><strong>stats pytree</strong> — <code class="docutils literal notranslate"><span class="pre">E_inv_Y</span></code>, <code class="docutils literal notranslate"><span class="pre">E_Y</span></code>, and <code class="docutils literal notranslate"><span class="pre">E_log_Y</span></code> must have
-the same weight so their convex combination uses one mixing law.
+<li><p><strong>stats pytree</strong> — <code class="docutils literal notranslate"><span class="pre">E_inv_Y</span></code> and <code class="docutils literal notranslate"><span class="pre">E_log_Y</span></code> must have the same weight
+so their convex combination uses one mixing law. If present, <code class="docutils literal notranslate"><span class="pre">E_Y</span></code>
+must also have this weight.
 Gaussian and latent-factor fields can have independent weights.
 Unequal subordinator weights raise <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a> at
 construction. Under tracing, <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> checks the weights
@@ -1666,12 +1678,12 @@ shrinkage step.</p>
 <dd><p>Bases: <a class="reference internal" href="#normix.fitting.eta_rules.AffineRule" title="normix.fitting.eta_rules.AffineRule"><code class="xref py py-class docutils literal notranslate"><span class="pre">AffineRule</span></code></a></p>
 <p>User-defined constant <span class="math notranslate nohighlight">\((a, b, c)\)</span>.</p>
 <p>All three coefficients are pytree values — <code class="docutils literal notranslate"><span class="pre">b</span></code> and <code class="docutils literal notranslate"><span class="pre">c</span></code> are scalar
-<code class="docutils literal notranslate"><span class="pre">jax.Array</span></code> leaves, <code class="docutils literal notranslate"><span class="pre">a</span></code> is an optional <code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code>.
+<code class="docutils literal notranslate"><span class="pre">jax.Array</span></code> leaves, <code class="docutils literal notranslate"><span class="pre">a</span></code> is an optional statistic pytree.
 For time-varying schedules, subclass <a class="reference internal" href="#normix.fitting.eta_rules.EtaUpdateRule" title="normix.fitting.eta_rules.EtaUpdateRule"><code class="xref py py-class docutils literal notranslate"><span class="pre">EtaUpdateRule</span></code></a> directly.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>a</strong> (<a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> or </em><em>None</em>) – Additive shift (e.g. scaled prior), added in the coordinates of the
+<li><p><strong>a</strong> (<a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><em>NormalMixtureEta</em></a><em> or </em><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><em>normix.fitting.eta.StudentTEta</em></a><em>, </em><em>optional</em>) – Additive shift (e.g. scaled prior), added in the coordinates of the
 new batch statistic; its <code class="docutils literal notranslate"><span class="pre">origin</span></code> is ignored. Rebase a prior to
 that origin before scaling it.</p></li>
 <li><p><strong>b</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Weight on previous state.</p></li>
@@ -1681,7 +1693,7 @@ that origin before scaling it.</p></li>
 </dl>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="normix.fitting.eta_rules.AffineUpdate.a">
-<span class="sig-name descname"><span class="pre">a</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><span class="pre">NormalMixtureEta</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#normix.fitting.eta_rules.AffineUpdate.a" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">a</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><span class="pre">NormalMixtureEta</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><span class="pre">StudentTEta</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#normix.fitting.eta_rules.AffineUpdate.a" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -1708,8 +1720,7 @@ that origin before scaling it.</p></li>
 <p>Shrinkage target builders for penalised EM.</p>
 <p>The <a class="reference internal" href="#normix.fitting.eta_rules.Shrinkage" title="normix.fitting.eta_rules.Shrinkage"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shrinkage</span></code></a> combinator pulls the
 running expectation parameters toward a prior <span class="math notranslate nohighlight">\(\eta_0\)</span>. The helpers
-below construct that prior from a fitted (or moment-initialised)
-<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixture</span></code></a>, optionally substituting
+below construct that prior from a marginal model, optionally substituting
 a custom dispersion <span class="math notranslate nohighlight">\(\Sigma_0\)</span>.</p>
 <p>Per <a class="reference internal" href="../theory/shrinkage.html"><span class="doc">Shrinkage with Penalized Likelihood</span></a> (Shrunk Sufficient Statistics), the
 prior expectation parameters are</p>
@@ -1724,12 +1735,11 @@ s_6 &amp;= \Sigma_0
        + \gamma_0\gamma_0^\top E[Y\mid\theta_0]
        + \mu_0\gamma_0^\top + \gamma_0\mu_0^\top.\end{split}\]</div>
 <p>The constructors return exact moments, including <span class="math notranslate nohighlight">\(+\infty\)</span> for
-nonexistent moments. Full-covariance models return a six-field
-<a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code></a>. The Σ-only variants reuse
-the model’s own <span class="math notranslate nohighlight">\((\mu, \gamma, p, a, b)\)</span> to fill the other five
-fields, keeping the public contract simple (”<code class="docutils literal notranslate"><span class="pre">eta0</span></code> is always a full
-prior”) while the user’s per-field <code class="docutils literal notranslate"><span class="pre">tau</span></code> selects which fields are
-actually shrunk.</p>
+nonexistent moments. <a class="reference internal" href="distributions.html#normix.distributions.student_t.StudentT" title="normix.distributions.student_t.StudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">StudentT</span></code></a>
+uses <a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta"><code class="xref py py-class docutils literal notranslate"><span class="pre">StudentTEta</span></code></a> with only
+<span class="math notranslate nohighlight">\(s_3,s_1,s_5,s_6\)</span>. All four moments exist for every <span class="math notranslate nohighlight">\(\nu&gt;0\)</span>.
+The dispersion variants change only <span class="math notranslate nohighlight">\(s_6\)</span>. Per-field <code class="docutils literal notranslate"><span class="pre">tau</span></code> selects
+which statistics to shrink.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="normix.fitting.shrinkage_targets.eta0_from_model">
 <span class="sig-prename descclassname"><span class="pre">normix.fitting.shrinkage_targets.</span></span><span class="sig-name descname"><span class="pre">eta0_from_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/fitting/shrinkage_targets.html#eta0_from_model"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.fitting.shrinkage_targets.eta0_from_model" title="Link to this definition">#</a></dt>
@@ -1745,7 +1755,7 @@ and subordinator parameters.</p>
 <dd class="field-even"><p>Expectation pytree with an explicit origin and the model’s statistic layout.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">NormalMixtureEta</a></p>
+<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">normix.fitting.eta.NormalMixtureEta</a> or <a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta">normix.fitting.eta.StudentTEta</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1757,15 +1767,15 @@ and subordinator parameters.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a>) – Source model; provides <span class="math notranslate nohighlight">\((\mu, \gamma, p, a, b)\)</span>.</p></li>
+<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.MarginalMixture" title="normix.mixtures.marginal.MarginalMixture"><em>MarginalMixture</em></a>) – Full-covariance or univariate source model.</p></li>
 <li><p><strong>sigma2</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Common variance for the isotropic prior. Must be positive.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Six-statistic expectation pytree with an explicit origin.</p>
+<dd class="field-even"><p>Expectation pytree with an explicit origin.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">NormalMixtureEta</a></p>
+<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">normix.fitting.eta.NormalMixtureEta</a> or <a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta">normix.fitting.eta.StudentTEta</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1777,16 +1787,16 @@ and subordinator parameters.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a>) – Source model; provides <span class="math notranslate nohighlight">\((\mu, \gamma, p, a, b)\)</span>.</p></li>
+<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.MarginalMixture" title="normix.mixtures.marginal.MarginalMixture"><em>MarginalMixture</em></a>) – Full-covariance or univariate source model.</p></li>
 <li><p><strong>diag</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a>) – Diagonal entries of <span class="math notranslate nohighlight">\(\Sigma_0\)</span>, shape <span class="math notranslate nohighlight">\((d,)\)</span>. Must be
 positive.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Six-statistic expectation pytree with an explicit origin.</p>
+<dd class="field-even"><p>Expectation pytree with an explicit origin.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">NormalMixtureEta</a></p>
+<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">normix.fitting.eta.NormalMixtureEta</a> or <a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta">normix.fitting.eta.StudentTEta</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1803,17 +1813,16 @@ is non-zero only on <code class="docutils literal notranslate"><span class="pre"
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.NormalMixture" title="normix.mixtures.marginal.NormalMixture"><em>NormalMixture</em></a>) – Source model; provides <span class="math notranslate nohighlight">\((\mu, \gamma, p, a, b)\)</span>.</p></li>
+<li><p><strong>model</strong> (<a class="reference internal" href="mixtures.html#normix.mixtures.marginal.MarginalMixture" title="normix.mixtures.marginal.MarginalMixture"><em>MarginalMixture</em></a>) – Full-covariance or univariate source model.</p></li>
 <li><p><strong>Sigma0</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>jax.Array</em></a>) – Prior dispersion to embed in <span class="math notranslate nohighlight">\(s_6\)</span>, shape <span class="math notranslate nohighlight">\((d, d)\)</span>.
 Must be positive semi-definite (not checked).</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Six-statistic expectation pytree with an explicit origin with <code class="docutils literal notranslate"><span class="pre">E_XXT_inv_Y</span></code> rebuilt from
-<code class="docutils literal notranslate"><span class="pre">Sigma0</span></code>.</p>
+<dd class="field-even"><p>Expectation pytree with <code class="docutils literal notranslate"><span class="pre">E_XXT_inv_Y</span></code> rebuilt from <code class="docutils literal notranslate"><span class="pre">Sigma0</span></code>.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">NormalMixtureEta</a></p>
+<dd class="field-odd"><p><a class="reference internal" href="#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta">normix.fitting.eta.NormalMixtureEta</a> or <a class="reference internal" href="#normix.fitting.eta.StudentTEta" title="normix.fitting.eta.StudentTEta">normix.fitting.eta.StudentTEta</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -1878,6 +1887,7 @@ Must be positive semi-definite (not checked).</p></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.elapsed_time"><code class="docutils literal notranslate"><span class="pre">EMResult.elapsed_time</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.diverged"><code class="docutils literal notranslate"><span class="pre">EMResult.diverged</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.solver_failed"><code class="docutils literal notranslate"><span class="pre">EMResult.solver_failed</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.EMResult.nu_bound"><code class="docutils literal notranslate"><span class="pre">EMResult.nu_bound</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.fitting.em.BatchEMFitter"><code class="docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a><ul class="nav section-nav flex-column">

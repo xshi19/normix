@@ -185,7 +185,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../distributions/student_t.html">Multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../distributions/student_t.html">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/factor_variants.html">Factor variants</a></li>
@@ -570,11 +570,10 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">EStepResult</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;E-step output: aggregated :math:`\eta` and mean log-likelihood.</span>
 
-<span class="sd">    :math:`\ell_n` is *not* a field of :class:`NormalMixtureEta` —</span>
-<span class="sd">    ``affine_combine`` / shrinkage would mix it. It is computed from the</span>
-<span class="sd">    E-step&#39;s posterior GIG log-partition (already in</span>
-<span class="sd">    ``BesselMoments.log_k``) via conjugacy, with no extra Bessel calls</span>
-<span class="sd">    and no cache on the model.</span>
+<span class="sd">    Keeping :math:`\ell_n` separate from the statistics excludes it from</span>
+<span class="sd">    shrinkage and running averages. The GIG posterior supplies its</span>
+<span class="sd">    log-partition via ``BesselMoments.log_k``. Student-t reuses the</span>
+<span class="sd">    squared Mahalanobis distances from its inverse-gamma posterior.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="n">eta</span><span class="p">:</span> <span class="n">Any</span>
@@ -608,6 +607,10 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">origin</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
                                        <span class="n">jnp</span><span class="o">.</span><span class="n">shape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_joint_vector</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">E_log_Y</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_inv_Y</span><span class="p">]),</span>
+                                <span class="bp">self</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_XXT_inv_Y</span><span class="o">.</span><span class="n">ravel</span><span class="p">()])</span>
 
 <div class="viewcode-block" id="StudentTEta.rebase">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.eta.StudentTEta.rebase">[docs]</a>
@@ -655,6 +658,11 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">origin</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
                                        <span class="n">jnp</span><span class="o">.</span><span class="n">shape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_joint_vector</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
+        <span class="n">mixer</span> <span class="o">=</span> <span class="n">_pack_gig_eta</span><span class="p">(</span><span class="n">E_log_Y</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">E_log_Y</span><span class="p">,</span> <span class="n">E_inv_Y</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">E_inv_Y</span><span class="p">,</span> <span class="n">E_Y</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">E_Y</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">mixer</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ravel</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ravel</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_X_inv_Y</span><span class="p">),</span>
+                                <span class="n">jnp</span><span class="o">.</span><span class="n">ravel</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_XXT_inv_Y</span><span class="p">)])</span>
 
 <div class="viewcode-block" id="NormalMixtureEta.rebase">
 <a class="viewcode-back" href="../../../api/fitting.html#normix.fitting.eta.NormalMixtureEta.rebase">[docs]</a>

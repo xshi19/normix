@@ -9,7 +9,7 @@ Variance Gamma, Normal-Inverse Gamma, Normal-Inverse Gaussian and
 Generalized Hyperbolic each provide four classes in one module. These are the
 joint :math:`(X,Y)` law, the marginal-of-:math:`X` law, a scalar
 (:math:`d=1`) convenience wrapper, and the factor-analysis variant.
-Student-t provides the joint and full-covariance marginal laws.
+Student-t provides the joint law, the full-covariance marginal, and a scalar wrapper.
 
 Univariate Distributions
 -------------------------
@@ -81,7 +81,6 @@ Student-t
 .. automodule:: normix.distributions.student_t
    :members:
    :inherited-members: ExponentialFamily, MarginalMixture
-   :exclude-members: e_step, m_step, m_step_normal, m_step_subordinator, em_convergence_params
    :show-inheritance:
 
 Normal Inverse Gaussian

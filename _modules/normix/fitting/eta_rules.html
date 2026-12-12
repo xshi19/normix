@@ -185,7 +185,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../../distributions/student_t.html">Multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../distributions/student_t.html">Student-t</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../distributions/factor_variants.html">Factor variants</a></li>
@@ -459,7 +459,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.eta</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">affine_combine</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.fitting.eta</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">StudentTEta</span><span class="p">,</span> <span class="n">affine_combine</span>
 
 
 <span class="c1"># ---------------------------------------------------------------------------</span>
@@ -514,7 +514,7 @@
     <span class="nd">@abc</span><span class="o">.</span><span class="n">abstractmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">weights</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">batch_size</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">Dict</span><span class="p">,</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="n">NormalMixtureEta</span><span class="p">],</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">Dict</span><span class="p">]:</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Tuple</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">],</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">Dict</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Return ``(a, b, c, updated_state)``.&quot;&quot;&quot;</span></div>
 
 
@@ -642,17 +642,18 @@
 <span class="sd">    base : EtaUpdateRule</span>
 <span class="sd">        Base rule that produces the unshrunk update</span>
 <span class="sd">        :math:`\mathrm{base}(\eta_{t-1}, \hat\eta)`.</span>
-<span class="sd">    eta0 : NormalMixtureEta, optional</span>
+<span class="sd">    eta0 : NormalMixtureEta or normix.fitting.eta.StudentTEta, optional</span>
 <span class="sd">        Finite prior statistics of the same type as ``eta_prev`` and ``eta_new``.</span>
 <span class="sd">        With ``None``, the fitter builds a finite reference from the initial model.</span>
-<span class="sd">    tau : float, jax.Array, or NormalMixtureEta</span>
+<span class="sd">    tau : float, jax.Array, NormalMixtureEta or normix.fitting.eta.StudentTEta</span>
 <span class="sd">        Shrinkage strength.</span>
 
 <span class="sd">        * **scalar** — uniform shrinkage on every sufficient statistic;</span>
 <span class="sd">          matches the penalised-MLE in</span>
 <span class="sd">          :doc:`/theory/shrinkage`.</span>
-<span class="sd">        * **stats pytree** — ``E_inv_Y``, ``E_Y``, and ``E_log_Y`` must have</span>
-<span class="sd">          the same weight so their convex combination uses one mixing law.</span>
+<span class="sd">        * **stats pytree** — ``E_inv_Y`` and ``E_log_Y`` must have the same weight</span>
+<span class="sd">          so their convex combination uses one mixing law. If present, ``E_Y``</span>
+<span class="sd">          must also have this weight.</span>
 <span class="sd">          Gaussian and latent-factor fields can have independent weights.</span>
 <span class="sd">          Unequal subordinator weights raise :class:`ValueError` at</span>
 <span class="sd">          construction. Under tracing, ``equinox.error_if`` checks the weights</span>
@@ -707,14 +708,17 @@
             <span class="k">elif</span> <span class="nb">bool</span><span class="p">(</span><span class="n">invalid</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">eta0</span> <span class="o">=</span> <span class="n">eta0</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">):</span>
-            <span class="n">unequal</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">any</span><span class="p">((</span><span class="n">tau</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">!=</span> <span class="n">tau</span><span class="o">.</span><span class="n">E_Y</span><span class="p">)</span> <span class="o">|</span> <span class="p">(</span><span class="n">tau</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">!=</span> <span class="n">tau</span><span class="o">.</span><span class="n">E_log_Y</span><span class="p">))</span>
-            <span class="n">message</span> <span class="o">=</span> <span class="s2">&quot;Shrinkage requires the same tau for E_inv_Y, E_Y, and E_log_Y&quot;</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="p">(</span><span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">StudentTEta</span><span class="p">)):</span>
+            <span class="n">unequal</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">tau</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">!=</span> <span class="n">tau</span><span class="o">.</span><span class="n">E_log_Y</span><span class="p">)</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="s2">&quot;Shrinkage requires the same tau for E_inv_Y and E_log_Y&quot;</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">):</span>
+                <span class="n">unequal</span> <span class="o">|=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">tau</span><span class="o">.</span><span class="n">E_inv_Y</span> <span class="o">!=</span> <span class="n">tau</span><span class="o">.</span><span class="n">E_Y</span><span class="p">)</span>
+                <span class="n">message</span> <span class="o">=</span> <span class="s2">&quot;Shrinkage requires the same tau for E_inv_Y, E_Y, and E_log_Y&quot;</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">unequal</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">Tracer</span><span class="p">):</span>
                 <span class="n">tau</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">error_if</span><span class="p">(</span><span class="n">jax</span><span class="o">.</span><span class="n">tree</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">,</span> <span class="n">tau</span><span class="p">),</span> <span class="n">unequal</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
             <span class="k">elif</span> <span class="nb">bool</span><span class="p">(</span><span class="n">unequal</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
-        <span class="k">if</span> <span class="p">(</span><span class="n">eta0</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">NormalMixtureEta</span><span class="p">))</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">tau</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">type</span><span class="p">(</span><span class="n">eta0</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">eta0</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="p">(</span><span class="n">NormalMixtureEta</span><span class="p">,</span> <span class="n">StudentTEta</span><span class="p">)))</span> <span class="ow">or</span> <span class="nb">type</span><span class="p">(</span><span class="n">tau</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">type</span><span class="p">(</span><span class="n">eta0</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">=</span> <span class="n">tau</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
@@ -750,12 +754,12 @@
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;User-defined constant :math:`(a, b, c)`.</span>
 
 <span class="sd">    All three coefficients are pytree values — ``b`` and ``c`` are scalar</span>
-<span class="sd">    ``jax.Array`` leaves, ``a`` is an optional :class:`NormalMixtureEta`.</span>
+<span class="sd">    ``jax.Array`` leaves, ``a`` is an optional statistic pytree.</span>
 <span class="sd">    For time-varying schedules, subclass :class:`EtaUpdateRule` directly.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
-<span class="sd">    a : NormalMixtureEta or None</span>
+<span class="sd">    a : NormalMixtureEta or normix.fitting.eta.StudentTEta, optional</span>
 <span class="sd">        Additive shift (e.g. scaled prior), added in the coordinates of the</span>
 <span class="sd">        new batch statistic; its ``origin`` is ignored. Rebase a prior to</span>
 <span class="sd">        that origin before scaling it.</span>
@@ -765,13 +769,13 @@
 <span class="sd">        Weight on new batch.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
-    <span class="n">a</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">NormalMixtureEta</span><span class="p">]</span>
+    <span class="n">a</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">]</span>
     <span class="n">b</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
     <span class="n">c</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">a</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">NormalMixtureEta</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">a</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">NormalMixtureEta</span> <span class="o">|</span> <span class="n">StudentTEta</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">b</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
         <span class="n">c</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
     <span class="p">):</span>
