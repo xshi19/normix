@@ -22,8 +22,10 @@ The window covers density and first-moment tilts with log drop 40. Nodes are
 restricted to representable log coordinates in $[-700,700]$.
 Gamma, inverse gamma, and inverse Gaussian use their exact GIG embeddings.
 
-`scenarios=None` selects quadrature in all CVaR consumers. `MeanRiskProblem`
-and `WeightFunctional` construct and retain a measure. Other calls build it
+`scenarios=None` selects the analytical tail mean for
+{doc}`Student-t <../distributions/student_t>` and quadrature for other mixtures.
+For quadrature, `MeanRiskProblem` and `WeightFunctional` construct and retain
+a measure. Other calls build it
 from their supplied model. An explicit measure stays fixed even if the model
 changes: rebuild it after a refit. The scenario argument retains the former
 sample argument's positional slot. `efficient_frontier` takes `gamma_bounds`
@@ -34,7 +36,7 @@ normalizes nonnegative historical weights without sorting or changing the nodes.
 The empirical constructors carry an infinite moment threshold; only quadrature
 carries the original law's moment restrictions. Portfolio expected returns
 continue to use the model's mean, including when empirical scenarios are supplied.
-`CVaR.var` retains its existing PINV quantile semantics.
+`CVaR.var` uses the model quantile, independent of the scenarios.
 
 ## Quantiles and derivatives
 
@@ -49,6 +51,7 @@ Quadrature nodes and geometric weights are frozen, while density weights
 remain differentiable. This supports first derivatives in subordinator
 parameters. Portfolio Hessians use the analytic conditional formulas.
 Second autodifferentiation of the frozen-root value is not a portfolio Hessian.
+The analytical Student-t value supports second derivatives in the weights.
 
 The source moment threshold prevents a finite truncation from hiding an
 infinite risk or derivative. At zero skew the skew Hessian needs

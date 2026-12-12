@@ -480,6 +480,10 @@ class _FullCovarianceMixture[JointT: _JointLocationScaleMixture](MarginalMixture
         if not updates:
             return self
 
+        return self._replace_fields(**updates)
+
+    def _replace_fields(self, **updates) -> Self:
+        """Update known joint fields directly, leaving iterate checks to the fitter."""
         keys = tuple(updates.keys())
         new_values = tuple(
             jnp.asarray(updates[k], dtype=jnp.float64) for k in keys)

@@ -39,19 +39,43 @@ def _digamma_gap(t: jax.Array) -> jax.Array:
     return jnp.where(large, series, jnp.log(t) - digamma(t))
 
 
-def _reciprocal_gap(u: jax.Array) -> jax.Array:
+def _reciprocal_gap(u: jax.Array, log_u: jax.Array) -> jax.Array:
     r"""Evaluate :math:`u-1-\log u`, including the quadratic minimum at one."""
     v = u - 1
     small = jnp.abs(v) < jnp.finfo(u.dtype).eps**0.25
     z = jnp.where(small, v, 0.)
     series = z**2 * (0.5 + z * (-1 / 3 + z / 4))
-    log_u = jnp.where(u < 0.5, jnp.log(u), jnp.log1p(jnp.where(u < 0.5, 0.0, v)))
     return jnp.where(small, series, v - log_u)
 
 
+def _log_distance(z: jax.Array, nu: jax.Array) -> jax.Array:
+    r"""Evaluate :math:`\log(1+\|z\|^2/\nu)` without squaring large coordinates."""
+    radius = jnp.max(jnp.abs(z))
+    large = radius > jnp.sqrt(nu)
+    scale = jax.lax.stop_gradient(jnp.where(large, radius, 1.))
+    scaled = z / scale
+    q = jnp.dot(scaled, scaled)
+    tail = 2 * jnp.log(scale) + jnp.log(q + nu / scale / scale) - jnp.log(nu)
+    return jnp.where(large, tail, jnp.log1p(q / nu))
+
+
 def _check_nu_bounds(bounds: tuple[float, float]) -> None:
-    if bounds is None or len(bounds) != 2 or not 0 < bounds[0] < bounds[1] < math.inf:
+    if np.shape(bounds) != (2,) or not 0 < bounds[0] < bounds[1] < math.inf:
         raise ValueError("nu_bounds must be finite, positive and strictly increasing.")
+
+
+def _check_nu_method(method: str) -> None:
+    if method != "newton":
+        raise ValueError("Student-t supports only m_step_method='newton'.")
+
+
+def _check_symmetric(matrix: jax.Array, name: str = "sigma") -> None:
+    if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
+        raise ValueError(f"{name} must be a square matrix of shape (d, d).")
+    if not isinstance(matrix, jax.core.Tracer):
+        matrix = np.asarray(matrix)
+        if not np.isfinite(matrix).all() or not np.array_equal(matrix, matrix.T):
+            raise ValueError(f"{name} must be finite and symmetric.")
 
 
 @jax.jit
@@ -148,10 +172,28 @@ class JointStudentT(_JointLocationScaleMixture):
     def __init__(self, mu: jax.Array, L_Sigma: jax.Array, nu: jax.Array):
         self.mu = jnp.asarray(mu, dtype=jnp.float64)
         self.L_Sigma = jnp.asarray(L_Sigma, dtype=jnp.float64)
-        nu = jnp.asarray(nu, dtype=jnp.float64)
-        if self.mu.ndim != 1 or self.L_Sigma.shape != (self.d, self.d) or nu.ndim != 0:
+        self.nu = jnp.asarray(nu, dtype=jnp.float64)
+        self._validate()
+
+    def _validate(self) -> None:
+        if (self.mu.ndim != 1 or not self.mu.size or self.L_Sigma.shape != (self.d, self.d)
+                or self.nu.ndim != 0):
             raise ValueError("Expected mu of shape (d,), L_Sigma of shape (d, d) and scalar nu.")
-        self.nu = eqx.error_if(nu, ~jnp.isfinite(nu) | (nu <= 0), "nu must be finite and positive.")
+        if not isinstance(self.nu, jax.core.Tracer) and not 0 < float(self.nu) < math.inf:
+            raise ValueError("nu must be finite and positive.")
+        if not isinstance(self.mu, jax.core.Tracer) and not np.isfinite(np.asarray(self.mu)).all():
+            raise ValueError("mu must be finite.")
+        if not isinstance(self.L_Sigma, jax.core.Tracer):
+            L = np.asarray(self.L_Sigma)
+            if not np.isfinite(L).all() or np.any(np.diag(L) <= 0) or np.any(np.triu(L, 1)):
+                raise ValueError("sigma must be positive definite with a finite lower triangular "
+                                 "L_Sigma and positive diagonal.")
+
+    def _standardized_residual(self, x: jax.Array) -> jax.Array:
+        if x.shape != self.mu.shape:
+            raise ValueError(f"Expected one observation of shape ({self.d},), got {x.shape}. "
+                             "Use jax.vmap for a batch.")
+        return super()._standardized_residual(x)
 
     def subordinator(self) -> InverseGamma:
         r"""Return the shared scale law with :math:`\alpha=\beta=\nu/2`."""
@@ -247,13 +289,19 @@ class JointStudentT(_JointLocationScaleMixture):
         r"""Evaluate :math:`\log f(x\mid y)+\log f_Y(y)` for one observation."""
         z = self._standardized_residual(jnp.asarray(x, dtype=jnp.float64))
         y = jnp.asarray(y, dtype=jnp.float64)
+        if y.ndim:
+            raise ValueError("Expected a scalar y.")
         y_safe = jnp.where(y > 0, y, 1.0)
+        z = z / jnp.sqrt(y_safe)
         normal = self._log_base_measure_constant() - 0.5 * (
-            self.log_det_sigma() + self.d * jnp.log(y_safe) + jnp.dot(z, z) / y_safe)
+            self.log_det_sigma() + self.d * jnp.log(y_safe) + jnp.dot(z, z))
         return jnp.where(y > 0, normal + self.subordinator().log_prob(y_safe), -jnp.inf)
 
     def log_prob(self, xy: jax.Array) -> jax.Array:
         r"""Evaluate the joint log-density at the flat vector :math:`(x,y)`."""
+        xy = jnp.asarray(xy, dtype=jnp.float64)
+        if xy.shape != (self.d + 1,):
+            raise ValueError(f"Expected a joint observation of shape ({self.d + 1},).")
         return self.log_prob_joint(xy[:-1], xy[-1])
 
     def sample(self, key: jax.Array, sample_shape: tuple[int, ...] = ()) -> tuple[jax.Array, jax.Array]:
@@ -272,17 +320,24 @@ class JointStudentT(_JointLocationScaleMixture):
     @classmethod
     def from_classical(cls, *, mu: jax.Array, sigma: jax.Array, nu: jax.Array) -> JointStudentT:
         r"""Construct from location, positive definite scatter and :math:`\nu>0`."""
-        return cls(mu, jnp.linalg.cholesky(jnp.asarray(sigma, dtype=jnp.float64)), nu)
+        sigma = jnp.asarray(sigma, dtype=jnp.float64)
+        _check_symmetric(sigma)
+        return cls(mu, jnp.linalg.cholesky(sigma), nu)
 
     @classmethod
     def from_natural(cls, theta: jax.Array) -> JointStudentT:
         r"""Recover the parameters on the subfamily :math:`\alpha=\beta`."""
         theta = jnp.asarray(theta, dtype=jnp.float64)
+        if theta.ndim != 1:
+            raise ValueError("Expected theta of shape (2 + d + d²,).")
+        d = cls._dimension(theta.size)
+        _check_symmetric(theta[2 + d:].reshape(d, d), "Precision block")
         normal = MultivariateNormal.from_natural(theta[2:])
         nu = -2 * theta[0] - normal.d - 2
         quad = jnp.dot(normal.mu, theta[2:2 + normal.d])
-        nu = eqx.error_if(nu, ~jnp.isclose(-2 * theta[1], nu + quad),
-                          "Student-t natural parameters require equal shape and rate.")
+        tied = jnp.isclose(-2 * theta[1], nu + quad)
+        if not isinstance(tied, jax.core.Tracer) and not bool(tied):
+            raise ValueError("Student-t natural parameters require equal shape and rate.")
         return cls(normal.mu, normal.L_Sigma, nu)
 
     @classmethod
@@ -299,8 +354,15 @@ class JointStudentT(_JointLocationScaleMixture):
         _check_backend(backend)
         if not isinstance(eta, StudentTEta):
             eta = jnp.asarray(eta, dtype=jnp.float64)
+            if eta.ndim != 1:
+                raise ValueError("Expected eta of shape (2 + d + d²,).")
             d = cls._dimension(eta.shape[0])
             eta = StudentTEta(eta[0], eta[1], eta[2:2 + d], eta[2 + d:].reshape(d, d))
+        d = jnp.size(eta.E_X_inv_Y)
+        if (jnp.shape(eta.E_log_Y) or jnp.shape(eta.E_inv_Y) or jnp.shape(eta.E_X_inv_Y) != (d,)
+                or jnp.shape(eta.E_XXT_inv_Y) != (d, d)):
+            raise ValueError("Expected Student-t moment shapes (), (), (d,) and (d, d).")
+        _check_symmetric(jnp.asarray(eta.E_XXT_inv_Y), "Second moment")
         mu, sigma = _normal_params(eta)
         nu = _nu_from_eta(eta, nu_bounds=nu_bounds, backend=backend, maxiter=maxiter, tol=tol)
         return cls.from_classical(mu=mu, sigma=sigma, nu=nu)
@@ -316,6 +378,12 @@ class JointStudentT(_JointLocationScaleMixture):
         return self.to_joint_normal_inverse_gamma().to_joint_generalized_hyperbolic(
             boundary_eps=boundary_eps)
 
+    def _posterior(self, x: jax.Array) -> tuple[jax.Array, jax.Array, jax.Array]:
+        r"""Return the residual, log distance and log posterior reciprocal mean."""
+        z = self._standardized_residual(jnp.asarray(x, dtype=jnp.float64))
+        distance = _log_distance(z, self.nu)
+        return z, distance, jnp.log1p(self.d / self.nu) - distance
+
     def conditional_expectations(self, x: jax.Array) -> dict[str, jax.Array]:
         r"""Return the two conditional moments used by the symmetric M-step.
 
@@ -324,11 +392,10 @@ class JointStudentT(_JointLocationScaleMixture):
         The reciprocal mean :math:`h/b` and log mean :math:`\log b-\psi(h)`
         exist for every :math:`\nu>0`.
         """
-        z = self._standardized_residual(jnp.asarray(x, dtype=jnp.float64))
-        q = jnp.dot(z, z)
+        z, _, log_u = self._posterior(x)
         h = (self.nu + self.d) / 2
-        u = (self.nu + self.d) / (self.nu + q)
-        return {"E_inv_Y": u, "E_log_Y": _digamma_gap(h) - jnp.log(u), "delta2": q}
+        return {"E_inv_Y": jnp.exp(log_u), "E_log_Y": _digamma_gap(h) - log_u,
+                "delta2": jnp.dot(z, z)}
 
     def _divergence_eta(self, backend: str = "jax") -> tuple[jax.Array, jax.Array, jax.Array]:
         r"""Use the GH statistic layout with :math:`E[Y]` split off for KL."""
@@ -367,6 +434,16 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         r"""Degrees of freedom :math:`\nu`."""
         return self._joint.nu
 
+    def replace(self, **updates) -> StudentT:
+        """Replace parameters of this Student-t law, preserving the dimension."""
+        if "sigma" in updates:
+            _check_symmetric(jnp.asarray(updates["sigma"], dtype=jnp.float64))
+        updated = super().replace(**updates)
+        updated.joint._validate()
+        if updated.d != self.d:
+            raise ValueError(f"Expected mu and sigma for dimension {self.d}.")
+        return updated
+
     def _log_beta(self) -> jax.Array:
         r"""Return :math:`\log B(\nu/2,d/2)` for the density and scalar tails."""
         a, b = self.nu / 2, self.d / 2
@@ -391,12 +468,12 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         """
         x = jnp.asarray(x, dtype=jnp.float64)
         infinite = jnp.any(jnp.isinf(x))
-        z = self._joint._standardized_residual(jnp.where(infinite, self.mu, x))
-        value = self._log_prob_from_delta2(jnp.dot(z, z))
+        z = self._joint._standardized_residual(jnp.where(infinite, 0., x))
+        value = self._log_prob_from_distance(_log_distance(z, self.nu))
         return jnp.where(infinite, -jnp.inf, value)
 
-    def _log_prob_from_delta2(self, delta2: jax.Array) -> jax.Array:
-        return -self._log_normalizer() - (self.nu + self.d) / 2 * jnp.log1p(delta2 / self.nu)
+    def _log_prob_from_distance(self, log_distance: jax.Array) -> jax.Array:
+        return -self._log_normalizer() - (self.nu + self.d) / 2 * log_distance
 
     def sample(self, key: jax.Array, sample_shape: tuple[int, ...] = ()) -> jax.Array:
         """Draw observations of shape ``sample_shape + (d,)`` using a PRNG key."""
@@ -426,9 +503,17 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
     def project(self, w: jax.Array) -> UnivariateStudentT:
         r"""Return the one-dimensional law of :math:`w^\top X` with scatter :math:`w^\top\Sigma w`."""
         w = jnp.asarray(w, dtype=jnp.float64)
-        location = jnp.atleast_1d(w @ self.mu)
-        scale = jnp.atleast_2d(jnp.linalg.norm(w @ self.L_Sigma))
-        return UnivariateStudentT(JointStudentT(location, scale, self.nu))
+        if w.shape != self.mu.shape:
+            raise ValueError(f"Expected portfolio weights of shape ({self.d},).")
+        if not isinstance(w, jax.core.Tracer):
+            weights = np.asarray(w)
+            if not np.isfinite(weights).all() or not weights.any():
+                raise ValueError("Portfolio weights must be finite and not all zero.")
+        return self._projected(w @ self.mu, jnp.linalg.norm(w @ self.L_Sigma))
+
+    def _projected(self, mu: jax.Array, scale: jax.Array) -> UnivariateStudentT:
+        """Build the scalar law from the reduced portfolio coordinates."""
+        return UnivariateStudentT(JointStudentT(jnp.atleast_1d(mu), jnp.atleast_2d(scale), self.nu))
 
     def to_normal_inverse_gamma(self, *, gamma: jax.Array | None = None) -> NormalInverseGamma:
         r"""Convert with :math:`\alpha=\beta=\nu/2` and optional skew vector ``gamma``."""
@@ -471,7 +556,8 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
                centered.T @ (weights[:, None] * centered))
         nu = jnp.asarray(nu, dtype=jnp.float64)
         scale = jnp.where(nu > 2, (nu - 2) / nu, 1.)
-        return cls.from_classical(mu=mu, sigma=scale * cov + SIGMA_INIT_REG * jnp.eye(d), nu=nu)
+        sigma = scale * ((cov + cov.T) / 2) + SIGMA_INIT_REG * jnp.eye(d)
+        return cls.from_classical(mu=mu, sigma=sigma, nu=nu)
 
     @classmethod
     def from_expectation(cls, eta: StudentTEta, **kwargs) -> StudentT:
@@ -496,21 +582,25 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         weights = _normalize_sample_weight(sample_weight, X.shape[0])
         if weights is not None:
             X = jnp.where(weights[:, None] > 0, X, self.mu)
-        post = jax.vmap(self.joint.conditional_expectations)(X)
-        u = post["E_inv_Y"]
+        _, distance, log_u = jax.vmap(self.joint._posterior)(X)
+        u = jnp.exp(log_u)
         inv = _weighted_mean(u, weights)
         h = (self.nu + self.d) / 2
-        target = _digamma_gap(h) + _weighted_mean(_reciprocal_gap(u), weights)
-        log_y = jnp.where(inv > 2, _weighted_mean(post["E_log_Y"], weights), target - (inv - 1))
+        gap = _digamma_gap(h)
+        target = gap + _weighted_mean(_reciprocal_gap(u, log_u), weights)
+        log_y = jnp.where(inv > 2, gap - _weighted_mean(log_u, weights), target - (inv - 1))
         origin = _moment_origin(self.mu, inv)
         centered = X - origin
-        weighted = (u / X.shape[0] if weights is None else weights * u)[:, None] * centered
+        root = jnp.exp(log_u / 2)[:, None]
+        scaled = root * centered
+        weighted = scaled / X.shape[0] if weights is None else weights[:, None] * scaled
+        second = scaled.T @ weighted
         eta = StudentTEta(
             E_log_Y=log_y, E_inv_Y=inv,
-            E_X_inv_Y=weighted.sum(axis=0), E_XXT_inv_Y=centered.T @ weighted,
+            E_X_inv_Y=(root * weighted).sum(axis=0), E_XXT_inv_Y=(second + second.T) / 2,
             origin=origin,
         )
-        log_lik = _weighted_mean(self._log_prob_from_delta2(post["delta2"]), weights)
+        log_lik = _weighted_mean(self._log_prob_from_distance(distance), weights)
         return EStepResult(eta=eta, log_lik=log_lik)
 
     def m_step_normal(self, eta: StudentTEta) -> StudentT:
@@ -524,7 +614,7 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         L = jnp.linalg.cholesky(sigma)
         L = jax.lax.cond(jnp.all(jnp.isfinite(L)), lambda: L,
                          lambda: jnp.linalg.cholesky(sigma + SIGMA_REG * jnp.eye(self.d)))
-        return self.replace(mu=mu, L_Sigma=L)
+        return self._replace_fields(mu=mu, L_Sigma=L)
 
     def m_step_subordinator(
         self, eta: StudentTEta, *, fit_nu: bool = True,
@@ -536,14 +626,14 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         The shape and rate remain equal. A bracketed Newton step solves
         :math:`\log t-\psi(t)=E[\log Y]+E[1/Y]-1` for :math:`t=\nu/2`.
         The maximizer can equal either endpoint.
-        The scalar solve has no alternative methods, so ``method`` only keeps the
-        fitter call signature.
+        The scalar solve accepts only ``method="newton"``.
         """
         _check_backend(backend)
+        _check_nu_method(method)
         if not fit_nu:
             return self
         nu = _nu_from_eta(eta, nu_bounds=nu_bounds, backend=backend, maxiter=maxiter, tol=tol)
-        return self.replace(nu=nu)
+        return self._replace_fields(nu=nu)
 
     def m_step(self, eta: StudentTEta, **kwargs) -> StudentT:
         """Maximize both conditional objectives using one E-step."""
@@ -573,14 +663,33 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
             value into this interval before the first E-step.
         **fitter_kwargs
             Additional options for :class:`~normix.fitting.em.BatchEMFitter`.
+            Student-t requires ``regularization="none"`` and ``m_step_method="newton"``.
+            Use ``m_step_kwargs`` only for the inner solver's ``maxiter`` and ``tol``.
 
         Returns
         -------
         EMResult
             Fitted model and convergence diagnostics.
         """
-        options = {"fit_nu": fit_nu, "nu_bounds": nu_bounds}
-        options.update(fitter_kwargs.pop("m_step_kwargs", None) or {})
+        if fitter_kwargs.get("regularization", "none") != "none":
+            raise ValueError("Student-t has a fixed mixing scale and requires regularization='none'.")
+        _check_nu_method(fitter_kwargs.get("m_step_method", "newton"))
+        unknown = fitter_kwargs.keys() - {
+            "algorithm", "max_iter", "tol", "verbose", "regularization", "track_ll",
+            "e_step_backend", "m_step_backend", "m_step_method", "eta_update", "m_step_kwargs",
+        }
+        if unknown:
+            raise ValueError(f"Unsupported Student-t fit options {sorted(unknown)}.")
+        solver = fitter_kwargs.pop("m_step_kwargs", None)
+        if solver is None:
+            solver = {}
+        if not isinstance(solver, dict):
+            raise ValueError("m_step_kwargs must be a dictionary.")
+        unsupported = solver.keys() - {"maxiter", "tol"}
+        if unsupported:
+            raise ValueError(f"Unsupported m_step_kwargs {sorted(unsupported)}. "
+                             "Pass fit_nu and nu_bounds directly to StudentT.fit.")
+        options = {"fit_nu": fit_nu, "nu_bounds": nu_bounds, **solver}
         return super().fit(X, sample_weight=sample_weight, m_step_kwargs=options, **fitter_kwargs)
 
     def _prepare_fit(self, X, weights, options, *, scatter_prior):
@@ -603,7 +712,7 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
                     "as scatter collapses. Consider positive scatter shrinkage.",
                     UserWarning, stacklevel=3,
                 )
-        return self.replace(nu=jnp.clip(self.nu, *bounds)) if estimate else self
+        return self._replace_fields(nu=jnp.clip(self.nu, *bounds)) if estimate else self
 
     def _active_nu_bound(self, options: dict) -> str | None:
         if options.get("fit_nu", True) and not isinstance(self.nu, jax.core.Tracer):
@@ -699,6 +808,15 @@ class UnivariateStudentT(_UnivariateMixtureMixin, StudentT):
             sigma=jnp.atleast_2d(jnp.asarray(sigma, dtype=jnp.float64)), nu=nu,
         )
 
+    def replace(self, **updates) -> UnivariateStudentT:
+        """Accept the same scalar location and scatter as the constructor."""
+        if "mu" in updates:
+            updates["mu"] = jnp.atleast_1d(jnp.asarray(updates["mu"]))
+        for key in ("sigma", "L_Sigma"):
+            if key in updates:
+                updates[key] = jnp.atleast_2d(jnp.asarray(updates[key]))
+        return super().replace(**updates)
+
     def sample(self, key: jax.Array, sample_shape: tuple[int, ...] = ()) -> jax.Array:
         """Draw scalar observations with shape ``sample_shape``."""
         return super().sample(key, sample_shape)[..., 0]
@@ -718,17 +836,8 @@ class UnivariateStudentT(_UnivariateMixtureMixin, StudentT):
         limit = jnp.where(jnp.isnan(x), jnp.nan, x > 0)
         return jnp.where(finite, value, limit)
 
-    def ppf(self, q: jax.Array) -> jax.Array:
-        r"""Invert the smaller tail for :math:`0<q<1` with implicit derivatives.
-
-        For :math:`s\ge0`, the transformed density is proportional to
-        :math:`\cosh^{-\nu}(s)`. The tail is at most
-        :math:`(2e^{-s})^\nu/2`, giving a finite bracket even for Cauchy tails.
-        """
-        q = jnp.asarray(q, dtype=jnp.float64)
-        interior = (q > 0) & (q < 1)
-        p = jnp.where(interior, jnp.where(q < 0.5, q, 1 - q), 0.5)
-        log_beta = self._log_beta()
+    def _quantile_s(self, p: jax.Array, log_beta: jax.Array) -> jax.Array:
+        r"""Solve :math:`P(T>\sqrt{\nu}\sinh s)=p` for the smaller tail."""
 
         def score(s):
             return _student_tail(s, self.nu, log_beta) - p
@@ -744,7 +853,33 @@ class UnivariateStudentT(_UnivariateMixtureMixin, StudentT):
             left, right = jax.lax.fori_loop(0, STUDENT_T_PPF_STEPS, bisect, (lo, hi))
             return jnp.where(p == 0.5, 0., (left + right) / 2)
 
-        s = jax.lax.custom_root(score, jnp.zeros_like(p), solve, lambda g, y: y / g(jnp.ones_like(y)))
+        return jax.lax.custom_root(score, jnp.zeros_like(p), solve, lambda g, y: y / g(jnp.ones_like(y)))
+
+    def _standard_tail_loss(self, alpha: float) -> jax.Array:
+        r"""Return :math:`-E[T\mid T\le t_\alpha]` for a standard Student variable.
+
+        For :math:`\nu>1` and quantile :math:`t_\alpha`, this equals
+        :math:`(\nu+t_\alpha^2) f_\nu(t_\alpha)/((\nu-1)\alpha)`.
+        Evaluate it in the quantile coordinate to avoid squaring the tail.
+        """
+        log_beta = self._log_beta()
+        s = self._quantile_s(jnp.asarray(min(alpha, 1 - alpha)), log_beta)
+        exists = self.nu > 1
+        log_loss = (0.5 * jnp.log(self.nu) - log_beta - (self.nu - 1) * _log_cosh(s)
+                    - jnp.log(jnp.where(exists, self.nu - 1, 1.)) - jnp.log(alpha))
+        return jnp.where(exists, jnp.exp(log_loss), jnp.inf)
+
+    def ppf(self, q: jax.Array) -> jax.Array:
+        r"""Invert the smaller tail for :math:`0<q<1` with implicit derivatives.
+
+        For :math:`s\ge0`, the transformed density is proportional to
+        :math:`\cosh^{-\nu}(s)`. The tail is at most
+        :math:`(2e^{-s})^\nu/2`, giving a finite bracket even for Cauchy tails.
+        """
+        q = jnp.asarray(q, dtype=jnp.float64)
+        interior = (q > 0) & (q < 1)
+        p = jnp.where(interior, jnp.where(q < 0.5, q, 1 - q), 0.5)
+        s = self._quantile_s(p, self._log_beta())
         z = _scaled_sinh(s, self.nu)
         value = self._mu_scalar + self._sigma_scalar * jnp.where(q < 0.5, -z, z)
         limit = jnp.where(q == 0, -jnp.inf, jnp.where(q == 1, jnp.inf, jnp.nan))

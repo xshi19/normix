@@ -1,9 +1,9 @@
 # Finance
 
 The `normix.finance` subpackage turns a fitted mixture into portfolio analytics.
-Because a normal variance-mean mixture is conditionally Gaussian given the latent
-$Y$, portfolio quantities — their gradients and Hessians — are
-computed by quadrature over $Y$, with the conditional normal integrated exactly.
+For {doc}`Student-t <../distributions/student_t>`, normix computes expected shortfall
+and its weight derivatives in closed form. For other mixtures, normix
+integrates the conditional normal exactly and uses quadrature over the latent $Y$.
 
 ## Portfolio projection
 
@@ -33,8 +33,9 @@ var_95 = cvar.var(proj)                 # deterministic quantile
 cvar_95 = cvar.value(proj)
 ```
 
-The default uses 512 weighted nodes. Supply a sample or a weighted measure
-in the same positional slot to choose another scenario set:
+Student-t uses the analytical tail mean by default and returns $+\infty$
+for $\nu\le 1$. Other mixtures use 512 weighted nodes by default.
+For any family, supply a sample or a weighted measure to choose the scenarios.
 
 ```python
 from normix.finance import DiscreteMeasure
@@ -64,7 +65,11 @@ cvar.gradient_w(model, w)
 cvar.hessian_w(model, w)
 ```
 
-These are checked against finite differences and can be used in
+Student-t has only two scalar coordinates, location and scale, at fixed $\nu$.
+Its scalar Hessian is zero. Its weight Hessian includes the curvature of
+$\sqrt{w^\top\Sigma w}$.
+
+These derivatives are checked against finite differences and can be used in
 gradient- or Newton-based portfolio optimizers. The `WeightFunctional` helper
 bundles a risk measure, model, and a fixed scenario measure into a callable with `.grad` and `.hess`.
 See {doc}`../tutorials/finance/04_cvar_optimization` for verification and a

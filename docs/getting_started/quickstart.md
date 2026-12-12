@@ -59,9 +59,12 @@ For $0<\nu\le2$, no finite covariance exists and `cov()` returns $+\infty$.
 
 `project(w)` gives the `UnivariateStudentT` distribution of $w^\top X$.
 Use `ppf` to find its fifth percentile and `cdf` to check the probability.
+The expected shortfall is the average loss in the worst 5% of returns.
+Differentiate it with respect to the weights and compare with the analytical gradient.
 
 ```{code-cell} python
 from normix import StudentT
+from normix.finance import CVaR
 
 t = StudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
 X = t.rvs(256, seed=7)
@@ -73,6 +76,12 @@ projected = result.model.project(w)
 q = projected.ppf(0.05)
 assert jnp.isclose(projected.cdf(q), 0.05)
 print(q, projected.log_prob(q))
+
+risk = CVaR(0.05)
+es = risk.value(projected)
+gradient = jax.grad(lambda weights: risk.value(result.model.project(weights)))(w)
+assert jnp.allclose(gradient, risk.gradient_w(result.model, w))
+print("Expected shortfall", es, "Weight gradient", gradient)
 ```
 
 ## Where to next

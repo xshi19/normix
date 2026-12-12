@@ -22,6 +22,118 @@ def _model(nu=3.0, d=2):
     return StudentT.from_classical(mu=mu, sigma=sigma, nu=nu)
 
 
+@pytest.mark.contract
+@pytest.mark.parametrize("d", [1, 2])
+def test_extreme_density_and_score(d):
+    model = (UnivariateStudentT.from_classical(mu=0., sigma=1., nu=5.) if d == 1 else
+             StudentT.from_classical(mu=jnp.zeros(d), sigma=jnp.eye(d), nu=5.))
+    radii = np.r_[0., np.sqrt(5.), np.logspace(-3, 300, 51), 1e160]
+    xs = radii if d == 1 else np.column_stack([radii, np.zeros_like(radii)])
+    values, scores = jax.jit(jax.vmap(jax.value_and_grad(model.log_prob)))(xs)
+    h = (5 + d) / 2
+    log_norm = special.gammaln(h) - special.gammaln(2.5) - d / 2 * np.log(5 * np.pi)
+    expected = log_norm - 2 * h * np.log(np.hypot(1., radii / np.sqrt(5.)))
+    np.testing.assert_allclose(values, expected, rtol=1e-13, atol=1e-13)
+    radius = np.hypot(np.sqrt(5.), radii)
+    score = -2 * h * (radii / radius) / radius
+    np.testing.assert_allclose(scores if d == 1 else scores[:, 0], score, rtol=1e-12, atol=0.)
+    if d == 2:
+        np.testing.assert_allclose(values[-1], -2575.100149, atol=5e-7, rtol=0.)
+        np.testing.assert_array_equal(scores[:, 1], 0.)
+    step = model.e_step(xs)
+    np.testing.assert_allclose(step.log_lik, expected.mean(), rtol=1e-13)
+    np.testing.assert_allclose(step.eta.E_XXT_inv_Y[0, 0], 2 * h * np.mean((radii / radius)**2),
+                               rtol=1e-12)
+    assert np.isfinite(step.eta.E_log_Y)
+
+
+def test_extreme_joint_density_with_large_scale():
+    joint = JointStudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
+    x, y = jnp.array([1e160, 0.]), 1e300
+    expected = stats.invgamma.logpdf(y, a=2.5, scale=2.5) - np.log(2 * np.pi * y) - 0.5e20
+    np.testing.assert_allclose(joint.log_prob(jnp.append(x, y)), expected, rtol=1e-13)
+    np.testing.assert_allclose(jax.grad(joint.log_prob_joint)(x, y), -x / y, rtol=1e-13)
+
+
+@pytest.mark.parametrize("x", [0., [0.], [[0., 0.]]])
+def test_reject_observation_broadcast(x):
+    model = StudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
+    with pytest.raises(ValueError, match="shape"):
+        model.log_prob(x)
+    with pytest.raises(ValueError, match="shape"):
+        model.joint.log_prob_joint(x, 1.)
+    with pytest.raises(ValueError, match="shape"):
+        model.joint.conditional_expectations(x)
+
+
+@pytest.mark.parametrize("params", [
+    {"nu": -2.}, {"nu": np.inf}, {"nu": [5.]},
+    {"mu": [0., np.nan]}, {"mu": [1.]},
+    {"sigma": [[1., 2.], [-2., 1.]]}, {"sigma": np.diag([1., -1.])},
+    {"sigma": np.ones((2, 2))}, {"sigma": [[1., 0.], [0., np.inf]]},
+    {"sigma": np.ones(2)},
+])
+def test_reject_invalid_parameters(params):
+    valid = dict(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
+    with pytest.raises(ValueError, match="mu|sigma|nu"):
+        StudentT.from_classical(**(valid | params))
+    with pytest.raises(ValueError, match="mu|sigma|nu"):
+        StudentT.from_classical(**valid).replace(**params)
+
+
+@pytest.mark.parametrize("factor", [
+    np.diag([1., -1.]), np.diag([1., np.nan]), [[1., 1.], [0., 1.]], np.eye(1),
+])
+def test_reject_invalid_cholesky(factor):
+    with pytest.raises(ValueError, match="L_Sigma"):
+        JointStudentT(jnp.zeros(2), factor, 5.)
+    with pytest.raises(ValueError, match="L_Sigma"):
+        _model().replace(L_Sigma=factor)
+
+
+def test_reject_invalid_joint_coordinates():
+    joint = _model().joint
+    theta = joint.natural_params()
+    eta = joint.expectation_params()
+    skew = jnp.array([0., 1., -1., 0.])
+    with pytest.raises(ValueError, match="symmetric"):
+        JointStudentT.from_natural(theta.at[-4:].add(skew))
+    with pytest.raises(ValueError, match="symmetric"):
+        JointStudentT.from_expectation(eta.at[-4:].add(skew))
+    with pytest.raises(ValueError, match="shape and rate"):
+        JointStudentT.from_natural(theta.at[1].add(1.))
+    with pytest.raises(ValueError, match="shape"):
+        JointStudentT.from_natural(theta[None, :])
+    with pytest.raises(ValueError, match="shape"):
+        JointStudentT.from_expectation(eta[None, :])
+
+
+@pytest.mark.parametrize("w", [[0., 0.], [1.], [np.nan, 0.]])
+def test_reject_invalid_projection(w):
+    with pytest.raises(ValueError, match="weights"):
+        _model().project(w)
+
+
+def test_scalar_construction_and_replacement():
+    model = UnivariateStudentT.from_classical(mu=0., sigma=1., nu=5.)
+    updated = model.replace(mu=2., sigma=4.)
+    np.testing.assert_allclose(updated.log_prob(2.), stats.t.logpdf(2., 5., loc=2., scale=2.))
+    with pytest.raises(ValueError, match="sigma"):
+        model.replace(sigma=0.)
+
+
+def test_traced_construction_and_replacement():
+    def density(mu, sigma, nu):
+        model = StudentT.from_classical(mu=mu, sigma=sigma, nu=nu)
+        return model.replace(nu=nu + 1, sigma=2 * sigma).log_prob(jnp.zeros(2))
+
+    sigma = jnp.stack([jnp.eye(2), 2 * jnp.eye(2)])
+    values, grads = jax.jit(jax.vmap(jax.value_and_grad(density, (0, 1, 2))))(
+        jnp.zeros((2, 2)), sigma, jnp.array([2., 5.]))
+    np.testing.assert_allclose(values, -np.log(np.array([4., 8.]) * np.pi), rtol=1e-13)
+    assert all(np.isfinite(g).all() for g in grads)
+
+
 @pytest.mark.parametrize("d", [1, 3, 5])
 @pytest.mark.parametrize("nu", [0.5, 1., 3., 30.])
 def test_density_vs_scipy(d, nu):
@@ -302,6 +414,16 @@ def test_weighted_ecm_matches_repeated_rows_and_rescaling():
             np.testing.assert_allclose(a, b, atol=1e-11, rtol=1e-11)
 
 
+def test_weighted_posterior_inversion():
+    model = _model(d=3)
+    X = np.random.default_rng(24).normal(size=(24, 3))
+    eta = model.e_step(X, sample_weight=np.arange(len(X))).eta
+    recovered = StudentT.from_expectation(eta)
+    updated = model.m_step(eta)
+    np.testing.assert_allclose(recovered.sigma(), updated.sigma(), atol=1e-13)
+    np.testing.assert_allclose(recovered.nu, updated.nu, rtol=1e-11)
+
+
 def test_translated_ecm():
     model = _model()
     X = jnp.asarray(np.random.default_rng(24).normal(size=(32, 2)))
@@ -446,6 +568,36 @@ def test_weighted_jit_with_masked_outlier():
         np.testing.assert_allclose(a, b, atol=2e-12)
 
 
+@pytest.mark.parametrize("options,field", [
+    ({"fit_nu": False, "m_step_kwargs": {"fit_nu": True}}, "fit_nu"),
+    ({"m_step_kwargs": {"nu_bounds": (2., 4.)}}, "nu_bounds"),
+    ({"m_step_kwargs": {"method": "newton"}}, "method"),
+    ({"m_step_kwargs": {"backend": "cpu"}}, "backend"),
+    ({"m_step_kwargs": {"typo": 1}}, "typo"),
+    ({"regularization": "det_sigma_one"}, "regularization"),
+    ({"regularization": "det_sigma_x"}, "regularization"),
+    ({"regularization": "a_eq_b"}, "regularization"),
+    ({"m_step_method": "typo"}, "m_step_method"),
+    ({"alpha_min": 1.}, "alpha_min"),
+    ({"typo": 1}, "typo"),
+])
+def test_reject_unsupported_fit_options(options, field):
+    X = np.random.default_rng(22).normal(size=(32, 2))
+    with pytest.raises(ValueError, match=field):
+        StudentT.default_init(X, nu=8.).fit(X, max_iter=1, **options)
+
+
+def test_fit_solver_options():
+    X = np.random.default_rng(22).normal(size=(32, 2))
+    start = StudentT.default_init(X, nu=8.)
+    result = start.fit(X, max_iter=1, regularization="none", m_step_method="newton",
+                       m_step_kwargs={"maxiter": 0})
+    assert result.solver_failed
+    assert result.model.nu == 8.
+    with pytest.raises(ValueError, match="method"):
+        start.m_step_subordinator(start.e_step(X).eta, method="typo")
+
+
 def test_nu_bounds_and_fixed_nu():
     X = np.random.default_rng(22).normal(size=(256, 2))
     model = StudentT.default_init(X, nu=0.5)
@@ -491,7 +643,7 @@ def test_incremental_nonfinite_scatter_rolls_back(monkeypatch, backend, inner, l
     def nan_scatter(self, eta):
         updated = original(self, eta)
         broken = ~jnp.asarray(later) | (jnp.abs(updated.L_Sigma[0, 0] - model.L_Sigma[0, 0]) > 1e-12)
-        return updated.replace(L_Sigma=jnp.where(broken, jnp.nan, updated.L_Sigma))
+        return eqx.tree_at(lambda m: m.L_Sigma, updated, jnp.where(broken, jnp.nan, updated.L_Sigma))
 
     monkeypatch.setattr(StudentT, "m_step_normal", nan_scatter)
     fitter = IncrementalEMFitter(max_steps=4, batch_size=8, inner_iter=inner, m_step_backend=backend)
