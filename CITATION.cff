@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/xshi19/normix"
 url: "https://xshi19.github.io/normix/"
 license: MIT
-version: 0.5.0 # x-release-please-version
-date-released: "2026-12-07" # x-release-please-date
+version: 0.5.1 # x-release-please-version
+date-released: "2026-12-12" # x-release-please-date
 keywords:
   - statistics
   - probability
