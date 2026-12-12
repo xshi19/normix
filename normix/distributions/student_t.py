@@ -24,7 +24,7 @@ from normix.mixtures.joint import _JointLocationScaleMixture
 from normix.mixtures.marginal import _FullCovarianceMixture, _UnivariateMixtureMixin
 from normix.utils.constants import (
     SIGMA_INIT_REG, SIGMA_REG, STUDENT_T_BETALN_MIN, STUDENT_T_BETA_PAIRS,
-    STUDENT_T_DIGAMMA_MIN, STUDENT_T_NU_BOUNDS, STUDENT_T_PPF_STEPS,
+    STUDENT_T_ASINH_LOG_MIN, STUDENT_T_DIGAMMA_MIN, STUDENT_T_NU_BOUNDS, STUDENT_T_PPF_STEPS,
 )
 
 if TYPE_CHECKING:
@@ -536,6 +536,8 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         The shape and rate remain equal. A bracketed Newton step solves
         :math:`\log t-\psi(t)=E[\log Y]+E[1/Y]-1` for :math:`t=\nu/2`.
         The maximizer can equal either endpoint.
+        The scalar solve has no alternative methods, so ``method`` only keeps the
+        fitter call signature.
         """
         _check_backend(backend)
         if not fit_nu:
@@ -639,9 +641,26 @@ def _beta_fraction(a, b, x, complement):
     return (complement + x * (1 - b) / (a + 1) + tail) / (1 + tail)
 
 
+def _log_cosh(s):
+    r"""Evaluate :math:`\log\cosh s` for :math:`s\ge 0` without overflow or cancellation."""
+    small = s < 1.
+    near = jnp.log1p(2 * jnp.sinh(jnp.where(small, s, 0.) / 2)**2)
+    far = jnp.where(small, 1., s)
+    return jnp.where(small, near, far - jnp.log(2.) + jnp.log1p(jnp.exp(-2 * far)))
+
+
+def _arcsinh_ratio(z, nu):
+    r"""Evaluate :math:`\operatorname{arcsinh}(z/\sqrt\nu)` for :math:`z\ge 0`, using the logarithmic form when the ratio overflows."""
+    ratio = z / jnp.sqrt(nu)
+    large = ratio > STUDENT_T_ASINH_LOG_MIN
+    direct = jnp.arcsinh(jnp.where(large, 1., ratio))
+    asymptotic = jnp.log(2.) + jnp.log(jnp.where(large, z, 1.)) - jnp.log(nu) / 2
+    return jnp.where(large, asymptotic, direct)
+
+
 def _student_tail(s, nu, log_beta):
     r"""Return :math:`P(T>\sqrt{\nu}\sinh s)` for :math:`s\ge 0` and standard Student :math:`T`."""
-    log_cosh = jnp.log1p(2 * jnp.sinh(s / 2)**2)
+    log_cosh = _log_cosh(s)
     y = jnp.tanh(s)
     body = y**2 < 3 / (nu + 5)
     a = jnp.where(body, 0.5, nu / 2)
@@ -684,7 +703,7 @@ class UnivariateStudentT(_UnivariateMixtureMixin, StudentT):
         x = jnp.asarray(x, dtype=jnp.float64)
         finite = jnp.isfinite(x)
         z = (jnp.where(finite, x, self._mu_scalar) - self._mu_scalar) / self._sigma_scalar
-        s = jnp.arcsinh(jnp.where(z < 0, -z, z) / jnp.sqrt(self.nu))
+        s = _arcsinh_ratio(jnp.where(z < 0, -z, z), self.nu)
         tail = _student_tail(s, self.nu, self._log_beta())
         value = jnp.where(z < 0, tail, 1 - tail)
         limit = jnp.where(jnp.isnan(x), jnp.nan, x > 0)

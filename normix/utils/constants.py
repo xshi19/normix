@@ -91,6 +91,9 @@ STUDENT_T_NU_BOUNDS = (1.0, 200.0)
 #: Above this shape the digamma expansion through order six has sub-ulp remainder.
 STUDENT_T_DIGAMMA_MIN: float = 128.0
 
+#: Above this ratio, arcsinh equals its logarithm to within float64 rounding.
+STUDENT_T_ASINH_LOG_MIN: float = 1e150
+
 #: Pairs of terms in the Student-t incomplete beta continued fraction.
 STUDENT_T_BETA_PAIRS: int = 48
 

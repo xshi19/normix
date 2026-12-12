@@ -352,6 +352,25 @@ def test_mcecm_refreshes_the_same_prior_for_nu():
     np.testing.assert_allclose(result.model.nu, expected.nu, rtol=1e-11)
 
 
+def test_mcecm_per_field_prior_reaches_nu():
+    model = _model(nu=3.)
+    X = np.random.default_rng(48).normal(size=(24, 2))
+    X -= X.mean(axis=0)
+    prior = _model(nu=12.).compute_eta_from_model()
+    tau = StudentTEta(1., 1., jnp.zeros(2), jnp.zeros((2, 2)))
+    rule = Shrinkage(IdentityUpdate(), prior, tau)
+    result = model.fit(X, eta_update=rule, algorithm="mcecm", max_iter=1)
+    a = StudentTEta(.5, .5, jnp.zeros(2), jnp.zeros((2, 2)))
+    b = StudentTEta(.5, .5, jnp.ones(2), jnp.ones((2, 2)))
+    shrunk = lambda eta: affine_combine(prior, eta, a, b)
+    normal = model.m_step_normal(shrunk(model.e_step(X).eta))
+    refreshed = normal.e_step(X).eta
+    expected = normal.m_step_subordinator(shrunk(refreshed))
+    np.testing.assert_allclose(result.model.mu, expected.mu, rtol=1e-11)
+    np.testing.assert_allclose(result.model.nu, expected.nu, rtol=1e-11)
+    assert abs(float(normal.m_step_subordinator(refreshed).nu - expected.nu)) > 1e-3
+
+
 @pytest.mark.parametrize("inner,estimate", [(1, True), (2, False)])
 def test_incremental_shrinkage(inner, estimate):
     model = _model(nu=0.5)
@@ -477,7 +496,7 @@ def test_incremental_nonfinite_scatter_rolls_back(monkeypatch, backend, inner, l
     monkeypatch.setattr(StudentT, "m_step_normal", nan_scatter)
     fitter = IncrementalEMFitter(max_steps=4, batch_size=8, inner_iter=inner, m_step_backend=backend)
     result = fitter.fit(model, X, key=jax.random.key(1))
-    assert result.solver_failed
+    assert result.diverged and not result.solver_failed
     assert all(np.all(np.isfinite(leaf)) for leaf in jax.tree.leaves(result.model))
     if not later:
         assert result.n_iter == 1
@@ -496,6 +515,24 @@ def test_univariate_vs_scipy(nu):
     np.testing.assert_allclose(model.cdf(x), q, rtol=2e-12)
     np.testing.assert_allclose(jax.vmap(model.log_prob)(x), ref.logpdf(x), atol=1e-12)
     np.testing.assert_allclose(jax.vmap(model.pdf)(x), ref.pdf(x), rtol=1e-12)
+
+
+def test_univariate_cdf_at_float_range_limit():
+    model = UnivariateStudentT.from_classical(mu=0., sigma=1., nu=0.01)
+    upper = model.cdf(jnp.array([1e307, 1e308]))
+    nu, z = 0.01, np.array([1e307, 1e308])
+    log_tail = (special.gammaln((nu + 1) / 2) + nu / 2 * np.log(nu) - nu * np.log(z)
+                - 0.5 * np.log(np.pi) - special.gammaln(nu / 2) - np.log(nu))
+    np.testing.assert_allclose(upper, 1 - np.exp(log_tail), rtol=1e-12)
+    np.testing.assert_allclose(model.cdf(-z), np.exp(log_tail), rtol=1e-11)
+    assert upper[0] < upper[1] < 1.
+    for x in (1e307, 1e308):
+        grads = jax.grad(lambda m, x: m.cdf(x), argnums=(0, 1))(model, x)
+        assert all(np.all(np.isfinite(g)) for g in jax.tree.leaves(grads))
+    shape_grad = jax.grad(lambda nu: UnivariateStudentT.from_classical(mu=0., sigma=1., nu=nu).cdf(1e308))(0.01)
+    step = 1e-6
+    cdf = lambda nu: UnivariateStudentT.from_classical(mu=0., sigma=1., nu=nu).cdf(1e308)
+    np.testing.assert_allclose(shape_grad, (cdf(0.01 + step) - cdf(0.01 - step)) / (2 * step), rtol=1e-6)
 
 
 def test_univariate_jit_and_grad():

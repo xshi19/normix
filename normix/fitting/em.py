@@ -154,6 +154,9 @@ def _mixing_finite(model) -> jax.Array:
     return _inexact_finite(model.subordinator())
 
 
+_OK, _SOLVER_FAILED, _DIVERGED = 0, 1, 2
+
+
 def _finish_fit(result: "EMResult", center: jax.Array, options: dict) -> "EMResult":
     """Restore location and report an active degrees-of-freedom bound."""
     model = result.model.replace(mu=result.model.mu + center)
@@ -178,6 +181,7 @@ class EMResult:
     ``solver_failed=True``, again with the last finite model kept.
     On the Python loop, :class:`~normix.fitting.solvers.SolverDidNotConverge`
     or ``ValueError`` sets the same flag.
+    Incremental EM applies the same rule to every update.
     Exhausting ``max_iter`` leaves all three false. They are not
     opposites.
 
@@ -472,24 +476,32 @@ class BatchEMFitter:
 
         if eta_state is not None:
             eta_prev, rule_state, step = eta_state
-            eta, rule_state = self.eta_update(
-                eta_prev, eta, step,
-                X.shape[0] if sample_weight is None else 1.0 / jnp.sum(sample_weight ** 2),
-                rule_state)
+            n_eff = X.shape[0] if sample_weight is None else 1.0 / jnp.sum(sample_weight ** 2)
+            eta, rule_state = self.eta_update(eta_prev, eta, step, n_eff, rule_state)
             eta_state = (eta, rule_state, step + 1)
 
         model = model.m_step_normal(eta)
         model = self._regularize(model, target_log_det)
 
         eta = model.e_step(X, backend=self.e_step_backend, **weight_kwargs).eta
-        if eta_state is not None and isinstance(eta, StudentTEta) and self._map_penalty_applies(model):
-            eta, _ = self.eta_update(eta_prev, eta, step, X.shape[0], rule_state)
+        if eta_state is not None and isinstance(eta, StudentTEta) and self._shrinks_reference_only():
+            eta, _ = self.eta_update(eta_prev, eta, step, n_eff, rule_state)
         model = model.m_step_subordinator(
             eta, backend=self.m_step_backend, method=self.m_step_method,
             **self.m_step_kwargs)
 
         max_change = _param_change(model.em_convergence_params(), prev_params)
         return model, max_change, eta_state, objective
+
+    def _shrinks_reference_only(self) -> bool:
+        r"""True for :class:`~normix.fitting.eta_rules.Shrinkage` of an identity update.
+
+        Only then can a refreshed E-step be shrunk again without a second
+        running-average update.
+        """
+        from normix.fitting.eta_rules import IdentityUpdate, Shrinkage
+        rule = self.eta_update
+        return isinstance(rule, Shrinkage) and isinstance(rule.base, IdentityUpdate)
 
     def _map_penalty_applies(self, model) -> bool:
         r"""True when ``_penalized_objective`` adds the MAP term.
@@ -977,19 +989,26 @@ class IncrementalEMFitter:
         return _finish_fit(result, center, self.m_step_kwargs)
 
     def _incremental_m_step(self, model, eta, target_log_det):
-        """Keep a failed Student-t solve out of the next minibatch or inner E-step."""
+        """Run one M-step and keep a failed Student-t update out of later steps.
+
+        Returns ``(model, status)``. Status is ``_SOLVER_FAILED`` for a failed
+        solve or non-finite subordinator, ``_DIVERGED`` for another non-finite
+        leaf, and ``_OK`` otherwise. A failed update returns the input model.
+        """
         try:
             updated = model.m_step(
                 eta, backend=self.m_step_backend, method=self.m_step_method, **self.m_step_kwargs)
         except (SolverDidNotConverge, ValueError):
             if not isinstance(eta, StudentTEta):
                 raise
-            return model, True
+            return model, _SOLVER_FAILED
         updated = self._regularize(updated, target_log_det)
         if not isinstance(eta, StudentTEta):
-            return updated, False
-        failed = ~_inexact_finite(updated)
-        return jax.tree.map(lambda old, new: jnp.where(failed, old, new), model, updated), failed
+            return updated, _OK
+        status = jnp.where(~_mixing_finite(updated), _SOLVER_FAILED,
+                           jnp.where(~_inexact_finite(updated), _DIVERGED, _OK))
+        failed = status != _OK
+        return jax.tree.map(lambda old, new: jnp.where(failed, old, new), model, updated), status
 
     def _fit_incremental_scan(
         self,
@@ -1020,7 +1039,7 @@ class IncrementalEMFitter:
             )
 
         def outer_body(carry, inputs):
-            model_c, eta_run, rule_state, failed_at = carry
+            model_c, eta_run, rule_state, failed_at, status = carry
             sk, step = inputs
             indices = jax.random.choice(
                 sk, n_obs, shape=(batch_sz,), replace=False)
@@ -1029,15 +1048,15 @@ class IncrementalEMFitter:
             prev_params = model_c.em_convergence_params()
 
             def inner_body(_, state):
-                model_inner, failed = state
+                model_inner, inner_status = state
                 eta = model_inner.e_step(X_batch, backend=eb).eta
-                updated, failed_now = self._incremental_m_step(model_inner, eta, target_log_det)
-                return updated, failed | failed_now
+                updated, now = self._incremental_m_step(model_inner, eta, target_log_det)
+                return updated, jnp.where(inner_status == _OK, now, inner_status)
 
-            failed = False
+            step_status = jnp.int32(_OK)
             if self.inner_iter > 1:
-                model_mid, failed = jax.lax.fori_loop(
-                    0, self.inner_iter, inner_body, (model_c, failed))
+                model_mid, step_status = jax.lax.fori_loop(
+                    0, self.inner_iter, inner_body, (model_c, step_status))
                 eta_new = _em_reference_eta(model_mid)
             else:
                 model_mid = model_c
@@ -1045,27 +1064,31 @@ class IncrementalEMFitter:
 
             eta_run, rule_state = self.eta_update(
                 eta_run, eta_new, step, bs_i, rule_state)
-            model_next, failed_now = self._incremental_m_step(model_mid, eta_run, target_log_det)
+            model_next, now = self._incremental_m_step(model_mid, eta_run, target_log_det)
+            step_status = jnp.where(step_status == _OK, now, step_status)
 
             max_change = _param_change(
                 model_next.em_convergence_params(), prev_params)
             if isinstance(eta_run, StudentTEta):
-                failed_at = jnp.where((failed_at == 0) & (failed | failed_now), step + 1, failed_at)
+                first = (failed_at == 0) & (step_status != _OK)
+                failed_at = jnp.where(first, step + 1, failed_at)
+                status = jnp.where(first, step_status, status)
                 model_next, eta_run, rule_state = jax.tree.map(
                     lambda old, new: jnp.where(failed_at != 0, old, new),
                     carry[:3], (model_next, eta_run, rule_state))
                 max_change = jnp.where(failed_at != 0, jnp.nan, max_change)
-            return (model_next, eta_run, rule_state, failed_at), max_change
+            return (model_next, eta_run, rule_state, failed_at, status), max_change
 
         scan_xs = (
             step_keys,
             jnp.arange(self.max_steps, dtype=jnp.int32),
         )
 
-        init = (model, eta_init, rs_init, jnp.int32(0))
-        (final_model, _, _, failed_at), param_changes = jax.lax.scan(
+        init = (model, eta_init, rs_init, jnp.int32(0), jnp.int32(_OK))
+        (final_model, _, _, failed_at, status), param_changes = jax.lax.scan(
             outer_body, init, scan_xs)
         failed_at = int(failed_at) if isinstance(eta_init, StudentTEta) else 0
+        status = int(status)
         n_iter = failed_at or self.max_steps
 
         elapsed = time.perf_counter() - t_total
@@ -1076,7 +1099,8 @@ class IncrementalEMFitter:
             param_changes=param_changes[:n_iter],
             n_iter=n_iter,
             converged=None,
-            solver_failed=bool(failed_at),
+            diverged=status == _DIVERGED,
+            solver_failed=status == _SOLVER_FAILED,
             elapsed_time=elapsed,
         )
 
@@ -1095,7 +1119,7 @@ class IncrementalEMFitter:
         lls = []
 
         eb = self.e_step_backend
-        failed = False
+        status = _OK
 
         if self.verbose >= 1:
             rule_name = type(self.eta_update).__name__
@@ -1119,18 +1143,18 @@ class IncrementalEMFitter:
             if self.inner_iter > 1:
                 for _ in range(self.inner_iter):
                     eta = model.e_step(X_batch, backend=eb).eta
-                    model, failed = self._incremental_m_step(model, eta, target_log_det)
-                    if failed:
+                    model, status = self._incremental_m_step(model, eta, target_log_det)
+                    if status != _OK:
                         break
                 eta_new = _em_reference_eta(model)
             else:
                 eta_new = model.e_step(X_batch, backend=eb).eta
 
-            if not failed:
+            if status == _OK:
                 eta_prev, rule_state = self.eta_update(
                     eta_prev, eta_new, step, bs, rule_state)
-                model, failed = self._incremental_m_step(model, eta_prev, target_log_det)
-            if failed:
+                model, status = self._incremental_m_step(model, eta_prev, target_log_det)
+            if status != _OK:
                 model = previous
                 changes.append(jnp.array(jnp.nan))
                 break
@@ -1161,7 +1185,8 @@ class IncrementalEMFitter:
             param_changes=jnp.array(changes),
             n_iter=len(changes),
             converged=None,
-            solver_failed=bool(failed),
+            diverged=int(status) == _DIVERGED,
+            solver_failed=int(status) == _SOLVER_FAILED,
             elapsed_time=elapsed,
         )
 
