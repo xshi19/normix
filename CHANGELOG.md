@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.5.1](https://github.com/xshi19/normix/compare/v0.5.0...v0.5.1) (2026-12-12)
+
+
+### Features
+
+* **student-t:** StudentT and JointStudentT core distributions (PR 1) ([#200](https://github.com/xshi19/normix/issues/200)) ([5155c67](https://github.com/xshi19/normix/commit/5155c678a1942f16787df8f6de4b30850883c53a))
+* **student-t:** StudentT fitting and UnivariateStudentT (PR 2) ([#201](https://github.com/xshi19/normix/issues/201)) ([f39dc6c](https://github.com/xshi19/normix/commit/f39dc6ca3a1e5a5b9436f6d6ffac85bce29608db))
+
+
+### Bug Fixes
+
+* **em:** warn when a dense fit has n &lt;= d positive-weight observations ([#198](https://github.com/xshi19/normix/issues/198)) ([5454860](https://github.com/xshi19/normix/commit/545486024e13af8ee4ee1ad0fb75e6afa93a1107))
+* **rvs:** size the univariate PINV table from the tails (NB-03) ([#199](https://github.com/xshi19/normix/issues/199)) ([c490665](https://github.com/xshi19/normix/commit/c490665cf9992865ce1a0b816d0d7af174d6c420))
+
+
+### Documentation
+
+* add CITATION.cff, SciPy parameter conversion, and shorter page titles ([#193](https://github.com/xshi19/normix/issues/193)) ([0902e9d](https://github.com/xshi19/normix/commit/0902e9d41ce79123aaf82e8ae9bc5f8a729df740))
+* add ghyp comparison page ([#196](https://github.com/xshi19/normix/issues/196)) ([53c180b](https://github.com/xshi19/normix/commit/53c180b5b3fe1bd2af124fc31a107b3da5079d6f))
+* clarify SciPy normal_inverse_gamma and the GH boundary ([#195](https://github.com/xshi19/normix/issues/195)) ([ae08394](https://github.com/xshi19/normix/commit/ae0839458b2ffadcea12c945d6fdad3dd1d346a4))
+
 ## [0.5.0](https://github.com/xshi19/normix/compare/v0.4.5...v0.5.0) (2026-12-07)
 
 
