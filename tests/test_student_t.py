@@ -230,3 +230,22 @@ def test_fitting_is_unavailable():
                  lambda: _em_reference_eta(model)]:
         with pytest.raises(NotImplementedError, match="StudentT"):
             call()
+
+
+@pytest.mark.parametrize("y", [0.0, -1.5])
+@pytest.mark.parametrize("flat", [False, True])
+def test_joint_density_off_support_has_zero_gradients(y, flat):
+    joint = _model().joint
+    x = jnp.array([0.5, 1.0])
+    y = jnp.asarray(y)
+
+    def log_density(joint, x, y):
+        if flat:
+            return joint.log_prob(jnp.append(x, y))
+        return joint.log_prob_joint(x, y)
+
+    assert jnp.isneginf(log_density(joint, x, y))
+    d_joint, d_x, d_y = jax.grad(log_density, argnums=(0, 1, 2))(joint, x, y)
+    for g in (d_joint.mu, d_joint.L_Sigma, d_joint.nu, d_x, d_y):
+        assert jnp.all(jnp.isfinite(g))
+        assert jnp.all(g == 0.0)

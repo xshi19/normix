@@ -146,10 +146,11 @@ class JointStudentT(_JointLocationScaleMixture):
     def log_prob_joint(self, x: jax.Array, y: jax.Array) -> jax.Array:
         r"""Evaluate :math:`\log f(x\mid y)+\log f_Y(y)` for one observation."""
         z = self._standardized_residual(jnp.asarray(x, dtype=jnp.float64))
+        y = jnp.asarray(y, dtype=jnp.float64)
         y_safe = jnp.where(y > 0, y, 1.0)
         normal = self._log_base_measure_constant() - 0.5 * (
             self.log_det_sigma() + self.d * jnp.log(y_safe) + jnp.dot(z, z) / y_safe)
-        return normal + self.subordinator().log_prob(y)
+        return jnp.where(y > 0, normal + self.subordinator().log_prob(y_safe), -jnp.inf)
 
     def log_prob(self, xy: jax.Array) -> jax.Array:
         r"""Evaluate the joint log-density at the flat vector :math:`(x,y)`."""
