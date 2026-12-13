@@ -374,7 +374,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     r"""
     Generalized Inverse Gaussian distribution.
 
-    Stored: :math:`p` (shape, any real), :math:`a > 0`, :math:`b > 0`.
+    The shape :math:`p` is real for :math:`a,b>0`. The boundary
+    :math:`a=0<b` requires :math:`p<0`, and :math:`b=0<a` requires :math:`p>0`.
     """
 
     p: jax.Array
@@ -757,8 +758,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     # ------------------------------------------------------------------
 
     def mean(self) -> jax.Array:
-        r""":math:`E[X] = \eta_3` from expectation parameters."""
-        return _unpack_gig_eta(self.expectation_params())["E_Y"]
+        r"""Return :math:`E[X] = \eta_3`, or :math:`+\infty` if the mean diverges."""
+        return self.raw_moment(1.0)
 
     def quadrature(self, n_nodes: int = SCENARIO_QUAD_NODES) -> DiscreteMeasure:
         r"""Construct a probability rule in :math:`s=\log Y`.
@@ -819,40 +820,46 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         return DiscreteMeasure(jnp.exp(s), log_w + log_density, tail_index)
 
     def raw_moment(self, k: jax.Array) -> jax.Array:
-        r"""Raw moment :math:`E[X^k] = (b/a)^{k/2}\,K_{p+k}(\sqrt{ab})/K_p(\sqrt{ab})`.
+        r"""Return :math:`E[X^k]`, or :math:`+\infty` if the moment diverges.
 
-        Requires :math:`a, b > 0`. For the Gamma / InverseGamma boundary
-        embeddings use those classes' own :meth:`raw_moment` instead.
+        For :math:`a,b>0`, :math:`E[X^k] = (b/a)^{k/2}\,K_{p+k}(\sqrt{ab})/K_p(\sqrt{ab})`.
+        At :math:`a=0` the inverse-gamma law requires :math:`k<-p`.
+        At :math:`b=0` the gamma law requires :math:`k>-p`.
         """
-        k = jnp.asarray(k, dtype=jnp.float64)
-        a = jnp.maximum(self.a, LOG_EPS)
-        b = jnp.maximum(self.b, LOG_EPS)
-        z = jnp.sqrt(a * b)
-        return jnp.exp(
-            0.5 * k * (jnp.log(b) - jnp.log(a))
-            + log_kv(self.p + k, z)
-            - log_kv(self.p, z)
-        )
+        return self.raw_moments(k)
 
     def raw_moments(self, ks: jax.Array) -> jax.Array:
         r"""Vectorised :meth:`raw_moment` over orders ``ks`` (shared :math:`K_p`)."""
+        from normix.distributions.gamma import Gamma
+        from normix.distributions.inverse_gamma import InverseGamma
+
         ks = jnp.asarray(ks, dtype=jnp.float64)
-        a = jnp.maximum(self.a, LOG_EPS)
-        b = jnp.maximum(self.b, LOG_EPS)
-        z = jnp.sqrt(a * b)
-        log_kp = log_kv(self.p, z)
-        log_k = jax.vmap(lambda k: log_kv(self.p + k, z))(ks)
-        return jnp.exp(0.5 * ks * (jnp.log(b) - jnp.log(a)) + log_k - log_kp)
+        interior = (self.a > 0) & (self.b > 0)
+        a = jnp.where(interior, self.a, 1.0)
+        b = jnp.where(interior, self.b, 1.0)
+        p = jnp.where(interior, self.p, 0.0)
+        k = jnp.where(interior, ks, 0.0)
+        z = jnp.sqrt(a) * jnp.sqrt(b)
+        log_ratio = _log_kve(p + k, z) - _log_kve(p, z)
+        moments = jnp.exp(0.5 * k * (jnp.log(b) - jnp.log(a)) + log_ratio)
+
+        gamma = (self.b == 0) & (self.a > 0) & (self.p > 0)
+        invg = (self.a == 0) & (self.b > 0) & (self.p < 0)
+        g = Gamma(jnp.where(gamma, self.p, 1.0), jnp.where(gamma, self.a / 2, 1.0))
+        ig = InverseGamma(jnp.where(invg, -self.p, 1.0), jnp.where(invg, self.b / 2, 1.0))
+        gamma_moments = g.raw_moments(jnp.where(gamma, ks, 0.0))
+        invg_moments = ig.raw_moments(jnp.where(invg, ks, 0.0))
+        boundary = jnp.where(gamma, gamma_moments, jnp.where(invg, invg_moments, jnp.inf))
+        return jnp.where(interior, moments, boundary)
 
     def var(self) -> jax.Array:
-        r""":math:`\mathrm{Var}[X] = E[X^2] - E[X]^2` via three Bessel evaluations.
+        r"""Return :math:`\mathrm{Var}[X] = E[X^2] - E[X]^2` for finite :math:`E[X^2]`.
 
-        Uses the moment formula
-        :math:`E[X^r] = (b/a)^{r/2}\,K_{p+r}(\sqrt{ab})/K_p(\sqrt{ab})`
-        rather than the full 11-Bessel Fisher Hessian entry ``[2, 2]``.
+        In the interior, :meth:`raw_moments` shares :math:`K_p` across both
+        orders. At :math:`a=0` the variance is :math:`+\infty` for :math:`p\ge -2`.
         """
         m1, m2 = self.raw_moments(jnp.array([1.0, 2.0]))
-        return m2 - m1 ** 2
+        return m2 - jnp.where(jnp.isfinite(m2), m1, 0.0) ** 2
 
     def mode(self) -> jax.Array:
         r"""Mode :math:`x^\star = \exp(w_0)` with :math:`w_0` from ``_gig_log_mode(p-1, a, b)``.

@@ -180,11 +180,11 @@ def test_symmetric_ninvg_cov_inf_when_mean_of_y_diverges():
 
 
 @pytest.mark.contract
-def test_symmetric_ninvg_t3_kurtosis_is_inf():
-    """γ=0, α=1.5 is t_3: excess kurtosis is +∞, not 0."""
+def test_symmetric_ninvg_t3_skewness_and_kurtosis_are_inf():
+    r"""The :math:`t_3` law has neither a third nor a fourth moment."""
     t3 = _ninvg_uni(0.0, 0.0, 1.5)
+    assert np.isposinf(float(t3.skewness()))
     assert np.isposinf(float(t3.kurtosis()))
-    np.testing.assert_allclose(float(t3.skewness()), 0.0, atol=1e-12)
 
 
 @pytest.mark.contract

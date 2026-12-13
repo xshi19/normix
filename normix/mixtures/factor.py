@@ -213,21 +213,27 @@ class FactorNormalMixture(MarginalMixture):
         return _normal_mixture_cov(self.gamma, self.sigma(), self.subordinator())
 
     def skewness(self) -> jax.Array:
-        r"""Component-wise skewness of :math:`X` (see :meth:`~normix.mixtures.marginal.NormalMixture.skewness`)."""
-        m1, m2, m3, m4 = self._subordinator.raw_moments(
-            jnp.array([1.0, 2.0, 3.0, 4.0]))
+        r"""Component-wise skewness of :math:`X`.
+
+        For :math:`\gamma_i=0`, skewness is zero if :math:`E[Y^{3/2}]<\infty`.
+        For :math:`\gamma_i\ne0`, it requires :math:`E[Y^3]<\infty`.
+        A divergent moment gives :math:`+\infty`.
+        See :meth:`~normix.mixtures.marginal.NormalMixture.skewness`.
+        """
         sigma_diag = jnp.sum(self.F ** 2, axis=1) + self.D
-        skew, _ = _normal_mixture_skew_kurt(
-            self.gamma, sigma_diag, m1, m2, m3, m4)
+        skew, _ = _normal_mixture_skew_kurt(self.gamma, sigma_diag, self._subordinator)
         return skew
 
     def kurtosis(self) -> jax.Array:
-        r"""Component-wise excess kurtosis of :math:`X` (see :meth:`~normix.mixtures.marginal.NormalMixture.kurtosis`)."""
-        m1, m2, m3, m4 = self._subordinator.raw_moments(
-            jnp.array([1.0, 2.0, 3.0, 4.0]))
+        r"""Component-wise excess kurtosis of :math:`X`.
+
+        For :math:`\gamma_i=0`, excess kurtosis requires :math:`E[Y^2]<\infty`.
+        For :math:`\gamma_i\ne0`, it requires :math:`E[Y^4]<\infty`.
+        A divergent moment gives :math:`+\infty`.
+        See :meth:`~normix.mixtures.marginal.NormalMixture.kurtosis`.
+        """
         sigma_diag = jnp.sum(self.F ** 2, axis=1) + self.D
-        _, kurt = _normal_mixture_skew_kurt(
-            self.gamma, sigma_diag, m1, m2, m3, m4)
+        _, kurt = _normal_mixture_skew_kurt(self.gamma, sigma_diag, self._subordinator)
         return kurt
 
     def rvs(self, n: int, seed: int = 42) -> jax.Array:

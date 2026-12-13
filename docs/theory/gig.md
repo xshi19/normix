@@ -75,14 +75,21 @@ and
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.var`
 use this formula, with $\mathrm{Var}[X] = E[X^2] - E[X]^2$.
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment`
-returns the same ratio and requires $a, b > 0$.
+and {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moments`
+use the same ratio in the interior. On the boundaries they use the
+gamma and inverse-gamma moments
 
-At a boundary the moment domain changes.
+```{math}
+E[X^r] =
+\begin{cases}
+(2/a)^r\,\Gamma(p+r)/\Gamma(p) & b=0,\ a>0,\ p>0,\ r>-p, \\
+(b/2)^r\,\Gamma(-p-r)/\Gamma(-p) & a=0,\ b>0,\ p<0,\ r<-p.
+\end{cases}
+```
 
-- Gamma, $p > 0$ and $b \to 0$: $E[X^r] < \infty$ if and only if
-  $r > -p$.
-- Inverse gamma, $p < 0$ and $a \to 0$: $E[X^r] < \infty$ if and only
-  if $r < -p$.
+For all other orders on these boundaries the moment is $+\infty$.
+In particular, at $a=0$ the mean requires $p<-1$ and the variance
+requires $p<-2$.
 
 The tail expansion that produces these domains is in the GIG note.
 
