@@ -509,8 +509,10 @@ edge search determines the window; no Bessel normalization is evaluated.
 The window covers density and first-moment tilts with log drop 40. Nodes are
 restricted to representable log coordinates in <span class="math notranslate nohighlight">\([-700,700]\)</span>.
 Gamma, inverse gamma, and inverse Gaussian use their exact GIG embeddings.</p>
-<p><code class="docutils literal notranslate"><span class="pre">scenarios=None</span></code> selects quadrature in all CVaR consumers. <code class="docutils literal notranslate"><span class="pre">MeanRiskProblem</span></code>
-and <code class="docutils literal notranslate"><span class="pre">WeightFunctional</span></code> construct and retain a measure. Other calls build it
+<p><code class="docutils literal notranslate"><span class="pre">scenarios=None</span></code> selects the analytical tail mean for
+<a class="reference internal" href="../distributions/student_t.html"><span class="doc">Student-t</span></a> and quadrature for other mixtures.
+For quadrature, <code class="docutils literal notranslate"><span class="pre">MeanRiskProblem</span></code> and <code class="docutils literal notranslate"><span class="pre">WeightFunctional</span></code> construct and retain
+a measure. Other calls build it
 from their supplied model. An explicit measure stays fixed even if the model
 changes: rebuild it after a refit. The scenario argument retains the former
 sample argument’s positional slot. <code class="docutils literal notranslate"><span class="pre">efficient_frontier</span></code> takes <code class="docutils literal notranslate"><span class="pre">gamma_bounds</span></code>
@@ -520,7 +522,7 @@ normalizes nonnegative historical weights without sorting or changing the nodes.
 The empirical constructors carry an infinite moment threshold; only quadrature
 carries the original law’s moment restrictions. Portfolio expected returns
 continue to use the model’s mean, including when empirical scenarios are supplied.
-<code class="docutils literal notranslate"><span class="pre">CVaR.var</span></code> retains its existing PINV quantile semantics.</p>
+<code class="docutils literal notranslate"><span class="pre">CVaR.var</span></code> uses the model quantile, independent of the scenarios.</p>
 </section>
 <section id="quantiles-and-derivatives">
 <h2>Quantiles and derivatives<a class="headerlink" href="#quantiles-and-derivatives" title="Link to this heading">#</a></h2>
@@ -533,7 +535,8 @@ mean can be enormous even when the lower-tail risk is finite.</p>
 Quadrature nodes and geometric weights are frozen, while density weights
 remain differentiable. This supports first derivatives in subordinator
 parameters. Portfolio Hessians use the analytic conditional formulas.
-Second autodifferentiation of the frozen-root value is not a portfolio Hessian.</p>
+Second autodifferentiation of the frozen-root value is not a portfolio Hessian.
+The analytical Student-t value supports second derivatives in the weights.</p>
 <p>The source moment threshold prevents a finite truncation from hiding an
 infinite risk or derivative. At zero skew the skew Hessian needs
 <span class="math notranslate nohighlight">\(E[Y^{3/2}]\)</span>. A divergent skew derivative has sign <span class="math notranslate nohighlight">\(-\infty\)</span>; a divergent

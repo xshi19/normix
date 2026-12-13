@@ -475,6 +475,7 @@
             <nav aria-label="Page">
                 <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#scalar-distribution-and-projections">Scalar distribution and projections</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#portfolio-risk">Portfolio risk</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fitting">Fitting</a></li>
 </ul>
             </nav>
@@ -500,6 +501,7 @@ Y\sim\mathrm{InvGamma}(\nu/2,\nu/2),\qquad X\mid Y\sim\mathcal N_d(\mu,Y\Sigma).
 <span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_enable_x64&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance</span><span class="w"> </span><span class="kn">import</span> <span class="n">CVaR</span>
 
 <span class="n">model</span> <span class="o">=</span> <span class="n">StudentT</span><span class="o">.</span><span class="n">from_classical</span><span class="p">(</span>
     <span class="n">mu</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">sigma</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">0.4</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.4</span><span class="p">,</span> <span class="mf">2.</span><span class="p">]]),</span> <span class="n">nu</span><span class="o">=</span><span class="mf">5.</span><span class="p">)</span>
@@ -511,10 +513,17 @@ Y\sim\mathrm{InvGamma}(\nu/2,\nu/2),\qquad X\mid Y\sim\mathcal N_d(\mu,Y\Sigma).
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Mean and covariance&quot;</span><span class="p">,</span> <span class="n">fit</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="n">fit</span><span class="o">.</span><span class="n">cov</span><span class="p">())</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Log-density&quot;</span><span class="p">,</span> <span class="n">fit</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">samples</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
 
-<span class="n">projected</span> <span class="o">=</span> <span class="n">fit</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.75</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">]))</span>
+<span class="n">w</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.75</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">])</span>
+<span class="n">projected</span> <span class="o">=</span> <span class="n">fit</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
 <span class="n">q</span> <span class="o">=</span> <span class="n">projected</span><span class="o">.</span><span class="n">ppf</span><span class="p">(</span><span class="mf">0.05</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">projected</span><span class="o">.</span><span class="n">cdf</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="mf">0.05</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">projected</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">q</span><span class="p">))</span>
+
+<span class="n">risk</span> <span class="o">=</span> <span class="n">CVaR</span><span class="p">(</span><span class="mf">0.05</span><span class="p">)</span>
+<span class="n">es</span> <span class="o">=</span> <span class="n">risk</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">projected</span><span class="p">)</span>
+<span class="n">gradient</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">grad</span><span class="p">(</span><span class="k">lambda</span> <span class="n">weights</span><span class="p">:</span> <span class="n">risk</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">fit</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">weights</span><span class="p">)))(</span><span class="n">w</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">jnp</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">gradient</span><span class="p">,</span> <span class="n">risk</span><span class="o">.</span><span class="n">gradient_w</span><span class="p">(</span><span class="n">fit</span><span class="p">,</span> <span class="n">w</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Expected shortfall&quot;</span><span class="p">,</span> <span class="n">es</span><span class="p">,</span> <span class="s2">&quot;Weight gradient&quot;</span><span class="p">,</span> <span class="n">gradient</span><span class="p">)</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">sigma()</span></code> returns the finite, positive definite scatter matrix <span class="math notranslate nohighlight">\(\Sigma\)</span>.
@@ -531,7 +540,7 @@ KL and squared Hellinger methods return the joint divergences, which bound
 the marginal divergences from above.</p>
 <section id="scalar-distribution-and-projections">
 <h2>Scalar distribution and projections<a class="headerlink" href="#scalar-distribution-and-projections" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">project(w)</span></code> returns a <a class="reference internal" href="../api/distributions.html#normix.distributions.student_t.UnivariateStudentT" title="normix.distributions.student_t.UnivariateStudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code></a>
+<p>For a nonzero weight vector, <code class="docutils literal notranslate"><span class="pre">project(w)</span></code> returns a <a class="reference internal" href="../api/distributions.html#normix.distributions.student_t.UnivariateStudentT" title="normix.distributions.student_t.UnivariateStudentT"><code class="xref py py-class docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code></a>
 with location <span class="math notranslate nohighlight">\(w^\top\mu\)</span>, scatter <span class="math notranslate nohighlight">\(w^\top\Sigma w\)</span> and the same <span class="math notranslate nohighlight">\(\nu\)</span>.
 For a scalar law, <code class="docutils literal notranslate"><span class="pre">sigma</span></code> is the scatter. For example, <code class="docutils literal notranslate"><span class="pre">sigma=4.</span></code>
 corresponds to <code class="docutils literal notranslate"><span class="pre">scale=2.</span></code> in <a class="reference internal" href="scipy_conversion.html"><span class="doc">Parameter conversion to SciPy</span></a>.</p>
@@ -550,6 +559,24 @@ corresponds to <code class="docutils literal notranslate"><span class="pre">scal
 The quantile solver inverts the smaller tail and returns <span class="math notranslate nohighlight">\(-\infty\)</span> and
 <span class="math notranslate nohighlight">\(+\infty\)</span> at probabilities zero and one.</p>
 </section>
+<section id="portfolio-risk">
+<h2>Portfolio risk<a class="headerlink" href="#portfolio-risk" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="../api/finance.html#normix.finance.risk.CVaR" title="normix.finance.risk.CVaR"><code class="xref py py-class docutils literal notranslate"><span class="pre">CVaR</span></code></a> measures loss, so <code class="docutils literal notranslate"><span class="pre">risk.var(projected)</span></code>
+is the negative of the return quantile. For a tail probability <span class="math notranslate nohighlight">\(0&lt;\alpha&lt;1\)</span>,
+let <span class="math notranslate nohighlight">\(t_\alpha\)</span> and <span class="math notranslate nohighlight">\(f_\nu\)</span> denote the standard Student quantile and density.
+With <span class="math notranslate nohighlight">\(s=\sqrt{w^\top\Sigma w}\)</span> and <span class="math notranslate nohighlight">\(\nu&gt;1\)</span>, the expected shortfall is</p>
+<div class="math notranslate nohighlight">
+\[
+c_\alpha = \frac{(\nu+t_\alpha^2)f_\nu(t_\alpha)}{(\nu-1)\alpha},
+\qquad
+\operatorname{CVaR}_\alpha = -w^\top\mu + s c_\alpha.
+\]</div>
+<p>The example compares <code class="docutils literal notranslate"><span class="pre">jax.grad</span></code> with the gradient <span class="math notranslate nohighlight">\(-\mu+c_\alpha\Sigma w/s\)</span>.
+Use <code class="docutils literal notranslate"><span class="pre">risk.value_grad_hess_w(fit,</span> <span class="pre">w)</span></code> to compute the value, gradient and Hessian together.
+For <span class="math notranslate nohighlight">\(0&lt;\nu\le 1\)</span>, the expected shortfall is <span class="math notranslate nohighlight">\(+\infty\)</span>.
+An explicit <a class="reference internal" href="../design/quadrature_scenarios.html"><span class="doc">scenario measure</span></a> replaces
+the mixing law for the risk calculation.</p>
+</section>
 <section id="fitting">
 <h2>Fitting<a class="headerlink" href="#fitting" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">default_init</span></code> starts at the sample mean with <span class="math notranslate nohighlight">\(\nu=8\)</span> and a regularized
@@ -561,6 +588,10 @@ If the estimate reaches a bound, <code class="docutils literal notranslate"><spa
 An estimate at the upper bound can indicate a nearly Gaussian sample.
 Use a lower bound above two to require finite covariance.
 With <code class="docutils literal notranslate"><span class="pre">fit_nu=False</span></code>, the supplied <span class="math notranslate nohighlight">\(\nu&gt;0\)</span> stays fixed even outside the interval.</p>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">fit_nu</span></code> and <code class="docutils literal notranslate"><span class="pre">nu_bounds</span></code> directly to <code class="docutils literal notranslate"><span class="pre">StudentT.fit</span></code>.
+Only the inner solver’s <code class="docutils literal notranslate"><span class="pre">maxiter</span></code> and <code class="docutils literal notranslate"><span class="pre">tol</span></code> belong in its <code class="docutils literal notranslate"><span class="pre">m_step_kwargs</span></code>.
+The mixing scale is fixed, so <code class="docutils literal notranslate"><span class="pre">regularization</span></code> must be <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>.
+The solver accepts only <code class="docutils literal notranslate"><span class="pre">m_step_method=&quot;newton&quot;</span></code>.</p>
 <p>Pass the same <code class="docutils literal notranslate"><span class="pre">sample_weight</span></code> to <code class="docutils literal notranslate"><span class="pre">default_init</span></code> and <code class="docutils literal notranslate"><span class="pre">fit</span></code> for a weighted analysis.
 For direct calls to <a class="reference internal" href="../api/fitting.html#normix.fitting.em.BatchEMFitter" title="normix.fitting.em.BatchEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchEMFitter</span></code></a> or
 <a class="reference internal" href="../api/fitting.html#normix.fitting.em.IncrementalEMFitter" title="normix.fitting.em.IncrementalEMFitter"><code class="xref py py-class docutils literal notranslate"><span class="pre">IncrementalEMFitter</span></code></a>, put <code class="docutils literal notranslate"><span class="pre">fit_nu</span></code> and <code class="docutils literal notranslate"><span class="pre">nu_bounds</span></code>
@@ -621,6 +652,7 @@ Passing these checks does not guarantee a finite maximum.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#scalar-distribution-and-projections">Scalar distribution and projections</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#portfolio-risk">Portfolio risk</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fitting">Fitting</a></li>
 </ul>
   </nav></div>

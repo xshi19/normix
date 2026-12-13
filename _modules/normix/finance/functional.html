@@ -423,39 +423,39 @@
 <span></span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;</span>
 <span class="sd">Risk measures as JIT-able functions of portfolio weights.</span>
 
-<span class="sd">:class:`WeightFunctional` bundles a :class:`~normix.finance.risk.RiskMeasure`,</span>
-<span class="sd">a multivariate normal-mixture model, and a fixed subordinator measure into</span>
-<span class="sd">a callable ``w -&gt; ℝ`` with gradient and Hessian companions for optimisation.</span>
+<span class="sd">:class:`WeightFunctional` evaluates risk, its gradient and its Hessian</span>
+<span class="sd">for a fixed model and optional scenarios.</span>
 <span class="sd">&quot;&quot;&quot;</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">equinox</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">eqx</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.student_t</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance._conditional</span><span class="w"> </span><span class="kn">import</span> <span class="n">scenario_measure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance.risk</span><span class="w"> </span><span class="kn">import</span> <span class="n">RiskMeasure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
 
 
 <div class="viewcode-block" id="WeightFunctional">
 <a class="viewcode-back" href="../../../api/finance.html#normix.finance.functional.WeightFunctional">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">WeightFunctional</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
-<span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Risk measure as a function of weights, with frozen model and scenarios.</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Evaluate a risk measure as a function of portfolio weights.</span>
 
-<span class="sd">    Bundles a :class:`RiskMeasure`, a :class:`NormalMixture` model, and a</span>
-<span class="sd">    probability measure of the subordinator into JIT-able callables intended</span>
-<span class="sd">    for mean-risk optimisation (Phase E).</span>
+<span class="sd">    Without explicit scenarios, CVaR uses the analytical Student-t</span>
+<span class="sd">    tail mean or a fixed quadrature rule for other mixtures.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span>
-    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span>
-    <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span>
+    <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="kc">None</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span><span class="p">,</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span><span class="p">,</span>
                  <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">risk</span> <span class="o">=</span> <span class="n">risk</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">model</span> <span class="o">=</span> <span class="n">model</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">scenarios</span> <span class="o">=</span> <span class="n">DiscreteMeasure</span><span class="o">.</span><span class="n">coerce</span><span class="p">(</span><span class="n">scenarios</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">subordinator</span><span class="p">())</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">scenarios</span> <span class="o">=</span> <span class="n">scenario_measure</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">)</span>
 
     <span class="nd">@eqx</span><span class="o">.</span><span class="n">filter_jit</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">w</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>

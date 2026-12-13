@@ -454,10 +454,11 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">jax</span><span class="w"> </span><span class="kn">import</span> <span class="n">Array</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.optimize</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinearConstraint</span><span class="p">,</span> <span class="n">minimize</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.student_t</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance.risk</span><span class="w"> </span><span class="kn">import</span> <span class="n">RiskMeasure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">HESSIAN_DAMPING</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
 
 
 <div class="viewcode-block" id="QuadraticApproximation">
@@ -578,14 +579,14 @@
 <a class="viewcode-back" href="../../../api/finance.html#normix.finance.transaction_costs.build_quadratic_approximation">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">build_quadratic_approximation</span><span class="p">(</span>
     <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span><span class="p">,</span>
-    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span><span class="p">,</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span><span class="p">,</span>
     <span class="n">w0</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span>
     <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">QuadraticApproximation</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Evaluate :math:`r(w_0)`, :math:`\nabla r(w_0)`, and :math:`H_r(w_0)`.</span>
 
 <span class="sd">    Uses :meth:`~normix.finance.risk.RiskMeasure.value_grad_hess_w` so the</span>
-<span class="sd">    conditional VaR bisection runs once rather than three times.</span>
+<span class="sd">    value and derivatives share one quantile solve.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">w0</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">w0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
     <span class="n">value</span><span class="p">,</span> <span class="n">gradient</span><span class="p">,</span> <span class="n">hessian</span> <span class="o">=</span> <span class="n">risk</span><span class="o">.</span><span class="n">value_grad_hess_w</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">w0</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">)</span>
@@ -738,20 +739,19 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">TransactionCostProblem</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Local-quadratic transaction-cost rebalancing for a normal mixture.</span>
 
-<span class="sd">    Bundles a fitted :class:`~normix.mixtures.marginal.NormalMixture` and a</span>
-<span class="sd">    :class:`~normix.finance.risk.RiskMeasure` with coefficients</span>
-<span class="sd">    :math:`(c_1, c_2)`. The risk object is reused unchanged — only its</span>
-<span class="sd">    weight-space gradient and Hessian at :math:`w_0` enter the QP.</span>
+<span class="sd">    The QP uses the gradient and Hessian of the fitted model&#39;s</span>
+<span class="sd">    :class:`~normix.finance.risk.RiskMeasure` at :math:`w_0`, with risk</span>
+<span class="sd">    and turnover coefficients :math:`(c_1, c_2)`.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
-    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span>
     <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span>
     <span class="n">c1</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">field</span><span class="p">(</span><span class="n">static</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">c2</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">field</span><span class="p">(</span><span class="n">static</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span><span class="p">,</span>
+        <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span><span class="p">,</span>
         <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span><span class="p">,</span>
         <span class="n">c1</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">c2</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>

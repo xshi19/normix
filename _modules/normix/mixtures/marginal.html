@@ -938,6 +938,10 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">updates</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span>
 
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replace_fields</span><span class="p">(</span><span class="o">**</span><span class="n">updates</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_replace_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">updates</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Update known joint fields directly, leaving iterate checks to the fitter.&quot;&quot;&quot;</span>
         <span class="n">keys</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">updates</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
         <span class="n">new_values</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
             <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">updates</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">)</span>

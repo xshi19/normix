@@ -13,6 +13,7 @@ import jax
 jax.config.update("jax_enable_x64", True)
 import jax.numpy as jnp
 from normix import StudentT
+from normix.finance import CVaR
 
 model = StudentT.from_classical(
     mu=jnp.zeros(2), sigma=jnp.array([[1., 0.4], [0.4, 2.]]), nu=5.)
@@ -24,10 +25,17 @@ fit = result.model
 print("Mean and covariance", fit.mean(), fit.cov())
 print("Log-density", fit.log_prob(samples[0]))
 
-projected = fit.project(jnp.array([0.75, 0.25]))
+w = jnp.array([0.75, 0.25])
+projected = fit.project(w)
 q = projected.ppf(0.05)
 assert jnp.isclose(projected.cdf(q), 0.05)
 print(q, projected.log_prob(q))
+
+risk = CVaR(0.05)
+es = risk.value(projected)
+gradient = jax.grad(lambda weights: risk.value(fit.project(weights)))(w)
+assert jnp.allclose(gradient, risk.gradient_w(fit, w))
+print("Expected shortfall", es, "Weight gradient", gradient)
 ```
 
 `sigma()` returns the finite, positive definite scatter matrix $\Sigma$.
@@ -47,7 +55,7 @@ the marginal divergences from above.
 
 ## Scalar distribution and projections
 
-`project(w)` returns a {py:class}`~normix.distributions.student_t.UnivariateStudentT`
+For a nonzero weight vector, `project(w)` returns a {py:class}`~normix.distributions.student_t.UnivariateStudentT`
 with location $w^\top\mu$, scatter $w^\top\Sigma w$ and the same $\nu$.
 For a scalar law, `sigma` is the scatter. For example, `sigma=4.`
 corresponds to `scale=2.` in {doc}`scipy_conversion`.
@@ -68,6 +76,25 @@ The CDF uses the regularized incomplete beta function
 The quantile solver inverts the smaller tail and returns $-\infty$ and
 $+\infty$ at probabilities zero and one.
 
+## Portfolio risk
+
+{py:class}`~normix.finance.risk.CVaR` measures loss, so `risk.var(projected)`
+is the negative of the return quantile. For a tail probability $0<\alpha<1$,
+let $t_\alpha$ and $f_\nu$ denote the standard Student quantile and density.
+With $s=\sqrt{w^\top\Sigma w}$ and $\nu>1$, the expected shortfall is
+
+$$
+c_\alpha = \frac{(\nu+t_\alpha^2)f_\nu(t_\alpha)}{(\nu-1)\alpha},
+\qquad
+\operatorname{CVaR}_\alpha = -w^\top\mu + s c_\alpha.
+$$
+
+The example compares `jax.grad` with the gradient $-\mu+c_\alpha\Sigma w/s$.
+Use `risk.value_grad_hess_w(fit, w)` to compute the value, gradient and Hessian together.
+For $0<\nu\le 1$, the expected shortfall is $+\infty$.
+An explicit {doc}`scenario measure <../design/quadrature_scenarios>` replaces
+the mixing law for the risk calculation.
+
 ## Fitting
 
 `default_init` starts at the sample mean with $\nu=8$ and a regularized
@@ -80,6 +107,11 @@ If the estimate reaches a bound, `result.nu_bound` reports `"lower"` or `"upper"
 An estimate at the upper bound can indicate a nearly Gaussian sample.
 Use a lower bound above two to require finite covariance.
 With `fit_nu=False`, the supplied $\nu>0$ stays fixed even outside the interval.
+
+Pass `fit_nu` and `nu_bounds` directly to `StudentT.fit`.
+Only the inner solver's `maxiter` and `tol` belong in its `m_step_kwargs`.
+The mixing scale is fixed, so `regularization` must be `"none"`.
+The solver accepts only `m_step_method="newton"`.
 
 Pass the same `sample_weight` to `default_init` and `fit` for a weighted analysis.
 For direct calls to {py:class}`~normix.fitting.em.BatchEMFitter` or

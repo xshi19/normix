@@ -478,10 +478,12 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">jax</span><span class="w"> </span><span class="kn">import</span> <span class="n">Array</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">jax.scipy.linalg</span><span class="w"> </span><span class="kn">import</span> <span class="n">solve_triangular</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.student_t</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance._conditional</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnivariateMixture</span><span class="p">,</span> <span class="n">scenario_measure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance.risk</span><span class="w"> </span><span class="kn">import</span> <span class="n">RiskMeasure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">MEAN_RISK_REACH_ATOL</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
 
 <span class="c1"># Reciprocal golden ratio for golden-section search.</span>
 <span class="n">_INV_PHI</span> <span class="o">=</span> <span class="p">(</span><span class="mf">5.0</span> <span class="o">**</span> <span class="mf">0.5</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">/</span> <span class="mf">2.0</span>
@@ -495,8 +497,8 @@
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Efficient surface :math:`(\tilde\mu, \tilde\gamma) \mapsto \rho` on a grid.</span>
 
 <span class="sd">    ``risk[i, j]`` is the risk of the minimum-dispersion portfolio with</span>
-<span class="sd">    reduced coordinates ``(mu_tilde[i], gamma_tilde[j])``;</span>
-<span class="sd">    ``expected_return[i, j] = mu_tilde[i] + gamma_tilde[j] * E[Y]``.</span>
+<span class="sd">    reduced coordinates ``(mu_tilde[i], gamma_tilde[j])``. Each entry of</span>
+<span class="sd">    ``expected_return`` gives the mean of the same portfolio.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="n">mu_tilde</span><span class="p">:</span> <span class="n">Array</span>
@@ -511,9 +513,8 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">EfficientFrontier</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Exact-return curve: minimum risk on :math:`E[w^\top X] = m`.</span>
 
-<span class="sd">    Each entry solves the reduced problem on</span>
-<span class="sd">    :math:`\tilde\mu + \tilde\gamma E[Y] = m`, including the realised</span>
-<span class="sd">    portfolio ``weights`` of shape ``(K, d)``.</span>
+<span class="sd">    Each entry gives the minimum risk at its target return.</span>
+<span class="sd">    The portfolio ``weights`` have shape ``(K, d)`` for ``K`` targets.</span>
 <span class="sd">    A target below the global minimum-risk return is mean-risk dominated.</span>
 <span class="sd">    The branch at and above that return is the efficient frontier.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
@@ -546,7 +547,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_reduced_factors</span><span class="p">(</span>
-    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span><span class="p">,</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Array</span><span class="p">,</span> <span class="n">Array</span><span class="p">,</span> <span class="n">Array</span><span class="p">,</span> <span class="n">Array</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Whitened SVD of :math:`M = [\mu\;\gamma\;e]`.</span>
 
@@ -578,7 +579,7 @@
 <span class="sd">    :math:`\sqrt{\varepsilon}`.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">mu</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">mu</span>
-    <span class="n">gamma</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">gamma</span>
+    <span class="n">gamma</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">mu</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">StudentT</span><span class="p">)</span> <span class="k">else</span> <span class="n">model</span><span class="o">.</span><span class="n">gamma</span>
     <span class="n">e</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">mu</span><span class="p">)</span>
     <span class="n">M</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">mu</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">e</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>                  <span class="c1"># (d, 3)</span>
     <span class="n">B</span> <span class="o">=</span> <span class="n">solve_triangular</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">L_Sigma</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">lower</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>    <span class="c1"># L^{-1} M</span>
@@ -621,13 +622,10 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">MeanRiskProblem</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Mean-risk optimization in reduced :math:`(\tilde\mu, \tilde\gamma)` coordinates.</span>
 
-<span class="sd">    Bundles a fitted :class:`~normix.mixtures.marginal.NormalMixture` and a</span>
-<span class="sd">    :class:`~normix.finance.risk.RiskMeasure`. All heavy evaluations share a</span>
-<span class="sd">    fixed probability measure of the subordinator. ``scenarios=None`` builds</span>
-<span class="sd">    quadrature once at construction. Supply an array for equal-weight Monte</span>
-<span class="sd">    Carlo, or a ``DiscreteMeasure`` for weighted scenarios. Per-call</span>
-<span class="sd">    overrides share one measure across the whole grid or frontier.</span>
-<span class="sd">    Expected returns continue to use the model law&#39;s mean.</span>
+<span class="sd">    By default, CVaR uses the analytical tail mean for Student-t and</span>
+<span class="sd">    builds quadrature once for other mixtures. Pass an array for equal</span>
+<span class="sd">    weights or a ``DiscreteMeasure`` for weighted scenarios. Each grid or</span>
+<span class="sd">    frontier shares one measure. Expected returns use the model mean.</span>
 
 <span class="sd">    The whitened factorisation of :math:`M = [\mu\;\gamma\;e]` is computed</span>
 <span class="sd">    once at construction. The Gram matrix :math:`A = M^\top\Sigma^{-1}M`</span>
@@ -636,26 +634,21 @@
 <span class="sd">    the whitened factor and are returned only for attainable targets.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
-    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span>
     <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span>
-    <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span>
+    <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="kc">None</span>
     <span class="n">A</span><span class="p">:</span> <span class="n">Array</span>
     <span class="n">S</span><span class="p">:</span> <span class="n">Array</span>
     <span class="n">Vh</span><span class="p">:</span> <span class="n">Array</span>
     <span class="n">LT_U</span><span class="p">:</span> <span class="n">Array</span>
     <span class="n">rank</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">eqx</span><span class="o">.</span><span class="n">field</span><span class="p">(</span><span class="n">static</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span><span class="p">,</span> <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span><span class="p">,</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span><span class="p">,</span> <span class="n">risk</span><span class="p">:</span> <span class="n">RiskMeasure</span><span class="p">,</span>
                  <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">A</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="n">Vh</span><span class="p">,</span> <span class="n">LT_U</span><span class="p">,</span> <span class="n">rank</span> <span class="o">=</span> <span class="n">_reduced_factors</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
-        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;model&#39;</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
-        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;risk&#39;</span><span class="p">,</span> <span class="n">risk</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">scenarios</span> <span class="o">=</span> <span class="n">DiscreteMeasure</span><span class="o">.</span><span class="n">coerce</span><span class="p">(</span><span class="n">scenarios</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">subordinator</span><span class="p">())</span>
-        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;A&#39;</span><span class="p">,</span> <span class="n">A</span><span class="p">)</span>
-        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;S&#39;</span><span class="p">,</span> <span class="n">S</span><span class="p">)</span>
-        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;Vh&#39;</span><span class="p">,</span> <span class="n">Vh</span><span class="p">)</span>
-        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;LT_U&#39;</span><span class="p">,</span> <span class="n">LT_U</span><span class="p">)</span>
-        <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s1">&#39;rank&#39;</span><span class="p">,</span> <span class="n">rank</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">A</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">S</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Vh</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">LT_U</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">rank</span> <span class="o">=</span> <span class="n">_reduced_factors</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">model</span> <span class="o">=</span> <span class="n">model</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">risk</span> <span class="o">=</span> <span class="n">risk</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">scenarios</span> <span class="o">=</span> <span class="n">scenario_measure</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">)</span>
 
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="c1"># Reduced-coordinate algebra</span>
@@ -743,7 +736,12 @@
 <div class="viewcode-block" id="MeanRiskProblem.expected_return">
 <a class="viewcode-back" href="../../../api/finance.html#normix.finance.optimization.MeanRiskProblem.expected_return">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">expected_return</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mu_tilde</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">gamma_tilde</span><span class="p">:</span> <span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Array</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;:math:`m = \tilde\mu + \tilde\gamma\,E[Y]`.&quot;&quot;&quot;</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Return :math:`\tilde\mu + \tilde\gamma\,E[Y]` for variance-mean mixtures.</span>
+
+<span class="sd">        For Student-t, return :math:`\tilde\mu` if :math:`\nu&gt;1` and :math:`+\infty` otherwise.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">StudentT</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">nu</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">,</span> <span class="n">mu_tilde</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">mu_tilde</span> <span class="o">+</span> <span class="n">gamma_tilde</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_Y</span><span class="p">()</span></div>
 
 
@@ -763,12 +761,12 @@
 
 <div class="viewcode-block" id="MeanRiskProblem.projection_at">
 <a class="viewcode-back" href="../../../api/finance.html#normix.finance.optimization.MeanRiskProblem.projection_at">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">projection_at</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mu_tilde</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">gamma_tilde</span><span class="p">:</span> <span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">NormalMixture</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">projection_at</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mu_tilde</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">gamma_tilde</span><span class="p">:</span> <span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">UnivariateMixture</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Univariate portfolio return at :math:`(\tilde\mu, \tilde\gamma)`.</span>
 
-<span class="sd">        Projects the minimum-dispersion :meth:`weights`; the result is a</span>
-<span class="sd">        ``Univariate*`` instance with location :math:`\tilde\mu`, skewness</span>
-<span class="sd">        :math:`\tilde\gamma`, variance :math:`g(\tilde\mu, \tilde\gamma)`.</span>
+<span class="sd">        Projects the minimum-dispersion :meth:`weights` to a distribution</span>
+<span class="sd">        with location :math:`\tilde\mu` and dispersion :math:`g(\tilde\mu, \tilde\gamma)`.</span>
+<span class="sd">        Student-t requires :math:`\tilde\gamma=0`.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">weights</span><span class="p">(</span><span class="n">mu_tilde</span><span class="p">,</span> <span class="n">gamma_tilde</span><span class="p">))</span></div>
 
@@ -793,7 +791,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_search_return_line</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">returns</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span>
-        <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span><span class="p">,</span>
+        <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">gamma_bounds</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
         <span class="n">n_iter</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Array</span><span class="p">,</span> <span class="n">Array</span><span class="p">]:</span>
@@ -811,24 +809,24 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_degenerate_targets</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">returns</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span>
-        <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span><span class="p">,</span>
+        <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">gamma_bounds</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
         <span class="n">n_iter</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Array</span><span class="p">,</span> <span class="n">Array</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Coordinates on :math:`S` realising each target return, or an error.&quot;&quot;&quot;</span>
         <span class="n">returns_np</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">returns</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-        <span class="n">EY</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">E_Y</span><span class="p">())</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">StudentT</span><span class="p">)</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">nu</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;Student-t expected return requires nu &gt; 1.&quot;</span><span class="p">)</span>
         <span class="n">lo</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">gamma_bounds</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
         <span class="n">hi</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">gamma_bounds</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">rank</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_point_targets</span><span class="p">(</span><span class="n">returns</span><span class="p">,</span> <span class="n">returns_np</span><span class="p">,</span> <span class="n">EY</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_line_targets</span><span class="p">(</span><span class="n">returns</span><span class="p">,</span> <span class="n">returns_np</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">,</span> <span class="n">EY</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="n">gamma_bounds</span><span class="p">,</span> <span class="n">n_iter</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_point_targets</span><span class="p">(</span><span class="n">returns</span><span class="p">,</span> <span class="n">returns_np</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_line_targets</span><span class="p">(</span><span class="n">returns</span><span class="p">,</span> <span class="n">returns_np</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="n">gamma_bounds</span><span class="p">,</span> <span class="n">n_iter</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_point_targets</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">returns</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span>
         <span class="n">returns_np</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">EY</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">lo</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">hi</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Array</span><span class="p">,</span> <span class="n">Array</span><span class="p">]:</span>
@@ -837,7 +835,7 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="s2">&quot;budget coordinate is orthogonal to the row space of M&quot;</span><span class="p">)</span>
         <span class="n">c</span> <span class="o">=</span> <span class="n">v</span> <span class="o">/</span> <span class="n">v</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
-        <span class="n">m_star</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">EY</span><span class="p">)</span>
+        <span class="n">m_star</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">expected_return</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
         <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">returns_np</span> <span class="o">-</span> <span class="n">m_star</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MEAN_RISK_REACH_ATOL</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="s2">&quot;expected return is not attainable; the reachable set is the &quot;</span>
@@ -853,16 +851,15 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">returns</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span>
         <span class="n">returns_np</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">,</span>
-        <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span><span class="p">,</span>
-        <span class="n">EY</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">lo</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">hi</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">gamma_bounds</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
         <span class="n">n_iter</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Array</span><span class="p">,</span> <span class="n">Array</span><span class="p">]:</span>
         <span class="n">c0</span><span class="p">,</span> <span class="n">dc</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_line_frame</span><span class="p">()</span>
-        <span class="n">slope</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">dc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">dc</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">EY</span><span class="p">)</span>
-        <span class="n">m0</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">c0</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c0</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">EY</span><span class="p">)</span>
+        <span class="n">mu</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">((</span><span class="n">c0</span><span class="p">,</span> <span class="n">dc</span><span class="p">))</span>
+        <span class="n">m0</span><span class="p">,</span> <span class="n">slope</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">expected_return</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">gamma</span><span class="p">))</span>
         <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">slope</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">MEAN_RISK_REACH_ATOL</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">returns_np</span> <span class="o">-</span> <span class="n">m0</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MEAN_RISK_REACH_ATOL</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
@@ -887,15 +884,22 @@
     <span class="c1"># Risk on the efficient surface</span>
     <span class="c1"># ------------------------------------------------------------------</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_reduced_risk</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">mu</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">gamma</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">sigma</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Array</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">StudentT</span><span class="p">)</span> <span class="ow">and</span> <span class="n">scenarios</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">risk</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_projected</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">sigma</span><span class="p">))</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">risk</span><span class="o">.</span><span class="n">value_reduced</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">sigma</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">)</span>
+
     <span class="nd">@eqx</span><span class="o">.</span><span class="n">filter_jit</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_surface_risk</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mu_flat</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">gamma_flat</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Array</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_surface_risk</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mu_flat</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">gamma_flat</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Array</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Risk over flattened reduced coordinates (vectorized, JIT-able).&quot;&quot;&quot;</span>
         <span class="n">C</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">mu_flat</span><span class="p">,</span> <span class="n">gamma_flat</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">mu_flat</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
         <span class="n">r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">rank</span>
         <span class="n">alpha</span> <span class="o">=</span> <span class="p">(</span><span class="n">C</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">Vh</span><span class="p">[:</span><span class="n">r</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">S</span><span class="p">[:</span><span class="n">r</span><span class="p">]</span>
         <span class="n">g</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">alpha</span> <span class="o">*</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
         <span class="n">sigma</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">g</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">jax</span><span class="o">.</span><span class="n">vmap</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">risk</span><span class="o">.</span><span class="n">value_reduced</span><span class="p">,</span> <span class="n">in_axes</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">))(</span>
+        <span class="k">return</span> <span class="n">jax</span><span class="o">.</span><span class="n">vmap</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_reduced_risk</span><span class="p">,</span> <span class="n">in_axes</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">))(</span>
             <span class="n">mu_flat</span><span class="p">,</span> <span class="n">gamma_flat</span><span class="p">,</span> <span class="n">sigma</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">)</span>
 
 <div class="viewcode-block" id="MeanRiskProblem.risk_at">
@@ -905,7 +909,7 @@
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Efficient-surface risk at a single :math:`(\tilde\mu, \tilde\gamma)`.&quot;&quot;&quot;</span>
         <span class="n">scenarios</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">scenarios</span> <span class="k">if</span> <span class="n">scenarios</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">DiscreteMeasure</span><span class="o">.</span><span class="n">coerce</span><span class="p">(</span><span class="n">scenarios</span><span class="p">)</span>
         <span class="n">sigma</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dispersion</span><span class="p">(</span><span class="n">mu_tilde</span><span class="p">,</span> <span class="n">gamma_tilde</span><span class="p">))</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">risk</span><span class="o">.</span><span class="n">value_reduced</span><span class="p">(</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reduced_risk</span><span class="p">(</span>
             <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">mu_tilde</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span>
             <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">gamma_tilde</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">),</span> <span class="n">sigma</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">)</span></div>
 
@@ -937,7 +941,7 @@
         <span class="n">risk</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_surface_risk</span><span class="p">(</span><span class="n">MU</span><span class="o">.</span><span class="n">ravel</span><span class="p">(),</span> <span class="n">GA</span><span class="o">.</span><span class="n">ravel</span><span class="p">(),</span> <span class="n">scenarios</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">MU</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">EfficientSurface</span><span class="p">(</span>
             <span class="n">mu_tilde</span><span class="o">=</span><span class="n">mu_tilde</span><span class="p">,</span> <span class="n">gamma_tilde</span><span class="o">=</span><span class="n">gamma_tilde</span><span class="p">,</span>
-            <span class="n">risk</span><span class="o">=</span><span class="n">risk</span><span class="p">,</span> <span class="n">expected_return</span><span class="o">=</span><span class="n">MU</span> <span class="o">+</span> <span class="n">GA</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">E_Y</span><span class="p">(),</span>
+            <span class="n">risk</span><span class="o">=</span><span class="n">risk</span><span class="p">,</span> <span class="n">expected_return</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">expected_return</span><span class="p">(</span><span class="n">MU</span><span class="p">,</span> <span class="n">GA</span><span class="p">),</span>
         <span class="p">)</span></div>
 
 
@@ -972,9 +976,9 @@
 <span class="sd">        minimiser, the result is the constrained optimum on the interval</span>
 <span class="sd">        and no warning is raised.</span>
 
-<span class="sd">        The search uses the part of</span>
-<span class="sd">        :math:`\tilde\mu + \tilde\gamma E[Y] = m` that lies in the</span>
-<span class="sd">        reachable set and in ``gamma_bounds``.</span>
+<span class="sd">        The search restricts :meth:`expected_return` to the target</span>
+<span class="sd">        :math:`m` within the reachable set and ``gamma_bounds``.</span>
+<span class="sd">        For Student-t this requires :math:`\nu&gt;1` and :math:`\tilde\mu=m`.</span>
 <span class="sd">        When the reachable set is a plane this is golden-section search in</span>
 <span class="sd">        :math:`\tilde\gamma`.</span>
 <span class="sd">        When it is a line, the return constraint selects one point of the</span>

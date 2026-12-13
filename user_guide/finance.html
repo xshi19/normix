@@ -11,8 +11,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/user_guide/finance.html" />
 <meta property="og:site_name" content="normix" />
-<meta property="og:description" content="The normix.finance subpackage turns a fitted mixture into portfolio analytics. Because a normal variance-mean mixture is conditionally Gaussian given the latent Y, portfolio quantities — their grad..." />
-<meta name="description" content="The normix.finance subpackage turns a fitted mixture into portfolio analytics. Because a normal variance-mean mixture is conditionally Gaussian given the latent Y, portfolio quantities — their grad..." />
+<meta property="og:description" content="The normix.finance subpackage turns a fitted mixture into portfolio analytics. For Student-t, normix computes expected shortfall and its weight derivatives in closed form. For other mixtures, normi..." />
+<meta name="description" content="The normix.finance subpackage turns a fitted mixture into portfolio analytics. For Student-t, normix computes expected shortfall and its weight derivatives in closed form. For other mixtures, normi..." />
 
     <title>Finance &#8212; normix</title>
   
@@ -495,9 +495,9 @@
   <section class="tex2jax_ignore mathjax_ignore" id="finance">
 <h1>Finance<a class="headerlink" href="#finance" title="Link to this heading">#</a></h1>
 <p>The <code class="docutils literal notranslate"><span class="pre">normix.finance</span></code> subpackage turns a fitted mixture into portfolio analytics.
-Because a normal variance-mean mixture is conditionally Gaussian given the latent
-<span class="math notranslate nohighlight">\(Y\)</span>, portfolio quantities — their gradients and Hessians — are
-computed by quadrature over <span class="math notranslate nohighlight">\(Y\)</span>, with the conditional normal integrated exactly.</p>
+For <a class="reference internal" href="../distributions/student_t.html"><span class="doc">Student-t</span></a>, normix computes expected shortfall
+and its weight derivatives in closed form. For other mixtures, normix
+integrates the conditional normal exactly and uses quadrature over the latent <span class="math notranslate nohighlight">\(Y\)</span>.</p>
 <section id="portfolio-projection">
 <h2>Portfolio projection<a class="headerlink" href="#portfolio-projection" title="Link to this heading">#</a></h2>
 <p>Any linear combination <span class="math notranslate nohighlight">\(w^\top X\)</span> of a mixture’s assets is again a univariate
@@ -522,8 +522,9 @@ probability <code class="docutils literal notranslate"><span class="pre">alpha</
 <span class="n">cvar_95</span> <span class="o">=</span> <span class="n">cvar</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">proj</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>The default uses 512 weighted nodes. Supply a sample or a weighted measure
-in the same positional slot to choose another scenario set:</p>
+<p>Student-t uses the analytical tail mean by default and returns <span class="math notranslate nohighlight">\(+\infty\)</span>
+for <span class="math notranslate nohighlight">\(\nu\le 1\)</span>. Other mixtures use 512 weighted nodes by default.
+For any family, supply a sample or a weighted measure to choose the scenarios.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
 
 <span class="n">Y</span> <span class="o">=</span> <span class="n">proj</span><span class="o">.</span><span class="n">subordinator</span><span class="p">()</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">20_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
@@ -549,7 +550,10 @@ in both the projected scalar parametrization and the portfolio weights:</p>
 <span class="n">cvar</span><span class="o">.</span><span class="n">hessian_w</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">w</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>These are checked against finite differences and can be used in
+<p>Student-t has only two scalar coordinates, location and scale, at fixed <span class="math notranslate nohighlight">\(\nu\)</span>.
+Its scalar Hessian is zero. Its weight Hessian includes the curvature of
+<span class="math notranslate nohighlight">\(\sqrt{w^\top\Sigma w}\)</span>.</p>
+<p>These derivatives are checked against finite differences and can be used in
 gradient- or Newton-based portfolio optimizers. The <code class="docutils literal notranslate"><span class="pre">WeightFunctional</span></code> helper
 bundles a risk measure, model, and a fixed scenario measure into a callable with <code class="docutils literal notranslate"><span class="pre">.grad</span></code> and <code class="docutils literal notranslate"><span class="pre">.hess</span></code>.
 See <a class="reference internal" href="../tutorials/finance/04_cvar_optimization.html"><span class="doc">Portfolio CVaR and its derivatives</span></a> for verification and a

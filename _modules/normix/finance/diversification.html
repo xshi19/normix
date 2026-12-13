@@ -442,10 +442,11 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">jax</span><span class="w"> </span><span class="kn">import</span> <span class="n">Array</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.student_t</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance.risk</span><span class="w"> </span><span class="kn">import</span> <span class="n">RiskMeasure</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.mixtures.marginal</span><span class="w"> </span><span class="kn">import</span> <span class="n">NormalMixture</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOG_EPS</span><span class="p">,</span> <span class="n">TORSION_SPECTRAL_FLOOR</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.quadrature</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscreteMeasure</span>
 
 
 <div class="viewcode-block" id="TorsionDecomposition">
@@ -617,11 +618,8 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">VarianceENB</span><span class="p">(</span><span class="n">eqx</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Variance-based effective number of bets (:doc:`/theory/enb`).</span>
 
-<span class="sd">    Diagonalizes the *return covariance* ``model.cov()``</span>
-<span class="sd">    :math:`= E[Y]\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top` — not the</span>
-<span class="sd">    dispersion :math:`\Sigma`. Deterministic: no subordinator sample.</span>
-<span class="sd">    Requires a finite ``Var[Y]`` (same moment caveat as</span>
-<span class="sd">    :meth:`~normix.mixtures.marginal.NormalMixture.skewness`).</span>
+<span class="sd">    Diagonalizes the return covariance ``model.cov()`` without sampling.</span>
+<span class="sd">    The covariance must be finite, which requires :math:`\nu&gt;2` for Student-t.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="n">torsion</span><span class="p">:</span> <span class="n">Torsion</span> <span class="o">=</span> <span class="n">MinimumTorsion</span><span class="p">()</span>
@@ -629,7 +627,7 @@
 <div class="viewcode-block" id="VarianceENB.evaluate">
 <a class="viewcode-back" href="../../../api/finance.html#normix.finance.diversification.VarianceENB.evaluate">[docs]</a>
     <span class="nd">@eqx</span><span class="o">.</span><span class="n">filter_jit</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span><span class="p">,</span> <span class="n">w</span><span class="p">:</span> <span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ENBResult</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span><span class="p">,</span> <span class="n">w</span><span class="p">:</span> <span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ENBResult</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;ENB of :math:`w^\top X` under the fitted model. Y-free by design.</span>
 
 <span class="sd">        vmap-able over a weight grid:</span>
@@ -677,11 +675,14 @@
 <div class="viewcode-block" id="GeneralizedENB.evaluate">
 <a class="viewcode-back" href="../../../api/finance.html#normix.finance.diversification.GeneralizedENB.evaluate">[docs]</a>
     <span class="nd">@eqx</span><span class="o">.</span><span class="n">filter_jit</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span><span class="p">,</span> <span class="n">w</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ENBResult</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;ENB at ``w`` under a fixed subordinator measure.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">evaluate</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">:</span> <span class="n">NormalMixture</span> <span class="o">|</span> <span class="n">StudentT</span><span class="p">,</span> <span class="n">w</span><span class="p">:</span> <span class="n">Array</span><span class="p">,</span>
+        <span class="n">scenarios</span><span class="p">:</span> <span class="n">DiscreteMeasure</span> <span class="o">|</span> <span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ENBResult</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Evaluate ENB at ``w``, optionally under fixed scenarios.</span>
 
-<span class="sd">        Defaults to subordinator quadrature. Pass a shared measure or sample</span>
-<span class="sd">        to reuse it across evaluations. Supports ``vmap`` over weights.</span>
+<span class="sd">        CVaR defaults to the analytical Student-t tail mean and to</span>
+<span class="sd">        quadrature for other mixtures. Supports ``vmap`` over weights.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="n">w</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
         <span class="n">r</span><span class="p">,</span> <span class="n">g</span><span class="p">,</span> <span class="n">H_r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">risk</span><span class="o">.</span><span class="n">value_grad_hess_w</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">scenarios</span><span class="p">)</span>

@@ -552,10 +552,13 @@ With skew vector <span class="math notranslate nohighlight">\(\gamma\)</span> an
 With <span class="math notranslate nohighlight">\(\nu&gt;2\)</span> degrees of freedom, the covariance is <span class="math notranslate nohighlight">\(\nu\Sigma/(\nu-2)\)</span>.
 For <span class="math notranslate nohighlight">\(0&lt;\nu\le2\)</span>, no finite covariance exists and <code class="docutils literal notranslate"><span class="pre">cov()</span></code> returns <span class="math notranslate nohighlight">\(+\infty\)</span>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">project(w)</span></code> gives the <code class="docutils literal notranslate"><span class="pre">UnivariateStudentT</span></code> distribution of <span class="math notranslate nohighlight">\(w^\top X\)</span>.
-Use <code class="docutils literal notranslate"><span class="pre">ppf</span></code> to find its fifth percentile and <code class="docutils literal notranslate"><span class="pre">cdf</span></code> to check the probability.</p>
+Use <code class="docutils literal notranslate"><span class="pre">ppf</span></code> to find its fifth percentile and <code class="docutils literal notranslate"><span class="pre">cdf</span></code> to check the probability.
+The expected shortfall is the average loss in the worst 5% of returns.
+Differentiate it with respect to the weights and compare with the analytical gradient.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">StudentT</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix.finance</span><span class="w"> </span><span class="kn">import</span> <span class="n">CVaR</span>
 
 <span class="n">t</span> <span class="o">=</span> <span class="n">StudentT</span><span class="o">.</span><span class="n">from_classical</span><span class="p">(</span><span class="n">mu</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">sigma</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">nu</span><span class="o">=</span><span class="mf">5.</span><span class="p">)</span>
 <span class="n">X</span> <span class="o">=</span> <span class="n">t</span><span class="o">.</span><span class="n">rvs</span><span class="p">(</span><span class="mi">256</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
@@ -567,11 +570,18 @@ Use <code class="docutils literal notranslate"><span class="pre">ppf</span></cod
 <span class="n">q</span> <span class="o">=</span> <span class="n">projected</span><span class="o">.</span><span class="n">ppf</span><span class="p">(</span><span class="mf">0.05</span><span class="p">)</span>
 <span class="k">assert</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">projected</span><span class="o">.</span><span class="n">cdf</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="mf">0.05</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">projected</span><span class="o">.</span><span class="n">log_prob</span><span class="p">(</span><span class="n">q</span><span class="p">))</span>
+
+<span class="n">risk</span> <span class="o">=</span> <span class="n">CVaR</span><span class="p">(</span><span class="mf">0.05</span><span class="p">)</span>
+<span class="n">es</span> <span class="o">=</span> <span class="n">risk</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">projected</span><span class="p">)</span>
+<span class="n">gradient</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">grad</span><span class="p">(</span><span class="k">lambda</span> <span class="n">weights</span><span class="p">:</span> <span class="n">risk</span><span class="o">.</span><span class="n">value</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">project</span><span class="p">(</span><span class="n">weights</span><span class="p">)))(</span><span class="n">w</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">jnp</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">gradient</span><span class="p">,</span> <span class="n">risk</span><span class="o">.</span><span class="n">gradient_w</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">w</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Expected shortfall&quot;</span><span class="p">,</span> <span class="n">es</span><span class="p">,</span> <span class="s2">&quot;Weight gradient&quot;</span><span class="p">,</span> <span class="n">gradient</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
 <div class="cell_output docutils container">
-<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>-1.595018839548424 -2.5700390148057854
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>-1.5950188395484275 -2.570039014805792
+Expected shortfall 2.347197930179946 Weight gradient [2.7999133  0.98905181]
 </pre></div>
 </div>
 </div>
