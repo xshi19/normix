@@ -20,10 +20,11 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from normix.utils.quadrature import DiscreteMeasure
+from normix.distributions.student_t import StudentT
 from normix.finance.risk import RiskMeasure
 from normix.mixtures.marginal import NormalMixture
 from normix.utils.constants import LOG_EPS, TORSION_SPECTRAL_FLOOR
+from normix.utils.quadrature import DiscreteMeasure
 
 
 class TorsionDecomposition(eqx.Module):
@@ -169,17 +170,14 @@ def _enb_core(
 class VarianceENB(eqx.Module):
     r"""Variance-based effective number of bets (:doc:`/theory/enb`).
 
-    Diagonalizes the *return covariance* ``model.cov()``
-    :math:`= E[Y]\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top` — not the
-    dispersion :math:`\Sigma`. Deterministic: no subordinator sample.
-    Requires a finite ``Var[Y]`` (same moment caveat as
-    :meth:`~normix.mixtures.marginal.NormalMixture.skewness`).
+    Diagonalizes the return covariance ``model.cov()`` without sampling.
+    The covariance must be finite, which requires :math:`\nu>2` for Student-t.
     """
 
     torsion: Torsion = MinimumTorsion()
 
     @eqx.filter_jit
-    def evaluate(self, model: NormalMixture, w: Array) -> ENBResult:
+    def evaluate(self, model: NormalMixture | StudentT, w: Array) -> ENBResult:
         r"""ENB of :math:`w^\top X` under the fitted model. Y-free by design.
 
         vmap-able over a weight grid:
@@ -218,11 +216,14 @@ class GeneralizedENB(eqx.Module):
     torsion: Torsion = MinimumTorsion()
 
     @eqx.filter_jit
-    def evaluate(self, model: NormalMixture, w: Array, scenarios: DiscreteMeasure | Array | None = None) -> ENBResult:
-        r"""ENB at ``w`` under a fixed subordinator measure.
+    def evaluate(
+        self, model: NormalMixture | StudentT, w: Array,
+        scenarios: DiscreteMeasure | Array | None = None,
+    ) -> ENBResult:
+        """Evaluate ENB at ``w``, optionally under fixed scenarios.
 
-        Defaults to subordinator quadrature. Pass a shared measure or sample
-        to reuse it across evaluations. Supports ``vmap`` over weights.
+        CVaR defaults to the analytical Student-t tail mean and to
+        quadrature for other mixtures. Supports ``vmap`` over weights.
         """
         w = jnp.asarray(w, dtype=jnp.float64)
         r, g, H_r = self.risk.value_grad_hess_w(model, w, scenarios)

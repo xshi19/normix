@@ -1,16 +1,13 @@
 r"""
 Coherent risk measures for univariate normal-mixture portfolio returns.
 
-The current implementation provides Conditional Value at Risk (CVaR), with
-value, first derivatives, and second derivatives in both the projected
-parameter space :math:`(\tilde\mu, \tilde\gamma, \tilde\sigma)` and the
-portfolio-weight space :math:`w \in \mathbb{R}^d`. Formulas follow
-``docs/theory/cvar_derivatives.md``.
+Conditional Value at Risk (CVaR) provides the value, gradient and Hessian
+in projected parameters and portfolio weights. See :doc:`/theory/cvar_derivatives`.
 
-CVaR integrates the conditional normal analytically over a positive
-scenario measure of :math:`Y`. The default is deterministic quadrature;
-an array supplies equal-weight Monte Carlo draws. Deterministic VaR uses
-the ``Univariate*`` PINV :meth:`~normix.mixtures.marginal._UnivariateNormalMixtureMixin.ppf`.
+Student-t CVaR uses the closed-form tail mean. Other mixtures integrate
+the conditional normal over a positive scenario measure of :math:`Y` by
+quadrature. An array supplies equal-weight Monte Carlo draws for any family.
+Deterministic VaR uses the projected distribution's quantile.
 """
 from __future__ import annotations
 
@@ -20,9 +17,10 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from normix.finance._conditional import bracket_raw, quantile, quantile_raw
+from normix.distributions.student_t import StudentT, UnivariateStudentT
+from normix.finance._conditional import UnivariateMixture, bracket_raw, quantile, quantile_raw
+from normix.mixtures.marginal import NormalMixture
 from normix.utils.quadrature import DiscreteMeasure
-from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
 
 
 def _phi(z: jax.Array) -> jax.Array:
@@ -39,10 +37,10 @@ class RiskMeasure(eqx.Module):
 
     @abc.abstractmethod
     def value(
-        self, univariate: _UnivariateNormalMixtureMixin,
+        self, univariate: UnivariateMixture,
         scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
-        """Risk of the univariate normal mixture represented by ``univariate``."""
+        """Return the risk of the projected distribution."""
 
     @abc.abstractmethod
     def value_reduced(
@@ -59,19 +57,19 @@ class RiskMeasure(eqx.Module):
         """
 
     def value_grad_hess_w(
-        self, model: NormalMixture, w: jax.Array, scenarios: DiscreteMeasure | jax.Array | None = None,
+        self, model: NormalMixture | StudentT, w: jax.Array,
+        scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> tuple[jax.Array, jax.Array, jax.Array]:
-        r"""Fused :math:`(r(w), \nabla_w r, H_r(w))` under one shared scenario measure.
+        r"""Return :math:`(r(w), \nabla_w r, H_r(w))` in one evaluation.
 
-        Consumed by :mod:`~normix.finance.transaction_costs` and
-        :mod:`~normix.finance.diversification`. Concrete measures override
-        with an analytically fused implementation (CVaR shares one conditional VaR
-        solve); the base raises — a value-only measure cannot participate in
-        the derivative-consuming layers.
+        Implement this method for :mod:`~normix.finance.transaction_costs`
+        and :mod:`~normix.finance.diversification`. Value-only measures
+        raise ``NotImplementedError``.
         """
         raise NotImplementedError(
             f"{type(self).__name__} does not provide the fused derivative bundle"
         )
+
 
 class CVaR(RiskMeasure):
     r"""Conditional Value at Risk at tail probability :math:`\alpha \in (0, 1)`.
@@ -89,7 +87,13 @@ class CVaR(RiskMeasure):
     where :math:`z_Y = (x_\alpha - \tilde\mu - \tilde\gamma Y)
     / (\tilde\sigma \sqrt{Y})` and :math:`x_\alpha = -\operatorname{VaR}_\alpha`
     is found by transformed bisection on the conditional CDF under the same
-    measure as the integral. ``scenarios=None`` uses subordinator quadrature.
+    measure as the integral.
+
+    With ``scenarios=None``, Student-t uses
+    :math:`-\tilde\mu+\tilde\sigma(\nu+t_\alpha^2)f_\nu(t_\alpha)/((\nu-1)\alpha)`
+    for :math:`\nu>1`, where :math:`t_\alpha` and :math:`f_\nu` are the
+    standard Student quantile and density. For :math:`\nu\le1` the loss
+    is :math:`+\infty`. Other families use subordinator quadrature.
     See :doc:`/theory/quadrature_scenarios` for accuracy and moment domains.
 
     Notes
@@ -113,12 +117,12 @@ class CVaR(RiskMeasure):
     # VaR
     # ------------------------------------------------------------------
 
-    def var(self, univariate: _UnivariateNormalMixtureMixin) -> jax.Array:
-        r""":math:`\operatorname{VaR}_\alpha` via deterministic PINV :meth:`ppf`."""
+    def var(self, univariate: UnivariateMixture) -> jax.Array:
+        r""":math:`\operatorname{VaR}_\alpha` via the deterministic quantile."""
         return -univariate.ppf(self.alpha)
 
     def _var_cmc(
-        self, univariate: _UnivariateNormalMixtureMixin, scenarios: DiscreteMeasure | jax.Array | None = None,
+        self, univariate: UnivariateMixture, scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
         r""":math:`\operatorname{VaR}_\alpha` under the supplied scenario measure."""
         Q = DiscreteMeasure.coerce(scenarios, univariate.subordinator())
@@ -152,32 +156,36 @@ class CVaR(RiskMeasure):
         return jnp.where(divergent, jnp.inf, value)
 
     def _scalar_bundle(
-        self, univariate: _UnivariateNormalMixtureMixin, scenarios: DiscreteMeasure,
-        v: jax.Array,
+        self, univariate: UnivariateMixture, scenarios: DiscreteMeasure | jax.Array | None,
     ) -> tuple[jax.Array, jax.Array, jax.Array]:
-        r"""CVaR value, 3-vector gradient, and 3×3 Hessian at a fixed conditional VaR.
+        r"""Return CVaR and both derivatives at a shared quantile.
 
-        Shares the single quantile solve ``v = VaR_α`` across value and both
-        derivative orders (see :meth:`value_grad_hess_w`).
+        The coordinates are location, skew and scale. Student-t omits skew.
         """
         mu = univariate._mu_scalar
-        gamma = univariate._gamma_scalar
         sigma = univariate._sigma_scalar
+        if isinstance(univariate, UnivariateStudentT):
+            c = (univariate._standard_tail_loss(self.alpha) if scenarios is None
+                 else self.value_reduced(0., 0., 1., scenarios))
+            return -mu + sigma * c, jnp.array([-1., c]), jnp.zeros((2, 2))
+        gamma = univariate._gamma_scalar
+        scenarios = DiscreteMeasure.coerce(scenarios, univariate.subordinator())
+        x_alpha = quantile(univariate, self.alpha, scenarios)
         Y, p = scenarios.Y, scenarios.p
         sqY = jnp.sqrt(Y)
-        z = (-v - mu - gamma * Y) / (sigma * sqY)
+        z = (x_alpha - mu - gamma * Y) / (sigma * sqY)
         Phi = jax.scipy.stats.norm.cdf(z)
         phi = _phi(z)
 
-        rcvar = self._cvar_from_quantile(mu, gamma, sigma, -v, scenarios)
+        rcvar = self._cvar_from_quantile(mu, gamma, sigma, x_alpha, scenarios)
         d_mu = jnp.asarray(-1.0, dtype=jnp.float64)
         d_gamma = -(p @ (Y * Phi)) / self.alpha
         d_gamma = jnp.where((gamma <= 0) & (scenarios.tail_index <= 1), -jnp.inf, d_gamma)
-        d_sigma = (p @ (sqY * phi)) / self.alpha
+        num = p @ (sqY * phi)
+        d_sigma = num / self.alpha
         d_sigma = jnp.where((gamma == 0) & (scenarios.tail_index <= 0.5), jnp.inf, d_sigma)
         g = jnp.stack([d_mu, d_gamma, d_sigma])
 
-        num = p @ (sqY * phi)
         den = p @ (phi / sqY)
         dvar_dgamma = -num / den
         d2_gg = p @ (sqY * phi * (dvar_dgamma + Y)) / (self.alpha * sigma)
@@ -192,11 +200,13 @@ class CVaR(RiskMeasure):
         return rcvar, g, H
 
     def value(
-        self, univariate: _UnivariateNormalMixtureMixin,
+        self, univariate: UnivariateMixture,
         scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
+        if isinstance(univariate, UnivariateStudentT):
+            return self._scalar_bundle(univariate, scenarios)[0]
         Q = DiscreteMeasure.coerce(scenarios, univariate.subordinator())
-        x_alpha = -self._var_cmc(univariate, Q)
+        x_alpha = quantile(univariate, self.alpha, Q)
         return self._cvar_from_quantile(
             univariate._mu_scalar, univariate._gamma_scalar,
             univariate._sigma_scalar, x_alpha, Q,
@@ -206,6 +216,10 @@ class CVaR(RiskMeasure):
         self, mu: jax.Array, gamma: jax.Array, sigma: jax.Array, scenarios: DiscreteMeasure | jax.Array,
     ) -> jax.Array:
         r"""CVaR from raw scalar parameters, vectorizable over a surface grid.
+
+        For a Student-t projection under explicit scenarios use zero skew
+        and the square root of the projected scatter as ``sigma``.
+        Use :meth:`value` for the analytical Student-t tail mean.
 
         Inverts the conditional CDF for :math:`x_\alpha` by bisection on
         the component-quantile bracket :math:`[\min_i q_i, \max_i q_i]`,
@@ -230,125 +244,86 @@ class CVaR(RiskMeasure):
             "must be finite with sigma * sqrt(Y) > 0")
 
     def gradient_scalar(
-        self, univariate: _UnivariateNormalMixtureMixin, scenarios: DiscreteMeasure | jax.Array | None = None,
+        self, univariate: UnivariateMixture, scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
         r"""Return :math:`(\partial r / \partial \tilde\mu,
-        \partial r / \partial \tilde\gamma, \partial r / \partial \tilde\sigma)`."""
-        Q = DiscreteMeasure.coerce(scenarios, univariate.subordinator())
-        v = self._var_cmc(univariate, Q)
-        _, g, _ = self._scalar_bundle(univariate, Q, v)
+        \partial r / \partial \tilde\gamma, \partial r / \partial \tilde\sigma)`.
+
+        Student-t omits the skew coordinate and holds :math:`\nu` fixed.
+        """
+        _, g, _ = self._scalar_bundle(univariate, scenarios)
         return g
 
     def hessian_scalar(
-        self, univariate: _UnivariateNormalMixtureMixin, scenarios: DiscreteMeasure | jax.Array | None = None,
+        self, univariate: UnivariateMixture, scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
-        r"""Return the :math:`3 \times 3` Hessian in :math:`(\tilde\mu, \tilde\gamma, \tilde\sigma)`.
+        r"""Return the Hessian in the coordinates of :meth:`gradient_scalar`.
 
-        :math:`\partial^2/\partial \tilde\mu \, \cdot = 0` exactly; the other
-        non-trivial blocks follow ``docs/theory/cvar_derivatives.md``
-        :eq:`cvar-nm-hessian`.
+        Student-t has a :math:`2 \times 2` zero Hessian at fixed :math:`\nu`.
+        Other mixtures have a :math:`3 \times 3` Hessian with a zero location
+        row and column, as in :eq:`cvar-nm-hessian`.
         """
-        Q = DiscreteMeasure.coerce(scenarios, univariate.subordinator())
-        v = self._var_cmc(univariate, Q)
-        _, _, H = self._scalar_bundle(univariate, Q, v)
+        _, _, H = self._scalar_bundle(univariate, scenarios)
         return H
 
     # ------------------------------------------------------------------
     # Portfolio-space value, gradient, Hessian (chain rule)
     # ------------------------------------------------------------------
 
-    def _grad_w_from_scalar(
-        self,
-        model: NormalMixture,
-        w: jax.Array,
-        uni: _UnivariateNormalMixtureMixin,
-        g: jax.Array,
-    ) -> jax.Array:
-        j = model._joint
-        w = jnp.asarray(w, dtype=jnp.float64)
-        Sigma_w = j.sigma() @ w
-        return (
-            _chain(j.mu, g[0])
-            + _chain(j.gamma, g[1])
-            + _chain(Sigma_w / uni._sigma_scalar, g[2])
-        )
-
-    def _hess_w_from_scalar(
-        self,
-        model: NormalMixture,
-        w: jax.Array,
-        uni: _UnivariateNormalMixtureMixin,
-        g: jax.Array,
-        H_s: jax.Array,
-    ) -> jax.Array:
-        j = model._joint
-        w = jnp.asarray(w, dtype=jnp.float64)
-        Sigma = j.sigma()
-        Sigma_w = Sigma @ w
-        sigma = uni._sigma_scalar
-        sigma2 = sigma ** 2
-        sigma3 = sigma ** 3
-        return (
-            _chain(jnp.outer(j.gamma, j.gamma), H_s[1, 1])
-            + _chain(
-                (jnp.outer(j.gamma, Sigma_w) + jnp.outer(Sigma_w, j.gamma)) / sigma,
-                H_s[1, 2],
-            )
-            + _chain(jnp.outer(Sigma_w, Sigma_w) / sigma2, H_s[2, 2])
-            + _chain((sigma2 * Sigma - jnp.outer(Sigma_w, Sigma_w)) / sigma3, g[2])
-        )
-
     @eqx.filter_jit
     def value_w(
-        self, model: NormalMixture, w: jax.Array,
+        self, model: NormalMixture | StudentT, w: jax.Array,
         scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
         return self.value(model.project(w), scenarios)
 
     @eqx.filter_jit
     def gradient_w(
-        self, model: NormalMixture, w: jax.Array,
+        self, model: NormalMixture | StudentT, w: jax.Array,
         scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
         r"""Gradient :math:`\nabla_w r_{\operatorname{CVaR}_\alpha}(w)`."""
-        uni = model.project(w)
-        Q = DiscreteMeasure.coerce(scenarios, model.subordinator())
-        v = self._var_cmc(uni, Q)
-        _, g, _ = self._scalar_bundle(uni, Q, v)
-        return self._grad_w_from_scalar(model, w, uni, g)
+        return self.value_grad_hess_w(model, w, scenarios)[1]
 
     @eqx.filter_jit
     def hessian_w(
-        self, model: NormalMixture, w: jax.Array,
+        self, model: NormalMixture | StudentT, w: jax.Array,
         scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
         r"""Hessian :math:`H_{r_{\operatorname{CVaR}_\alpha}}(w)`."""
-        uni = model.project(w)
-        Q = DiscreteMeasure.coerce(scenarios, model.subordinator())
-        v = self._var_cmc(uni, Q)
-        _, g, H_s = self._scalar_bundle(uni, Q, v)
-        return self._hess_w_from_scalar(model, w, uni, g, H_s)
+        return self.value_grad_hess_w(model, w, scenarios)[2]
 
     @eqx.filter_jit
     def value_grad_hess_w(
-        self, model: NormalMixture, w: jax.Array, scenarios: DiscreteMeasure | jax.Array | None = None,
+        self, model: NormalMixture | StudentT, w: jax.Array,
+        scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> tuple[jax.Array, jax.Array, jax.Array]:
-        r"""Fused :math:`(r, \nabla_w r, H_r)` with one conditional VaR solve.
-
-        Equivalent to calling :meth:`value_w`, :meth:`gradient_w`, and
-        :meth:`hessian_w` separately, but projects once and bisects the
-        conditional CDF once.
-        """
+        r"""Return :math:`(r, \nabla_w r, H_r)` with one projection and one quantile solve."""
+        w = jnp.asarray(w, dtype=jnp.float64)
         uni = model.project(w)
-        Q = DiscreteMeasure.coerce(scenarios, model.subordinator())
-        v = self._var_cmc(uni, Q)
-        value, g, H_s = self._scalar_bundle(uni, Q, v)
-        grad_w = self._grad_w_from_scalar(model, w, uni, g)
-        hess_w = self._hess_w_from_scalar(model, w, uni, g, H_s)
-        return value, grad_w, hess_w
+        value, g, H = self._scalar_bundle(uni, scenarios)
+        sigma = uni._sigma_scalar
+        Sigma = model.sigma()
+        Sigma_w = Sigma @ w
+        outer = jnp.outer(Sigma_w, Sigma_w)
+        grad = -model.mu + _chain(Sigma_w / sigma, g[-1])
+        curvature = _chain((sigma**2 * Sigma - outer) / sigma**3, g[-1])
+        if isinstance(model, StudentT):
+            return value, grad, curvature
+
+        gamma = model.gamma
+        grad = grad + _chain(gamma, g[1])
+        cross = jnp.outer(gamma, Sigma_w)
+        hess = (
+            _chain(jnp.outer(gamma, gamma), H[1, 1])
+            + _chain((cross + cross.T) / sigma, H[1, 2])
+            + _chain(outer / sigma**2, H[2, 2])
+            + curvature
+        )
+        return value, grad, hess
 
     def step_resolution(
-        self, univariate: _UnivariateNormalMixtureMixin,
+        self, univariate: UnivariateMixture,
         scenarios: DiscreteMeasure | jax.Array | None = None,
     ) -> jax.Array:
         r"""Transition width divided by local node spacing in :math:`\log Y`.
@@ -359,6 +334,8 @@ class CVaR(RiskMeasure):
         positive step, and zero when the step lies outside the node range.
         Duplicate and zero-mass nodes do not improve resolution.
         """
+        if isinstance(univariate, UnivariateStudentT):
+            return jnp.asarray(jnp.inf)
         Q = DiscreteMeasure.coerce(scenarios, univariate.subordinator())
         x = quantile(univariate, self.alpha, Q)
         gamma, sigma = univariate._gamma_scalar, univariate._sigma_scalar

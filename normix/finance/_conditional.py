@@ -10,9 +10,31 @@ import jax.numpy as jnp
 from jax import Array
 from jax.scipy.special import ndtr, ndtri
 
-from normix.mixtures.marginal import _UnivariateNormalMixtureMixin
+from normix.distributions.generalized_hyperbolic import UnivariateGeneralizedHyperbolic
+from normix.distributions.normal_inverse_gamma import UnivariateNormalInverseGamma
+from normix.distributions.normal_inverse_gaussian import UnivariateNormalInverseGaussian
+from normix.distributions.student_t import StudentT, UnivariateStudentT
+from normix.distributions.variance_gamma import UnivariateVarianceGamma
+from normix.mixtures.marginal import NormalMixture
 from normix.utils.constants import CVAR_BISECT_STEPS
 from normix.utils.quadrature import DiscreteMeasure
+
+UnivariateMixture = (
+    UnivariateGeneralizedHyperbolic
+    | UnivariateNormalInverseGamma
+    | UnivariateNormalInverseGaussian
+    | UnivariateStudentT
+    | UnivariateVarianceGamma
+)
+
+
+def scenario_measure(
+    model: NormalMixture | StudentT, scenarios: DiscreteMeasure | Array | None,
+) -> DiscreteMeasure | None:
+    """Return the fixed scenarios, or None for analytical Student-t risk."""
+    if scenarios is not None:
+        return DiscreteMeasure.coerce(scenarios)
+    return None if isinstance(model, StudentT) else model.subordinator().quadrature()
 
 
 def cdf_raw(
@@ -70,23 +92,27 @@ def quantile_raw(
     return jax.lax.stop_gradient(x)
 
 
+def _conditional_params(univariate: UnivariateMixture) -> tuple[Array, Array, Array]:
+    mu = univariate._mu_scalar
+    gamma = jnp.zeros_like(mu) if isinstance(univariate, UnivariateStudentT) else univariate._gamma_scalar
+    return mu, gamma, univariate._sigma_scalar
+
+
 def cdf(
-    univariate: _UnivariateNormalMixtureMixin, x: Array,
+    univariate: UnivariateMixture, x: Array,
     scenarios: DiscreteMeasure | Array,
 ) -> Array:
     r"""Conditional normal CDF under the supplied measure of :math:`Y`."""
-    return cdf_raw(x, univariate._mu_scalar, univariate._gamma_scalar,
-                   univariate._sigma_scalar, scenarios)
+    return cdf_raw(x, *_conditional_params(univariate), scenarios)
 
 
 def quantile(
-    univariate: _UnivariateNormalMixtureMixin, q: float | Array,
+    univariate: UnivariateMixture, q: float | Array,
     scenarios: DiscreteMeasure | Array,
     n_bisect: int = CVAR_BISECT_STEPS,
 ) -> Array:
     """Return the quantile under the supplied measure of the mixing variable."""
     Q = DiscreteMeasure.coerce(scenarios)
-    mu, gamma, sigma = (univariate._mu_scalar, univariate._gamma_scalar,
-                        univariate._sigma_scalar)
+    mu, gamma, sigma = _conditional_params(univariate)
     lo, hi = bracket_raw(q, mu, gamma, sigma, Q)
     return quantile_raw(q, mu, gamma, sigma, Q, lo, hi, n_bisect)

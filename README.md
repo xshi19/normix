@@ -52,13 +52,15 @@ print(f"Mean log-likelihood: {jnp.mean(log_p):.3f}")
 The model's `log_prob` takes one observation. `vmap` applies it to each row of `X`.
 
 For a symmetric Student-t, `project(w)` returns a `UnivariateStudentT` for $w^\top X$.
-Here we check its fifth percentile.
+Here we check its fifth percentile and compute the average loss in the worst
+5% of returns. The gradient gives the sensitivity of that loss to each weight.
 
 ```python
 import jax
 jax.config.update("jax_enable_x64", True)
 import jax.numpy as jnp
 from normix import StudentT
+from normix.finance import CVaR
 
 t = StudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=5.)
 X = t.rvs(256, seed=7)
@@ -70,6 +72,12 @@ projected = result.model.project(w)
 q = projected.ppf(0.05)
 assert jnp.isclose(projected.cdf(q), 0.05)
 print(q, projected.log_prob(q))
+
+risk = CVaR(0.05)
+es = risk.value(projected)
+gradient = jax.grad(lambda weights: risk.value(result.model.project(weights)))(w)
+assert jnp.allclose(gradient, risk.gradient_w(result.model, w))
+print("Expected shortfall", es, "Weight gradient", gradient)
 ```
 
 `sigma()` returns the finite, positive definite scatter matrix $\Sigma$.

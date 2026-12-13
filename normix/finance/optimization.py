@@ -56,10 +56,12 @@ import numpy as np
 from jax import Array
 from jax.scipy.linalg import solve_triangular
 
+from normix.distributions.student_t import StudentT
+from normix.finance._conditional import UnivariateMixture, scenario_measure
 from normix.finance.risk import RiskMeasure
 from normix.mixtures.marginal import NormalMixture
-from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.constants import MEAN_RISK_REACH_ATOL
+from normix.utils.quadrature import DiscreteMeasure
 
 # Reciprocal golden ratio for golden-section search.
 _INV_PHI = (5.0 ** 0.5 - 1.0) / 2.0
@@ -71,8 +73,8 @@ class EfficientSurface(eqx.Module):
     r"""Efficient surface :math:`(\tilde\mu, \tilde\gamma) \mapsto \rho` on a grid.
 
     ``risk[i, j]`` is the risk of the minimum-dispersion portfolio with
-    reduced coordinates ``(mu_tilde[i], gamma_tilde[j])``;
-    ``expected_return[i, j] = mu_tilde[i] + gamma_tilde[j] * E[Y]``.
+    reduced coordinates ``(mu_tilde[i], gamma_tilde[j])``. Each entry of
+    ``expected_return`` gives the mean of the same portfolio.
     """
 
     mu_tilde: Array
@@ -84,9 +86,8 @@ class EfficientSurface(eqx.Module):
 class EfficientFrontier(eqx.Module):
     r"""Exact-return curve: minimum risk on :math:`E[w^\top X] = m`.
 
-    Each entry solves the reduced problem on
-    :math:`\tilde\mu + \tilde\gamma E[Y] = m`, including the realised
-    portfolio ``weights`` of shape ``(K, d)``.
+    Each entry gives the minimum risk at its target return.
+    The portfolio ``weights`` have shape ``(K, d)`` for ``K`` targets.
     A target below the global minimum-risk return is mean-risk dominated.
     The branch at and above that return is the efficient frontier.
     """
@@ -118,7 +119,7 @@ def _golden_section_min(f, lo: Array, hi: Array, n_iter: int) -> Array:
 
 
 def _reduced_factors(
-    model: NormalMixture,
+    model: NormalMixture | StudentT,
 ) -> tuple[Array, Array, Array, Array, int]:
     r"""Whitened SVD of :math:`M = [\mu\;\gamma\;e]`.
 
@@ -150,7 +151,7 @@ def _reduced_factors(
     :math:`\sqrt{\varepsilon}`.
     """
     mu = model.mu
-    gamma = model.gamma
+    gamma = jnp.zeros_like(mu) if isinstance(model, StudentT) else model.gamma
     e = jnp.ones_like(mu)
     M = jnp.stack([mu, gamma, e], axis=1)                  # (d, 3)
     B = solve_triangular(model.L_Sigma, M, lower=True)    # L^{-1} M
@@ -191,13 +192,10 @@ def _raise_from_host_residual(values: np.ndarray) -> None:
 class MeanRiskProblem(eqx.Module):
     r"""Mean-risk optimization in reduced :math:`(\tilde\mu, \tilde\gamma)` coordinates.
 
-    Bundles a fitted :class:`~normix.mixtures.marginal.NormalMixture` and a
-    :class:`~normix.finance.risk.RiskMeasure`. All heavy evaluations share a
-    fixed probability measure of the subordinator. ``scenarios=None`` builds
-    quadrature once at construction. Supply an array for equal-weight Monte
-    Carlo, or a ``DiscreteMeasure`` for weighted scenarios. Per-call
-    overrides share one measure across the whole grid or frontier.
-    Expected returns continue to use the model law's mean.
+    By default, CVaR uses the analytical tail mean for Student-t and
+    builds quadrature once for other mixtures. Pass an array for equal
+    weights or a ``DiscreteMeasure`` for weighted scenarios. Each grid or
+    frontier shares one measure. Expected returns use the model mean.
 
     The whitened factorisation of :math:`M = [\mu\;\gamma\;e]` is computed
     once at construction. The Gram matrix :math:`A = M^\top\Sigma^{-1}M`
@@ -206,26 +204,21 @@ class MeanRiskProblem(eqx.Module):
     the whitened factor and are returned only for attainable targets.
     """
 
-    model: NormalMixture
+    model: NormalMixture | StudentT
     risk: RiskMeasure
-    scenarios: DiscreteMeasure
+    scenarios: DiscreteMeasure | None
     A: Array
     S: Array
     Vh: Array
     LT_U: Array
     rank: int = eqx.field(static=True)
 
-    def __init__(self, model: NormalMixture, risk: RiskMeasure,
+    def __init__(self, model: NormalMixture | StudentT, risk: RiskMeasure,
                  scenarios: DiscreteMeasure | Array | None = None) -> None:
-        A, S, Vh, LT_U, rank = _reduced_factors(model)
-        object.__setattr__(self, 'model', model)
-        object.__setattr__(self, 'risk', risk)
-        self.scenarios = DiscreteMeasure.coerce(scenarios, model.subordinator())
-        object.__setattr__(self, 'A', A)
-        object.__setattr__(self, 'S', S)
-        object.__setattr__(self, 'Vh', Vh)
-        object.__setattr__(self, 'LT_U', LT_U)
-        object.__setattr__(self, 'rank', rank)
+        self.A, self.S, self.Vh, self.LT_U, self.rank = _reduced_factors(model)
+        self.model = model
+        self.risk = risk
+        self.scenarios = scenario_measure(model, scenarios)
 
     # ------------------------------------------------------------------
     # Reduced-coordinate algebra
@@ -302,7 +295,12 @@ class MeanRiskProblem(eqx.Module):
         return g
 
     def expected_return(self, mu_tilde: Array, gamma_tilde: Array) -> Array:
-        r""":math:`m = \tilde\mu + \tilde\gamma\,E[Y]`."""
+        r"""Return :math:`\tilde\mu + \tilde\gamma\,E[Y]` for variance-mean mixtures.
+
+        For Student-t, return :math:`\tilde\mu` if :math:`\nu>1` and :math:`+\infty` otherwise.
+        """
+        if isinstance(self.model, StudentT):
+            return jnp.where(self.model.nu > 1, mu_tilde, jnp.inf)
         return mu_tilde + gamma_tilde * self.E_Y()
 
     def min_dispersion_point(self) -> tuple[Array, Array]:
@@ -316,12 +314,12 @@ class MeanRiskProblem(eqx.Module):
         denom = self.A[2, 2]
         return self.A[0, 2] / denom, self.A[1, 2] / denom
 
-    def projection_at(self, mu_tilde: Array, gamma_tilde: Array) -> NormalMixture:
+    def projection_at(self, mu_tilde: Array, gamma_tilde: Array) -> UnivariateMixture:
         r"""Univariate portfolio return at :math:`(\tilde\mu, \tilde\gamma)`.
 
-        Projects the minimum-dispersion :meth:`weights`; the result is a
-        ``Univariate*`` instance with location :math:`\tilde\mu`, skewness
-        :math:`\tilde\gamma`, variance :math:`g(\tilde\mu, \tilde\gamma)`.
+        Projects the minimum-dispersion :meth:`weights` to a distribution
+        with location :math:`\tilde\mu` and dispersion :math:`g(\tilde\mu, \tilde\gamma)`.
+        Student-t requires :math:`\tilde\gamma=0`.
         """
         return self.model.project(self.weights(mu_tilde, gamma_tilde))
 
@@ -345,7 +343,7 @@ class MeanRiskProblem(eqx.Module):
     def _search_return_line(
         self,
         returns: Array,
-        scenarios: DiscreteMeasure,
+        scenarios: DiscreteMeasure | None,
         gamma_bounds: tuple[float, float],
         n_iter: int,
     ) -> tuple[Array, Array]:
@@ -363,24 +361,24 @@ class MeanRiskProblem(eqx.Module):
     def _degenerate_targets(
         self,
         returns: Array,
-        scenarios: DiscreteMeasure,
+        scenarios: DiscreteMeasure | None,
         gamma_bounds: tuple[float, float],
         n_iter: int,
     ) -> tuple[Array, Array]:
         """Coordinates on :math:`S` realising each target return, or an error."""
         returns_np = np.asarray(returns, dtype=np.float64)
-        EY = float(self.E_Y())
+        if isinstance(self.model, StudentT) and self.model.nu <= 1:
+            raise ValueError("Student-t expected return requires nu > 1.")
         lo = float(gamma_bounds[0])
         hi = float(gamma_bounds[1])
         if self.rank == 1:
-            return self._point_targets(returns, returns_np, EY, lo, hi)
-        return self._line_targets(returns, returns_np, scenarios, EY, lo, hi, gamma_bounds, n_iter)
+            return self._point_targets(returns, returns_np, lo, hi)
+        return self._line_targets(returns, returns_np, scenarios, lo, hi, gamma_bounds, n_iter)
 
     def _point_targets(
         self,
         returns: Array,
         returns_np: np.ndarray,
-        EY: float,
         lo: float,
         hi: float,
     ) -> tuple[Array, Array]:
@@ -389,7 +387,7 @@ class MeanRiskProblem(eqx.Module):
             raise ValueError(
                 "budget coordinate is orthogonal to the row space of M")
         c = v / v[2]
-        m_star = float(c[0] + c[1] * EY)
+        m_star = float(self.expected_return(c[0], c[1]))
         if np.any(np.abs(returns_np - m_star) > MEAN_RISK_REACH_ATOL):
             raise ValueError(
                 "expected return is not attainable; the reachable set is the "
@@ -405,16 +403,15 @@ class MeanRiskProblem(eqx.Module):
         self,
         returns: Array,
         returns_np: np.ndarray,
-        scenarios: DiscreteMeasure,
-        EY: float,
+        scenarios: DiscreteMeasure | None,
         lo: float,
         hi: float,
         gamma_bounds: tuple[float, float],
         n_iter: int,
     ) -> tuple[Array, Array]:
         c0, dc = self._line_frame()
-        slope = float(dc[0] + dc[1] * EY)
-        m0 = float(c0[0] + c0[1] * EY)
+        mu, gamma, _ = np.column_stack((c0, dc))
+        m0, slope = np.asarray(self.expected_return(mu, gamma))
         if abs(slope) <= MEAN_RISK_REACH_ATOL:
             if np.any(np.abs(returns_np - m0) > MEAN_RISK_REACH_ATOL):
                 raise ValueError(
@@ -439,15 +436,22 @@ class MeanRiskProblem(eqx.Module):
     # Risk on the efficient surface
     # ------------------------------------------------------------------
 
+    def _reduced_risk(
+        self, mu: Array, gamma: Array, sigma: Array, scenarios: DiscreteMeasure | None,
+    ) -> Array:
+        if isinstance(self.model, StudentT) and scenarios is None:
+            return self.risk.value(self.model._projected(mu, sigma))
+        return self.risk.value_reduced(mu, gamma, sigma, scenarios)
+
     @eqx.filter_jit
-    def _surface_risk(self, mu_flat: Array, gamma_flat: Array, scenarios: DiscreteMeasure) -> Array:
+    def _surface_risk(self, mu_flat: Array, gamma_flat: Array, scenarios: DiscreteMeasure | None) -> Array:
         r"""Risk over flattened reduced coordinates (vectorized, JIT-able)."""
         C = jnp.stack([mu_flat, gamma_flat, jnp.ones_like(mu_flat)], axis=-1)
         r = self.rank
         alpha = (C @ self.Vh[:r].T) / self.S[:r]
         g = jnp.sum(alpha * alpha, axis=-1)
         sigma = jnp.sqrt(g)
-        return jax.vmap(self.risk.value_reduced, in_axes=(0, 0, 0, None))(
+        return jax.vmap(self._reduced_risk, in_axes=(0, 0, 0, None))(
             mu_flat, gamma_flat, sigma, scenarios)
 
     def risk_at(self, mu_tilde: Array, gamma_tilde: Array,
@@ -455,7 +459,7 @@ class MeanRiskProblem(eqx.Module):
         r"""Efficient-surface risk at a single :math:`(\tilde\mu, \tilde\gamma)`."""
         scenarios = self.scenarios if scenarios is None else DiscreteMeasure.coerce(scenarios)
         sigma = jnp.sqrt(self.dispersion(mu_tilde, gamma_tilde))
-        return self.risk.value_reduced(
+        return self._reduced_risk(
             jnp.asarray(mu_tilde, dtype=jnp.float64),
             jnp.asarray(gamma_tilde, dtype=jnp.float64), sigma, scenarios)
 
@@ -484,7 +488,7 @@ class MeanRiskProblem(eqx.Module):
         risk = self._surface_risk(MU.ravel(), GA.ravel(), scenarios).reshape(MU.shape)
         return EfficientSurface(
             mu_tilde=mu_tilde, gamma_tilde=gamma_tilde,
-            risk=risk, expected_return=MU + GA * self.E_Y(),
+            risk=risk, expected_return=self.expected_return(MU, GA),
         )
 
     def efficient_frontier(
@@ -516,9 +520,9 @@ class MeanRiskProblem(eqx.Module):
         minimiser, the result is the constrained optimum on the interval
         and no warning is raised.
 
-        The search uses the part of
-        :math:`\tilde\mu + \tilde\gamma E[Y] = m` that lies in the
-        reachable set and in ``gamma_bounds``.
+        The search restricts :meth:`expected_return` to the target
+        :math:`m` within the reachable set and ``gamma_bounds``.
+        For Student-t this requires :math:`\nu>1` and :math:`\tilde\mu=m`.
         When the reachable set is a plane this is golden-section search in
         :math:`\tilde\gamma`.
         When it is a line, the return constraint selects one point of the

@@ -17,16 +17,130 @@ Cover the Phase D contract:
 """
 from __future__ import annotations
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from scipy.stats import norm, t
 
 from normix.distributions.normal_inverse_gaussian import NormalInverseGaussian
-from normix import UnivariateVarianceGamma
-from normix.finance import CVaR, WeightFunctional
+from normix import StudentT, UnivariateStudentT, UnivariateVarianceGamma
+from normix.finance import CVaR, MeanRiskProblem, TransactionCostProblem, WeightFunctional
 from normix.finance._mc import (
     bracket_cmc_raw, cdf_cmc, cdf_cmc_raw, quantile_cmc, quantile_cmc_raw,
 )
+
+@pytest.mark.contract
+def test_student_t_portfolio_risk():
+    model = StudentT.from_classical(mu=jnp.zeros(2), sigma=[[1., .4], [.4, 2.]], nu=5.)
+    w = jnp.array([.75, .25])
+    risk = CVaR(.05)
+    projected = model.project(w)
+    assert isinstance(projected, UnivariateStudentT)
+    np.testing.assert_allclose(projected.sigma(), [[.8375]], rtol=1e-14)
+    np.testing.assert_allclose(risk.var(projected), 1.844072045, rtol=0., atol=5e-10)
+    value = risk.value(projected)
+    np.testing.assert_allclose(value, 2.644902259, rtol=0., atol=5e-10)
+    np.testing.assert_allclose(risk.gradient_scalar(projected), [-1., value / np.sqrt(.8375)],
+                               rtol=1e-12)
+    np.testing.assert_array_equal(risk.hessian_scalar(projected), np.zeros((2, 2)))
+    reference = risk.value_grad_hess_w(model.to_normal_inverse_gamma(), w)
+    for actual, expected in zip(risk.value_grad_hess_w(model, w), reference, strict=True):
+        np.testing.assert_allclose(actual, expected, rtol=1e-11)
+    assert np.isposinf(risk.step_resolution(projected))
+
+
+def test_student_t_jit_with_dynamic_model():
+    model = StudentT.from_classical(mu=[.1, .2], sigma=jnp.eye(2), nu=4.)
+    risk, w = CVaR(.05), jnp.array([.6, .8])
+
+    def loss(model, w):
+        return risk.value(model.project(w))
+
+    value, gradient = jax.jit(jax.value_and_grad(loss, argnums=1))(model, w)
+    np.testing.assert_allclose(value, loss(model, w), rtol=1e-12)
+    np.testing.assert_allclose(gradient, risk.gradient_w(model, w), rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("nu,alpha", [(1.1, .05), (5., .05), (12., .8)])
+def test_student_t_weight_derivatives(nu, alpha):
+    mu = np.array([.3, -.2])
+    sigma = np.array([[1., .4], [.4, 2.]])
+    model = StudentT.from_classical(mu=mu, sigma=sigma, nu=nu)
+    w = jnp.array([.75, .25])
+    risk = CVaR(alpha)
+    q = t.ppf(alpha, nu)
+    c = (nu + q**2) * t.pdf(q, nu) / ((nu - 1) * alpha)
+    scale = np.sqrt(w @ sigma @ w)
+    direction = sigma @ w / scale
+    expected = (-mu @ w + c * scale, -mu + c * direction,
+                c / scale * (sigma - np.outer(direction, direction)))
+
+    def loss(weights):
+        return risk.value(model.project(weights))
+
+    actual = risk.value_grad_hess_w(model, w)
+    separate = risk.value_w(model, w), risk.gradient_w(model, w), risk.hessian_w(model, w)
+    autodiff = (*jax.jit(jax.value_and_grad(loss))(w), jax.jit(jax.hessian(loss))(w))
+    for outputs in (actual, separate, autodiff):
+        for a, b in zip(outputs, expected, strict=True):
+            np.testing.assert_allclose(a, b, rtol=1e-10, atol=1e-12)
+    for step in (1e-4, 1e-5):
+        shifts = step * jnp.eye(2)
+        fd = (jax.vmap(loss)(w + shifts) - jax.vmap(loss)(w - shifts)) / (2 * step)
+        np.testing.assert_allclose(actual[1], fd, rtol=2e-8)
+
+
+@pytest.mark.parametrize("nu", [.5, 1.])
+def test_student_t_divergent_shortfall(nu):
+    model = StudentT.from_classical(mu=jnp.zeros(2), sigma=jnp.eye(2), nu=nu)
+    risk, w = CVaR(.05), jnp.array([-1., 0.])
+    assert np.isposinf(risk.value(model.project(w)))
+    value, grad, hess = risk.value_grad_hess_w(model, w)
+    assert np.isposinf(value)
+    np.testing.assert_array_equal(grad, [-np.inf, 0.])
+    np.testing.assert_array_equal(hess, [[0., 0.], [0., np.inf]])
+
+
+def test_student_t_explicit_scenarios():
+    model = StudentT.from_classical(mu=[.1, .2], sigma=jnp.eye(2), nu=1.)
+    w, scenarios = jnp.array([.6, .8]), jnp.array([4.])
+    risk, projected = CVaR(.05), model.project(w)
+    q = norm.ppf(.05)
+    expected = -w @ model.mu + 2 * norm.pdf(q) / .05
+    np.testing.assert_allclose(risk.value(projected, scenarios), expected, rtol=1e-12)
+    np.testing.assert_allclose(risk.value_reduced(w @ model.mu, 0., 1., scenarios), expected, rtol=1e-12)
+    np.testing.assert_allclose(cdf_cmc(projected, w @ model.mu + 2 * q, scenarios), .05, rtol=1e-12)
+    reference = risk.value_grad_hess_w(model.to_normal_inverse_gamma(), w, scenarios)
+    actual = risk.value_grad_hess_w(model, w, scenarios)
+    for a, b in zip(actual, reference, strict=True):
+        np.testing.assert_allclose(a, b, rtol=1e-12)
+
+
+def test_student_t_optimization_without_mixing_mean():
+    model = StudentT.from_classical(mu=[.1, .3], sigma=jnp.eye(2), nu=1.5)
+    risk = CVaR(.05)
+    w = jnp.array([.75, .25])
+    value, grad, hess = risk.value_grad_hess_w(model, w)
+    functional = WeightFunctional(risk, model)
+    np.testing.assert_allclose(functional(w), value, rtol=1e-12)
+    np.testing.assert_allclose(functional.grad(w), grad, rtol=1e-12)
+    np.testing.assert_allclose(functional.hess(w), hess, rtol=1e-12)
+    problem = MeanRiskProblem(model, risk)
+    np.testing.assert_allclose(problem.risk_at(.15, 0.), value, rtol=1e-12)
+    surface = problem.efficient_surface(jnp.array([.15]), jnp.array([0.]))
+    np.testing.assert_allclose(surface.risk, [[value]], rtol=1e-12)
+    np.testing.assert_allclose(surface.expected_return, [[.15]], rtol=1e-12)
+    frontier = problem.efficient_frontier(jnp.array([.15]), gamma_bounds=(-1., 1.))
+    np.testing.assert_allclose(frontier.weights, [w], atol=1e-12)
+    np.testing.assert_allclose(frontier.risk, [value], rtol=1e-12)
+    tc = TransactionCostProblem(model, risk, c1=1., c2=.05)
+    np.testing.assert_allclose(tc.approximate(w).value, value, rtol=1e-12)
+    with pytest.raises(ValueError, match="nu"):
+        MeanRiskProblem(model.replace(nu=1.), risk).efficient_frontier(
+            jnp.array([.15]), gamma_bounds=(-1., 1.))
+
 
 def _model():
     mu = jnp.array([0.001, 0.0005, 0.0002])

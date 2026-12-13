@@ -32,10 +32,11 @@ import numpy as np
 from jax import Array
 from scipy.optimize import LinearConstraint, minimize
 
-from normix.utils.quadrature import DiscreteMeasure
+from normix.distributions.student_t import StudentT
 from normix.finance.risk import RiskMeasure
 from normix.mixtures.marginal import NormalMixture
 from normix.utils.constants import HESSIAN_DAMPING
+from normix.utils.quadrature import DiscreteMeasure
 
 
 class QuadraticApproximation(eqx.Module):
@@ -136,14 +137,14 @@ class TransactionCostResult(eqx.Module):
 
 def build_quadratic_approximation(
     risk: RiskMeasure,
-    model: NormalMixture,
+    model: NormalMixture | StudentT,
     w0: Array,
     scenarios: DiscreteMeasure | Array | None = None,
 ) -> QuadraticApproximation:
     r"""Evaluate :math:`r(w_0)`, :math:`\nabla r(w_0)`, and :math:`H_r(w_0)`.
 
     Uses :meth:`~normix.finance.risk.RiskMeasure.value_grad_hess_w` so the
-    conditional VaR bisection runs once rather than three times.
+    value and derivatives share one quantile solve.
     """
     w0 = jnp.asarray(w0, dtype=jnp.float64)
     value, gradient, hessian = risk.value_grad_hess_w(model, w0, scenarios)
@@ -287,20 +288,19 @@ def solve_transaction_cost_qp(
 class TransactionCostProblem(eqx.Module):
     r"""Local-quadratic transaction-cost rebalancing for a normal mixture.
 
-    Bundles a fitted :class:`~normix.mixtures.marginal.NormalMixture` and a
-    :class:`~normix.finance.risk.RiskMeasure` with coefficients
-    :math:`(c_1, c_2)`. The risk object is reused unchanged — only its
-    weight-space gradient and Hessian at :math:`w_0` enter the QP.
+    The QP uses the gradient and Hessian of the fitted model's
+    :class:`~normix.finance.risk.RiskMeasure` at :math:`w_0`, with risk
+    and turnover coefficients :math:`(c_1, c_2)`.
     """
 
-    model: NormalMixture
+    model: NormalMixture | StudentT
     risk: RiskMeasure
     c1: float = eqx.field(static=True)
     c2: float = eqx.field(static=True)
 
     def __init__(
         self,
-        model: NormalMixture,
+        model: NormalMixture | StudentT,
         risk: RiskMeasure,
         c1: float,
         c2: float,
