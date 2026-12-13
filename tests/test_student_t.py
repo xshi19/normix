@@ -134,6 +134,25 @@ def test_traced_construction_and_replacement():
     assert all(np.isfinite(g).all() for g in grads)
 
 
+@pytest.mark.contract
+def test_traced_nu_validation():
+    log_prob = jax.jit(lambda nu: _model(nu).log_prob(jnp.zeros(2)))
+    assert np.isfinite(jax.grad(log_prob)(3.))
+    for nu in (-1., 0., np.inf, np.nan):
+        with pytest.raises(Exception, match="nu must be finite and positive"):
+            log_prob(nu).block_until_ready()
+
+
+@pytest.mark.contract
+def test_traced_natural_parameters():
+    theta = _model().joint.natural_params()
+    nu = jax.jit(lambda t: JointStudentT.from_natural(t).nu)
+    assert nu(theta) == 3.
+    assert jax.grad(nu)(theta)[0] == -2.
+    with pytest.raises(Exception, match="equal shape and rate"):
+        nu(theta.at[1].add(1.)).block_until_ready()
+
+
 @pytest.mark.parametrize("d", [1, 3, 5])
 @pytest.mark.parametrize("nu", [0.5, 1., 3., 30.])
 def test_density_vs_scipy(d, nu):
@@ -669,22 +688,25 @@ def test_univariate_vs_scipy(nu):
     np.testing.assert_allclose(jax.vmap(model.pdf)(x), ref.pdf(x), rtol=1e-12)
 
 
-def test_univariate_cdf_at_float_range_limit():
-    model = UnivariateStudentT.from_classical(mu=0., sigma=1., nu=0.01)
-    upper = model.cdf(jnp.array([1e307, 1e308]))
-    nu, z = 0.01, np.array([1e307, 1e308])
+@pytest.mark.contract
+@pytest.mark.parametrize("nu", [0.005, 0.01, 0.02])
+def test_univariate_cdf_at_float_range_limit(nu):
+    model = UnivariateStudentT.from_classical(mu=0., sigma=1., nu=nu)
+    z = np.array([1e307, 1e308])
+    upper = model.cdf(z)
     log_tail = (special.gammaln((nu + 1) / 2) + nu / 2 * np.log(nu) - nu * np.log(z)
                 - 0.5 * np.log(np.pi) - special.gammaln(nu / 2) - np.log(nu))
     np.testing.assert_allclose(upper, 1 - np.exp(log_tail), rtol=1e-12)
     np.testing.assert_allclose(model.cdf(-z), np.exp(log_tail), rtol=1e-11)
     assert upper[0] < upper[1] < 1.
-    for x in (1e307, 1e308):
-        grads = jax.grad(lambda m, x: m.cdf(x), argnums=(0, 1))(model, x)
+    for x in (0., 1e307, 1e308):
+        with jax.debug_infs(True):
+            grads = jax.grad(UnivariateStudentT.cdf, argnums=(0, 1))(model, x)
         assert all(np.all(np.isfinite(g)) for g in jax.tree.leaves(grads))
-    shape_grad = jax.grad(lambda nu: UnivariateStudentT.from_classical(mu=0., sigma=1., nu=nu).cdf(1e308))(0.01)
+    cdf = lambda n: UnivariateStudentT.from_classical(mu=0., sigma=1., nu=n).cdf(1e308)
+    shape_grad = jax.grad(cdf)(nu)
     step = 1e-6
-    cdf = lambda nu: UnivariateStudentT.from_classical(mu=0., sigma=1., nu=nu).cdf(1e308)
-    np.testing.assert_allclose(shape_grad, (cdf(0.01 + step) - cdf(0.01 - step)) / (2 * step), rtol=1e-6)
+    np.testing.assert_allclose(shape_grad, (cdf(nu + step) - cdf(nu - step)) / (2 * step), rtol=1e-6)
 
 
 def test_univariate_ppf_beyond_sinh_overflow():

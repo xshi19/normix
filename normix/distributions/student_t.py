@@ -172,15 +172,17 @@ class JointStudentT(_JointLocationScaleMixture):
     def __init__(self, mu: jax.Array, L_Sigma: jax.Array, nu: jax.Array):
         self.mu = jnp.asarray(mu, dtype=jnp.float64)
         self.L_Sigma = jnp.asarray(L_Sigma, dtype=jnp.float64)
-        self.nu = jnp.asarray(nu, dtype=jnp.float64)
-        self._validate()
+        self.nu = self._validate(jnp.asarray(nu, dtype=jnp.float64))
 
-    def _validate(self) -> None:
+    def _validate(self, nu: jax.Array) -> jax.Array:
         if (self.mu.ndim != 1 or not self.mu.size or self.L_Sigma.shape != (self.d, self.d)
-                or self.nu.ndim != 0):
+                or nu.ndim != 0):
             raise ValueError("Expected mu of shape (d,), L_Sigma of shape (d, d) and scalar nu.")
-        if not isinstance(self.nu, jax.core.Tracer) and not 0 < float(self.nu) < math.inf:
-            raise ValueError("nu must be finite and positive.")
+        message = "nu must be finite and positive."
+        if isinstance(nu, jax.core.Tracer):
+            nu = eqx.error_if(nu, ~jnp.isfinite(nu) | (nu <= 0), message)
+        elif not 0 < float(nu) < math.inf:
+            raise ValueError(message)
         if not isinstance(self.mu, jax.core.Tracer) and not np.isfinite(np.asarray(self.mu)).all():
             raise ValueError("mu must be finite.")
         if not isinstance(self.L_Sigma, jax.core.Tracer):
@@ -188,6 +190,7 @@ class JointStudentT(_JointLocationScaleMixture):
             if not np.isfinite(L).all() or np.any(np.diag(L) <= 0) or np.any(np.triu(L, 1)):
                 raise ValueError("sigma must be positive definite with a finite lower triangular "
                                  "L_Sigma and positive diagonal.")
+        return nu
 
     def _standardized_residual(self, x: jax.Array) -> jax.Array:
         if x.shape != self.mu.shape:
@@ -336,8 +339,11 @@ class JointStudentT(_JointLocationScaleMixture):
         nu = -2 * theta[0] - normal.d - 2
         quad = jnp.dot(normal.mu, theta[2:2 + normal.d])
         tied = jnp.isclose(-2 * theta[1], nu + quad)
-        if not isinstance(tied, jax.core.Tracer) and not bool(tied):
-            raise ValueError("Student-t natural parameters require equal shape and rate.")
+        message = "Student-t natural parameters require equal shape and rate."
+        if isinstance(tied, jax.core.Tracer):
+            nu = eqx.error_if(nu, ~tied, message)
+        elif not bool(tied):
+            raise ValueError(message)
         return cls(normal.mu, normal.L_Sigma, nu)
 
     @classmethod
@@ -439,10 +445,10 @@ class StudentT(_FullCovarianceMixture[JointStudentT]):
         if "sigma" in updates:
             _check_symmetric(jnp.asarray(updates["sigma"], dtype=jnp.float64))
         updated = super().replace(**updates)
-        updated.joint._validate()
+        nu = updated.joint._validate(updated.nu)
         if updated.d != self.d:
             raise ValueError(f"Expected mu and sigma for dimension {self.d}.")
-        return updated
+        return updated._replace_fields(nu=nu) if isinstance(nu, jax.core.Tracer) else updated
 
     def _log_beta(self) -> jax.Array:
         r"""Return :math:`\log B(\nu/2,d/2)` for the density and scalar tails."""
@@ -760,11 +766,10 @@ def _log_cosh(s):
 
 def _arcsinh_ratio(z, nu):
     r"""Evaluate :math:`\operatorname{arcsinh}(z/\sqrt\nu)` for :math:`z\ge 0`, using the logarithmic form when the ratio overflows."""
-    ratio = z / jnp.sqrt(nu)
-    large = ratio > STUDENT_T_ASINH_LOG_MIN
-    direct = jnp.arcsinh(jnp.where(large, 1., ratio))
-    asymptotic = jnp.log(2.) + jnp.log(jnp.where(large, z, 1.)) - jnp.log(nu) / 2
-    return jnp.where(large, asymptotic, direct)
+    log_ratio = jnp.log(jnp.where(z == 0, 1., z)) - 0.5 * jnp.log(nu)
+    large = jax.lax.stop_gradient((z > 0) & (log_ratio > math.log(STUDENT_T_ASINH_LOG_MIN)))
+    direct = jnp.arcsinh(jnp.where(large, 0., z) / jnp.sqrt(nu))
+    return jnp.where(large, jnp.log(2.) + log_ratio, direct)
 
 
 def _scaled_sinh(s, nu):
