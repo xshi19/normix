@@ -36,7 +36,7 @@ signature — that is why :class:`FactorNormalMixture` is a sibling of
 from __future__ import annotations
 
 import abc
-from typing import Dict, Tuple
+from typing import ClassVar, Dict, Tuple
 
 import equinox as eqx
 import jax
@@ -100,6 +100,7 @@ class FactorNormalMixture(MarginalMixture):
     Stopping uses the Aitken remaining gap of :math:`\ell_n`.
     """
 
+    _allow_infinite_mean: ClassVar[bool] = False
     mu: jax.Array          # (d,)
     gamma: jax.Array       # (d,)
     F: jax.Array           # (d, r)
@@ -366,7 +367,6 @@ class FactorNormalMixture(MarginalMixture):
         """CPU path: per-observation quad forms in JAX (vmapped) plus
         GIG Bessel via scipy."""
         from normix.distributions.generalized_inverse_gaussian import GIG
-        from normix.utils.constants import TINY
 
         X = jnp.asarray(X, dtype=jnp.float64)
 
@@ -377,13 +377,7 @@ class FactorNormalMixture(MarginalMixture):
         z2_all, zw_all = jax.vmap(_quad)(X)
         w2 = self._quad_form(self.gamma)
         p_post, a_post, b_post = self._floored_posterior_gig_params(z2_all, w2)
-        n = X.shape[0]
-        p_post = jnp.broadcast_to(p_post, (n,))
-        a_post = jnp.broadcast_to(a_post, (n,))
-        b_post = jnp.broadcast_to(b_post, (n,))
-        eta, log_k = GIG._expectation_params_batch_cpu(p_post, a_post, b_post)
-        psi_post = GIG._psi_from_log_k(
-            log_k, p_post, a_post, b_post, floor=TINY, xp=jnp)
+        eta, psi_post = GIG._expectation_params_batch_cpu(p_post, a_post, b_post)
         return {
             **_unpack_gig_eta(eta),
             'psi_post': psi_post,
@@ -448,6 +442,7 @@ class FactorNormalMixture(MarginalMixture):
         """
         mu = self.mu - origin
         gamma = self.gamma
+        s2 = jnp.where(jnp.isposinf(s2) & jnp.all(gamma == 0), 0.0, s2)
         beta = self._beta()                              # (r, d)
 
         # s_7 = (s_6 - s_5 μᵀ - s_4 γᵀ) βᵀ                shape (d, r)
@@ -479,9 +474,9 @@ class FactorNormalMixture(MarginalMixture):
     # M-step: closed-form FA update on (μ, γ, F, D)
     # ------------------------------------------------------------------
 
-    @staticmethod
+    @classmethod
     def _mstep_factor_params(
-        eta: FactorMixtureStats,
+        cls, eta: FactorMixtureStats,
     ) -> Tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
         r"""Closed-form M-step for :math:`(\mu, \gamma, F, D)` from
         :class:`FactorMixtureStats`. Implements equations
@@ -489,7 +484,8 @@ class FactorNormalMixture(MarginalMixture):
         ``docs/theory/factor_analysis.md``.
         """
         s1 = eta.E_inv_Y
-        s2 = eta.E_Y
+        symmetric = cls._allow_infinite_mean & jnp.isposinf(eta.E_Y)
+        s2 = jnp.where(jnp.isposinf(eta.E_Y), 0.0, eta.E_Y)
         s4 = eta.E_X
         s5 = eta.E_X_inv_Y
         s6 = eta.E_XXT_inv_Y
@@ -513,6 +509,8 @@ class FactorNormalMixture(MarginalMixture):
         safe_denom = jnp.minimum(denom, -SAFE_DENOMINATOR)
         mu = (q2 * q5 - q3 * q4) / safe_denom
         gamma = (q2 * q4 - q1 * q5) / safe_denom
+        mu = jnp.where(symmetric, q4 / jnp.where(symmetric, q1, -1.0), mu)
+        gamma = jnp.where(symmetric, 0.0, gamma)
 
         # F = (s_7 - μ s_8ᵀ - γ s_9ᵀ) s_10⁻¹              shape (d, r)
         F = jax.scipy.linalg.solve(
@@ -539,7 +537,7 @@ class FactorNormalMixture(MarginalMixture):
 
         D = jnp.maximum(diag_R, D_FLOOR)
         return _checked_normal_params(eta, (mu + eta.origin, gamma, F, D), denom,
-                                      schur=(-q1, -q3))
+                                      schur=(-q1, -q3), symmetric=symmetric)
 
     def m_step(self, eta: FactorMixtureStats, **kwargs) -> "FactorNormalMixture":
         r"""Full M-step: update :math:`(\mu, \gamma, F, D)` and the
@@ -558,6 +556,8 @@ class FactorNormalMixture(MarginalMixture):
         The moments must be finite, with positive :math:`E[Y], E[1/Y]`
         satisfying :math:`E[Y]E[1/Y] \ge 1` up to roundoff. The factor
         Schur block must be nonsingular and positive definite up to roundoff.
+        For normal-inverse-gamma with :math:`E[Y]=+\infty`, the update
+        fixes :math:`\gamma=0` and solves the reduced normal equations.
         Infeasible statistics raise :class:`ValueError` for concrete inputs
         and raise via ``equinox.error_if`` under tracing.
         """

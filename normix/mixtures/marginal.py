@@ -163,7 +163,7 @@ class MarginalMixture(eqx.Module):
         :math:`\psi_{\mathrm{post}}`.
 
         ``JointNormalMixture._compute_posterior_expectations``
-        evaluates :math:`\psi_{\mathrm{post}}` from GIG
+        evaluates :math:`\psi_{\mathrm{post}}` from the boundary law or the interior GIG
         :math:`\log 2 + \log K_p(\sqrt{ab}) + \tfrac{p}{2}\log(b/a)`
         (base measure :math:`h\equiv 1`). InverseGaussian stores
         :math:`\tfrac12\log(2\pi)` in its base measure, so the
@@ -680,7 +680,6 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
     def _e_step_subordinator_cpu(self, X: jax.Array) -> Dict[str, jax.Array]:
         """CPU path: quad forms in JAX (vmapped) + GIG Bessel via scipy."""
         from normix.distributions.generalized_inverse_gaussian import GIG
-        from normix.utils.constants import TINY
 
         j = self._joint
         X = jnp.asarray(X, dtype=jnp.float64)
@@ -693,9 +692,7 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
 
         p_post, a_post, b_post = j._floored_posterior_gig_params(z2_all, w2_all)
 
-        eta, log_k = GIG._expectation_params_batch_cpu(p_post, a_post, b_post)
-        psi_post = GIG._psi_from_log_k(
-            log_k, p_post, a_post, b_post, floor=TINY, xp=jnp)
+        eta, psi_post = GIG._expectation_params_batch_cpu(p_post, a_post, b_post)
 
         return {
             **_unpack_gig_eta(eta),
@@ -790,7 +787,7 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
 
         Updates :math:`\mu, \gamma, \Sigma`; subordinator unchanged.
         """
-        mu_new, gamma_new, L_new = JointNormalMixture._mstep_normal_params(eta)
+        mu_new, gamma_new, L_new = self._joint._mstep_normal_params(eta)
         return self._replace_normal_params(mu_new, gamma_new, L_new)
 
     def m_step_subordinator(

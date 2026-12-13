@@ -72,7 +72,7 @@ returns :math:`\\nabla\\psi`, which agrees with them in the interior.
 """
 
 import abc
-from typing import Dict, Tuple
+from typing import ClassVar, Dict, Tuple
 
 import equinox as eqx
 import jax
@@ -192,6 +192,7 @@ class JointNormalMixture(_JointLocationScaleMixture):
     Subordinator parameters defined by concrete subclasses.
     """
 
+    _allow_infinite_mean: ClassVar[bool] = False
     gamma: jax.Array      # (d,) skewness
     L_Sigma: jax.Array    # (d,d) lower Cholesky of Σ
 
@@ -502,6 +503,8 @@ class JointNormalMixture(_JointLocationScaleMixture):
         has :math:`b=0` (VG). Positive prior scales are preserved;
         see :doc:`/theory/em_algorithm`.
 
+        On the inverse-gamma boundary, :math:`E[Y\mid x]` is
+        :math:`+\infty` for posterior shape at most one. In the interior,
         :math:`\psi_{\mathrm{post}}` reuses ``m.log_k`` from the same
         :func:`~normix.utils.bessel.log_kv_moments` call that produces
         :math:`\eta` — no extra Bessel evaluation.
@@ -685,7 +688,9 @@ class JointNormalMixture(_JointLocationScaleMixture):
         -----
         Necessary conditions for a :class:`~normix.fitting.eta.NormalMixtureEta`.
         The normal block needs finite moments, :math:`E[Y] > 0`, :math:`E[1/Y] > 0`, and
-        :math:`E[Y] E[1/Y] \ge 1`.
+        :math:`E[Y] E[1/Y] \ge 1`. For normal-inverse-gamma only,
+        :math:`E[Y]=+\infty` forces :math:`\gamma=0` and the remaining
+        moments must be finite.
         A material violation raises :class:`ValueError` for concrete inputs
         and raises via ``equinox.error_if`` under tracing. The tolerance on
         :math:`1-E[Y]E[1/Y]` is :math:`8\epsilon\max(1,E[Y]E[1/Y])`.
@@ -761,8 +766,8 @@ class JointNormalMixture(_JointLocationScaleMixture):
     # M-step: closed-form normal parameter update
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _mstep_normal_params(eta: "NormalMixtureEta"):
+    @classmethod
+    def _mstep_normal_params(cls, eta: "NormalMixtureEta"):
         r"""
         Closed-form M-step for :math:`\mu, \gamma, \Sigma` from expectation parameters.
 
@@ -773,21 +778,26 @@ class JointNormalMixture(_JointLocationScaleMixture):
 
         Returns ``(mu_new, gamma_new, L_new)``.
         """
-        D = 1.0 - eta.E_inv_Y * eta.E_Y
+        symmetric = cls._allow_infinite_mean & jnp.isposinf(eta.E_Y)
+        mean_y = jnp.where(jnp.isposinf(eta.E_Y), 0.0, eta.E_Y)
+        D = 1.0 - eta.E_inv_Y * mean_y
         safe_D = -jnp.maximum(jnp.abs(D), SAFE_DENOMINATOR)
 
-        mu_new = (eta.E_X - eta.E_Y * eta.E_X_inv_Y) / safe_D
+        mu_new = (eta.E_X - mean_y * eta.E_X_inv_Y) / safe_D
         gamma_new = (eta.E_X_inv_Y - eta.E_inv_Y * eta.E_X) / safe_D
+        mu_new = jnp.where(symmetric, eta.E_X_inv_Y / eta.E_inv_Y, mu_new)
+        gamma_new = jnp.where(symmetric, 0.0, gamma_new)
 
         Sigma = (eta.E_XXT_inv_Y
                  - jnp.outer(eta.E_X_inv_Y, mu_new)
                  - jnp.outer(mu_new, eta.E_X_inv_Y)
                  + eta.E_inv_Y * jnp.outer(mu_new, mu_new)
-                 - eta.E_Y * jnp.outer(gamma_new, gamma_new))
+                 - mean_y * jnp.outer(gamma_new, gamma_new))
 
         Sigma = 0.5 * (Sigma + Sigma.T)
         d = Sigma.shape[0]
         Sigma = Sigma + SIGMA_REG * jnp.eye(d)
         L_new = jnp.linalg.cholesky(Sigma)
 
-        return _checked_normal_params(eta, (mu_new + eta.origin, gamma_new, L_new), D)
+        return _checked_normal_params(eta, (mu_new + eta.origin, gamma_new, L_new), D,
+                                      symmetric=symmetric)

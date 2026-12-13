@@ -11,6 +11,8 @@ Stored: :math:`\\mu`, :math:`\\gamma`, :math:`L_\\Sigma` (Cholesky of :math:`\\S
 """
 from __future__ import annotations
 
+from typing import ClassVar
+
 import jax
 import jax.numpy as jnp
 
@@ -33,6 +35,7 @@ class JointNormalInverseGamma(JointNormalMixture):
     :class:`NormalInverseGamma` for its role in the marginal density.
     """
 
+    _allow_infinite_mean: ClassVar[bool] = True
     alpha: jax.Array
     beta: jax.Array
 
@@ -260,6 +263,8 @@ class FactorNormalInverseGamma(FactorNormalMixture):
 
     GIG limit: :math:`p = -\alpha`, :math:`a \to 0`, :math:`b = 2\beta`.
     """
+
+    _allow_infinite_mean: ClassVar[bool] = True
 
     def __init__(self, mu, gamma, F, D, *, alpha, beta):
         from normix.distributions.inverse_gamma import InverseGamma

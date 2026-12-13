@@ -80,6 +80,11 @@ from normix.fitting.solvers import (
 )
 
 
+def _gig_boundaries(p, a, b):
+    """Identify the exact gamma and inverse-gamma laws."""
+    return (b == 0) & (a > 0) & (p > 0), (a == 0) & (b > 0) & (p < 0)
+
+
 def _gig_degeneracy_flags(p, a, b, xp):
     r"""Small-:math:`z` GIG limit predicate and off-domain flag.
 
@@ -579,16 +584,11 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         :math:`\nabla\psi(\theta) = [E[\log X],\; E[1/X],\; E[X]]` from
         one :func:`~normix.utils.bessel.log_kv_moments` call.
 
-        Flooring :math:`a, b` at ``LOG_EPS`` keeps the logarithms finite
-        and the Bessel argument positive. The default ``jax.grad`` path fails because
-        ``jnp.where`` evaluates all branches and
-        :math:`\partial\sqrt{ab}/\partial a \to \infty` as :math:`a \to 0`.
+        Exact gamma and inverse-gamma boundaries use their analytical
+        moments. Safe inputs keep the unused Bessel branch differentiable
+        at zero rates, where :math:`\partial\sqrt{ab}/\partial a` can diverge.
         """
-        p, a_safe, b_safe, z, log_sqrt_ba = cls._unpack_safe(
-            theta, jnp, LOG_EPS,
-        )
-        m = log_kv_moments(p, z, backend='jax')
-        eta, _ = cls._eta_H_from_moments(m, a_safe, b_safe, log_sqrt_ba, jnp)
+        eta, _ = cls._eta_psi_from_pab_jax(theta[0] + 1.0, -2.0 * theta[2], -2.0 * theta[1])
         return eta
 
     @classmethod
@@ -647,11 +647,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     @classmethod
     def _grad_log_partition_cpu(cls, theta) -> np.ndarray:
         r""":math:`\nabla\psi(\theta)` via ``log_kv_moments(backend='cpu')``."""
-        p, a_safe, b_safe, z, log_sqrt_ba = cls._unpack_safe(
-            theta, np, TINY,
-        )
-        m = log_kv_moments(p, z, backend='cpu')
-        eta, _ = cls._eta_H_from_moments(m, a_safe, b_safe, log_sqrt_ba, np)
+        eta, _ = cls._eta_psi_from_pab(theta[0] + 1.0, -2.0 * theta[2], -2.0 * theta[1], np)
         return np.asarray(eta, dtype=np.float64)
 
     @classmethod
@@ -676,82 +672,85 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         Vectorized η for arrays of (p, a, b), each shape (N,).
         Returns (N, 3) array where columns are [E_log_X, E_inv_X, E_X].
 
-        backend='jax' : vmap over scalar JAX grad
-        backend='cpu' : one batched ``log_kv_moments`` call (NumPy kernel)
+        Both backends use closed forms on the boundaries and one batched
+        ``log_kv_moments`` call in the interior (JAX or NumPy kernel).
         """
         if backend == 'cpu':
-            eta, _log_k = GeneralizedInverseGaussian._expectation_params_batch_cpu(
-                p, a, b)
-            return eta
-        p = jnp.asarray(p, dtype=jnp.float64)
-        a = jnp.asarray(a, dtype=jnp.float64)
-        b = jnp.asarray(b, dtype=jnp.float64)
-
-        def _single(pi, ai, bi):
-            eta, _psi = GeneralizedInverseGaussian._eta_psi_from_pab_jax(
-                pi, ai, bi)
-            return eta
-
-        return jax.vmap(_single)(p, a, b)
+            eta, _ = GeneralizedInverseGaussian._expectation_params_batch_cpu(p, a, b)
+        else:
+            eta, _ = GeneralizedInverseGaussian._eta_psi_from_pab_jax(p, a, b)
+        return eta
 
     @staticmethod
     def _eta_psi_from_pab_jax(p, a, b) -> Tuple[jax.Array, jax.Array]:
-        r"""Scalar (vmappable) GIG :math:`(\eta, \psi)` from one moment bundle.
+        r"""Scalar or batched GIG :math:`(\eta, \psi)` from one moment bundle.
 
         Keeps ``m.log_k`` from :func:`~normix.utils.bessel.log_kv_moments`
         to form :math:`\psi = \log 2 + \log K_p(\sqrt{ab}) +
-        \tfrac{p}{2}\log(b/a)` with no extra Bessel call. Matches the
-        Bessel branch of ``_grad_log_partition`` (``LOG_EPS`` floor).
+        \tfrac{p}{2}\log(b/a)` with no extra Bessel call in the interior.
+        On either boundary, both quantities come from the limiting law.
         """
-        p = jnp.asarray(p, dtype=jnp.float64)
-        a_safe = jnp.maximum(jnp.asarray(a, dtype=jnp.float64), LOG_EPS)
-        b_safe = jnp.maximum(jnp.asarray(b, dtype=jnp.float64), LOG_EPS)
-        tiny = jnp.asarray(np.finfo(np.float64).tiny, dtype=jnp.float64)
-        z = jnp.sqrt(jnp.maximum(a_safe * b_safe, tiny))
-        log_sqrt_ba = 0.5 * (jnp.log(b_safe) - jnp.log(a_safe))
-        m = log_kv_moments(p, z, backend='jax')
-        eta, _ = GeneralizedInverseGaussian._eta_H_from_moments(
-            m, a_safe, b_safe, log_sqrt_ba, jnp,
-        )
-        psi = jnp.log(2.0) + m.log_k + p * log_sqrt_ba
-        return eta, psi
+        return GeneralizedInverseGaussian._eta_psi_from_pab(p, a, b, jnp)
 
     @staticmethod
     def _expectation_params_batch_cpu(
         p, a, b,
     ) -> Tuple[jax.Array, jax.Array]:
-        r"""Vectorized CPU path — one ``log_kv_moments`` call on (N,) arrays.
+        r"""Vectorized CPU path with one interior ``log_kv_moments`` call.
 
-        Returns ``(eta, log_k)`` with ``eta`` shape ``(N, 3)`` and
-        ``log_k`` shape ``(N,)`` equal to :math:`\log K_p(\sqrt{ab})`.
+        Returns ``(eta, psi)`` with shapes ``(N, 3)`` and ``(N,)``.
+        The log-partition includes the gamma and inverse-gamma limits.
         """
-        p = np.asarray(p, dtype=np.float64)
-        a = np.asarray(a, dtype=np.float64)
-        b = np.asarray(b, dtype=np.float64)
-
-        a_safe = np.maximum(a, TINY)
-        b_safe = np.maximum(b, TINY)
-        tiny = np.finfo(np.float64).tiny
-        product = a_safe * b_safe
-        z = np.where(product < tiny, np.sqrt(a_safe) * np.sqrt(b_safe), np.sqrt(product))
-        log_sqrt_ba = 0.5 * (np.log(b_safe) - np.log(a_safe))
-        m = log_kv_moments(p, z, backend='cpu')
-        eta, _ = GeneralizedInverseGaussian._eta_H_from_moments(
-            m, a_safe, b_safe, log_sqrt_ba, np,
-        )
-        return (
-            jnp.asarray(eta, dtype=jnp.float64),
-            jnp.asarray(m.log_k, dtype=jnp.float64),
-        )
+        eta, psi = GeneralizedInverseGaussian._eta_psi_from_pab(p, a, b, np)
+        return jnp.asarray(eta), jnp.asarray(psi)
 
     @staticmethod
-    def _psi_from_log_k(log_k, p, a, b, *, floor: float, xp):
-        r""":math:`\psi = \log 2 + \log K_p(\sqrt{ab}) +
-        \tfrac{p}{2}\log(b/a)` from a kept ``log_k``."""
-        a_safe = xp.maximum(a, floor)
-        b_safe = xp.maximum(b, floor)
+    def _eta_psi_from_pab(p, a, b, xp):
+        r"""GIG moments and log-partition for scalar or broadcast inputs.
+
+        The interior uses :math:`\psi = \log 2 + \log K_p(\sqrt{ab}) +
+        \tfrac{p}{2}\log(b/a)` from the same moment bundle. On the
+        inverse-gamma boundary, :math:`1/Y` has the gamma law.
+        """
+        if xp is np:
+            from scipy import special
+        else:
+            special = jax.scipy.special
+
+        p, a, b = (xp.asarray(x, dtype=xp.float64) for x in (p, a, b))
+        gamma, invg = _gig_boundaries(p, a, b)
+        boundary = gamma | invg
+        shape = xp.where(boundary, xp.abs(p), 2.0)
+        rate = xp.where(gamma, a / 2, xp.where(invg, b / 2, 1.0))
+        log_rate = xp.log(rate)
+        mean_log = special.digamma(shape) - log_rate
+        mean = shape / rate
+        exists = shape > 1
+        reciprocal = xp.where(exists, rate / xp.where(exists, shape - 1, 1.0), xp.inf)
+        eta_boundary = xp.stack((
+            xp.where(gamma, mean_log, -mean_log),
+            xp.where(gamma, reciprocal, mean),
+            xp.where(gamma, mean, reciprocal),
+        ), axis=-1)
+        psi_boundary = special.gammaln(shape) - shape * log_rate
+        if xp is np and np.all(boundary):
+            return eta_boundary, psi_boundary
+
+        floor = TINY if xp is np else LOG_EPS
+        a_safe = xp.where(boundary, 1.0, xp.maximum(a, floor))
+        b_safe = xp.where(boundary, 1.0, xp.maximum(b, floor))
+        product = a_safe * b_safe
+        tiny = np.finfo(np.float64).tiny
+        z = xp.where(product < tiny, xp.sqrt(a_safe) * xp.sqrt(b_safe),
+                     xp.sqrt(xp.maximum(product, tiny)))
         log_sqrt_ba = 0.5 * (xp.log(b_safe) - xp.log(a_safe))
-        return xp.log(2.0) + log_k + p * log_sqrt_ba
+        m = log_kv_moments(xp.where(boundary, 0.0, p), z,
+                           backend='cpu' if xp is np else 'jax')
+        eta, _ = GeneralizedInverseGaussian._eta_H_from_moments(
+            m, a_safe, b_safe, log_sqrt_ba, xp)
+        psi = xp.log(2.0) + m.log_k + p * log_sqrt_ba
+        return (xp.where(boundary[..., None], eta_boundary, eta),
+                xp.where(boundary, psi_boundary, psi))
 
     # ------------------------------------------------------------------
     # Moments and sampling
@@ -843,8 +842,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         log_ratio = _log_kve(p + k, z) - _log_kve(p, z)
         moments = jnp.exp(0.5 * k * (jnp.log(b) - jnp.log(a)) + log_ratio)
 
-        gamma = (self.b == 0) & (self.a > 0) & (self.p > 0)
-        invg = (self.a == 0) & (self.b > 0) & (self.p < 0)
+        gamma, invg = _gig_boundaries(self.p, self.a, self.b)
         g = Gamma(jnp.where(gamma, self.p, 1.0), jnp.where(gamma, self.a / 2, 1.0))
         ig = InverseGamma(jnp.where(invg, -self.p, 1.0), jnp.where(invg, self.b / 2, 1.0))
         gamma_moments = g.raw_moments(jnp.where(gamma, ks, 0.0))

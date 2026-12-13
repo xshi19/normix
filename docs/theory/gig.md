@@ -125,7 +125,7 @@ $p = \theta_1 + 1$, $b = -2\theta_2$, $a = -2\theta_3$.
 with $p$, $a$, and $b$ as above. This display is the interior formula.
 On a gamma or inverse-gamma boundary, $\psi$ is the log-partition of that
 boundary law. The expectation parameter
-$\eta = \nabla\psi(\theta) = E[t(X)]$ is
+$\eta = \nabla\psi(\theta) = E[t(X)]$ in the interior is
 
 ```{math}
 :label: gig-expectation-params
@@ -141,6 +141,28 @@ The order derivative is not an elementary expression. Its equality with
 $\partial\psi/\partial\theta_1$ is derived in the GIG note.
 {meth}`~normix.exponential_family.ExponentialFamily.expectation_params`
 returns $(\eta_1, \eta_2, \eta_3)$ in that order.
+
+(gig-boundary-expectations)=
+### Boundary expectations
+
+For $Z\sim\mathrm{Gamma}(h,r)$ with shape $h>0$ and rate $r>0$, let
+$\psi_0$ denote the digamma function. Then
+
+```{math}
+\ell = E[\log Z] = \psi_0(h)-\log r,\qquad
+m = E[Z] = h/r,\qquad
+u = E[Z^{-1}] =
+\begin{cases}
+r/(h-1) & h>1, \\
++\infty & h\le 1.
+\end{cases}
+```
+
+For $b=0$, take $(h,r)=(p,a/2)$. Then $X=Z$ and $\eta=(\ell,u,m)$.
+For $a=0$, take $(h,r)=(-p,b/2)$. Then $X=1/Z$ and $\eta=(-\ell,m,u)$.
+Both laws have GIG log-partition $\log\Gamma(h)-h\log r$.
+These formulas apply to scalar and batched expectation parameters on both
+backends.
 
 ## Likelihood
 
