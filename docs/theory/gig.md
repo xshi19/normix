@@ -73,7 +73,7 @@ The ratio is finite for every real $r$, so every moment exists.
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mean`
 and
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.var`
-use this formula, with $\mathrm{Var}[X] = E[X^2] - E[X]^2$.
+use this formula in the interior, with $\mathrm{Var}[X] = E[X^2] - E[X]^2$.
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment`
 and {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moments`
 use the same ratio in the interior. On the boundaries they use the
@@ -88,8 +88,11 @@ E[X^r] =
 ```
 
 For all other orders on these boundaries the moment is $+\infty$.
-In particular, at $a=0$ the mean requires $p<-1$ and the variance
-requires $p<-2$.
+On each boundary, `mean()` and `var()` evaluate the closed forms directly.
+For $b=0$, the mean is $2p/a$ and the variance is $4p/a^2$.
+For $a=0$, the mean is $b/[2(-p-1)]$ when $p<-1$, and the variance is
+$b^2/[4(-p-1)^2(-p-2)]$ when $p<-2$. Each returns $+\infty$ when its
+condition fails.
 
 The tail expansion that produces these domains is in the GIG note.
 
@@ -162,7 +165,21 @@ For $b=0$, take $(h,r)=(p,a/2)$. Then $X=Z$ and $\eta=(\ell,u,m)$.
 For $a=0$, take $(h,r)=(-p,b/2)$. Then $X=1/Z$ and $\eta=(-\ell,m,u)$.
 Both laws have GIG log-partition $\log\Gamma(h)-h\log r$.
 These formulas apply to scalar and batched expectation parameters on both
-backends.
+backends. Outside the parameter domain, every entry of $\eta$ is $+\infty$.
+
+The derivative of a raw moment with respect to the zero rate is one-sided.
+Write $X^k=Z^q$ and let $c$ denote that rate. For $b=0$, take $(q,c)=(k,b)$.
+For $a=0$, take $(q,c)=(-k,a)$. In both cases, increasing $c$ multiplies
+the unnormalized density by $\exp[-c/(2Z)]$. For $h>1$ and $h+q>1$,
+
+```{math}
+\left.\frac{\partial E[X^k]}{\partial c}\right|_{c=0^+}
+= -\frac12\operatorname{Cov}(Z^q,Z^{-1})
+= \frac{r q\,E[Z^q]}{2(h-1)(h+q-1)}.
+```
+
+The zeroth moment is constant. For a finite moment with $q\ne0$, the
+derivative diverges with the sign of $q$ if either condition fails.
 
 ## Likelihood
 

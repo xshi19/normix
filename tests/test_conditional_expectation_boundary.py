@@ -8,6 +8,7 @@ from scipy import special
 
 from normix import GIG, FactorNormalInverseGamma, StudentT, VarianceGamma
 from normix.fitting.eta import affine_combine
+from normix.utils.bessel import log_kv
 from normix.utils.constants import B_POST_FLOOR, SIGMA_REG
 
 pytestmark = pytest.mark.contract
@@ -54,6 +55,43 @@ def test_gig_boundary_batch(backend):
     for i in range(6):
         eta = GIG(p[i], a[i], b[i]).expectation_params(backend=backend)
         np.testing.assert_allclose(eta, batch[i], rtol=1e-13, atol=1e-14)
+
+
+@pytest.mark.parametrize("a", [1e-40, 1e-300])
+def test_gig_tiny_positive_rate(a):
+    gig = GIG(-0.5, a, 2.)
+    z = np.sqrt(2 * a)
+    mean = np.sqrt(2 / a)
+    np.testing.assert_allclose(gig.mean(), mean, rtol=1e-12)
+    for backend in ("jax", "cpu"):
+        np.testing.assert_allclose(log_kv(-0.5, z, backend=backend),
+                                   0.5 * np.log(np.pi / (2 * z)) - z, rtol=1e-12)
+        eta = gig.expectation_params(backend=backend)
+        assert np.isfinite(eta).all()
+        np.testing.assert_allclose(eta[2], mean, rtol=1e-12)
+
+
+def test_tiny_skew_inverse_gamma_posterior():
+    model = _student(0.5).to_normal_inverse_gamma(gamma=jnp.array([1e-16]))
+    x = jnp.zeros((1, 1))
+    jax_result = model.e_step(x, backend="jax")
+    cpu_result = model.e_step(x, backend="cpu")
+    z = np.sqrt(0.5) * 1e-16
+    expected = np.sqrt(0.5) * 1e16 * special.kv(0.25, z) / special.kv(0.75, z)
+    for result in (jax_result, cpu_result):
+        np.testing.assert_allclose(result.eta.E_Y, expected, rtol=1e-12)
+    for lhs, rhs in zip(jax.tree.leaves(jax_result), jax.tree.leaves(cpu_result), strict=True):
+        np.testing.assert_allclose(lhs, rhs, rtol=1e-12, atol=1e-14)
+
+
+@pytest.mark.parametrize("xp", [jnp, np])
+def test_gig_off_domain(xp):
+    p = np.array([0., 1., -1., 1., -1.])
+    a = np.array([1., 0., 1., -1., 1.])
+    b = np.array([0., 1., 0., 1., -1.])
+    eta, psi = GIG._eta_psi_from_pab(p, a, b, xp)
+    assert np.isposinf(eta).all()
+    assert np.isposinf(psi).all()
 
 
 @pytest.mark.parametrize("backend", ["jax", "cpu"])

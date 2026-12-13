@@ -62,7 +62,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from normix.utils.bessel import log_kv, log_kv_moments, _ab_coeffs, _edge, _log_kve
+from normix.utils.bessel import log_kv, log_kv_moments, _ab_coeffs, _edge, _log_kve, _moments_xp
 from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
 from normix.exponential_family import ExponentialFamily, _check_backend
@@ -70,7 +70,7 @@ from normix.utils.constants import (
     SCENARIO_QUAD_NODES, SCENARIO_QUAD_PANELS,
     SCENARIO_WINDOW_TILTS, SCENARIO_LOG_Y_MAX,
     LOG_EPS, TINY, GIG_DEGEN_THRESHOLD, BESSEL_QUAD_LOG_DROP,
-    BESSEL_WINDOW_ITERS, BESSEL_WINDOW_HI_MAX,
+    BESSEL_QUAD_NODES, BESSEL_WINDOW_ITERS, BESSEL_WINDOW_HI_MAX,
     THETA_FLOOR, GIG_THETA_PERTURB,
 )
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
@@ -83,6 +83,34 @@ from normix.fitting.solvers import (
 def _gig_boundaries(p, a, b):
     """Identify the exact gamma and inverse-gamma laws."""
     return (b == 0) & (a > 0) & (p > 0), (a == 0) & (b > 0) & (p < 0)
+
+
+def _wide_bessel_moments(p, z, xp=jnp):
+    """Resolve the tilted tails on the wider quadrature panels at small arguments."""
+    return _moments_xp(p, z, xp, n_nodes=2 * BESSEL_QUAD_NODES)
+
+
+@jax.custom_vjp
+def _boundary_moment(value, zero_rate, alpha, beta, order):
+    r"""Add the one-sided rate derivative of :math:`E[Z^q]` for gamma :math:`Z=X` or :math:`1/X`."""
+    return value
+
+
+def _boundary_moment_fwd(value, zero_rate, alpha, beta, order):
+    return value, (value, alpha, beta, order)
+
+
+def _boundary_moment_bwd(residuals, cotangent):
+    value, alpha, beta, order = residuals
+    active = (cotangent != 0) & (order != 0)
+    finite = (alpha > 1) & (alpha + order > 1)
+    denominator = jnp.where(finite, (alpha - 1) * (alpha + order - 1), 1.0)
+    slope = 0.5 * beta * order * jnp.where(active & finite, value, 0.0) / denominator
+    slope = jnp.where(finite, slope, jnp.copysign(jnp.inf, order))
+    return cotangent, cotangent * jnp.where(active, slope, 0.0), None, None, None
+
+
+_boundary_moment.defvjp(_boundary_moment_fwd, _boundary_moment_bwd)
 
 
 def _gig_degeneracy_flags(p, a, b, xp):
@@ -720,6 +748,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         p, a, b = (xp.asarray(x, dtype=xp.float64) for x in (p, a, b))
         gamma, invg = _gig_boundaries(p, a, b)
         boundary = gamma | invg
+        interior = (a > 0) & (b > 0)
         shape = xp.where(boundary, xp.abs(p), 2.0)
         rate = xp.where(gamma, a / 2, xp.where(invg, b / 2, 1.0))
         log_rate = xp.log(rate)
@@ -732,25 +761,28 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             xp.where(gamma, reciprocal, mean),
             xp.where(gamma, mean, reciprocal),
         ), axis=-1)
-        psi_boundary = special.gammaln(shape) - shape * log_rate
-        if xp is np and np.all(boundary):
+        eta_boundary = xp.where(boundary[..., None], eta_boundary, xp.inf)
+        psi_boundary = xp.where(boundary, special.gammaln(shape) - shape * log_rate, xp.inf)
+        if xp is np and not np.any(interior):
             return eta_boundary, psi_boundary
 
-        floor = TINY if xp is np else LOG_EPS
-        a_safe = xp.where(boundary, 1.0, xp.maximum(a, floor))
-        b_safe = xp.where(boundary, 1.0, xp.maximum(b, floor))
-        product = a_safe * b_safe
-        tiny = np.finfo(np.float64).tiny
-        z = xp.where(product < tiny, xp.sqrt(a_safe) * xp.sqrt(b_safe),
-                     xp.sqrt(xp.maximum(product, tiny)))
+        a_safe = xp.where(interior, a, 1.0)
+        b_safe = xp.where(interior, b, 1.0)
+        z = xp.sqrt(a_safe) * xp.sqrt(b_safe)
         log_sqrt_ba = 0.5 * (xp.log(b_safe) - xp.log(a_safe))
-        m = log_kv_moments(xp.where(boundary, 0.0, p), z,
-                           backend='cpu' if xp is np else 'jax')
+        p_safe = xp.where(interior, p, 0.0)
+        wide = xp.any(z < GIG_DEGEN_THRESHOLD)
+
+        if xp is np:
+            m = (_wide_bessel_moments(p_safe, z, np) if wide
+                 else log_kv_moments(p_safe, z, backend='cpu'))
+        else:
+            m = jax.lax.cond(wide, _wide_bessel_moments, log_kv_moments, p_safe, z)
         eta, _ = GeneralizedInverseGaussian._eta_H_from_moments(
             m, a_safe, b_safe, log_sqrt_ba, xp)
         psi = xp.log(2.0) + m.log_k + p * log_sqrt_ba
-        return (xp.where(boundary[..., None], eta_boundary, eta),
-                xp.where(boundary, psi_boundary, psi))
+        return (xp.where(interior[..., None], eta, eta_boundary),
+                xp.where(interior, psi, psi_boundary))
 
     # ------------------------------------------------------------------
     # Moments and sampling
@@ -758,7 +790,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
     def mean(self) -> jax.Array:
         r"""Return :math:`E[X] = \eta_3`, or :math:`+\infty` if the mean diverges."""
-        return self.raw_moment(1.0)
+        return self._moments(1.0, mean=True)
 
     def quadrature(self, n_nodes: int = SCENARIO_QUAD_NODES) -> DiscreteMeasure:
         r"""Construct a probability rule in :math:`s=\log Y`.
@@ -829,10 +861,9 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
     def raw_moments(self, ks: jax.Array) -> jax.Array:
         r"""Vectorised :meth:`raw_moment` over orders ``ks`` (shared :math:`K_p`)."""
-        from normix.distributions.gamma import Gamma
-        from normix.distributions.inverse_gamma import InverseGamma
+        return self._moments(jnp.asarray(ks, dtype=jnp.float64))
 
-        ks = jnp.asarray(ks, dtype=jnp.float64)
+    def _interior_moments(self, ks):
         interior = (self.a > 0) & (self.b > 0)
         a = jnp.where(interior, self.a, 1.0)
         b = jnp.where(interior, self.b, 1.0)
@@ -840,24 +871,40 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         k = jnp.where(interior, ks, 0.0)
         z = jnp.sqrt(a) * jnp.sqrt(b)
         log_ratio = _log_kve(p + k, z) - _log_kve(p, z)
-        moments = jnp.exp(0.5 * k * (jnp.log(b) - jnp.log(a)) + log_ratio)
+        return jnp.exp(0.5 * k * (jnp.log(b) - jnp.log(a)) + log_ratio)
+
+    def _boundary_laws(self):
+        from normix.distributions.gamma import Gamma
+        from normix.distributions.inverse_gamma import InverseGamma
 
         gamma, invg = _gig_boundaries(self.p, self.a, self.b)
         g = Gamma(jnp.where(gamma, self.p, 1.0), jnp.where(gamma, self.a / 2, 1.0))
         ig = InverseGamma(jnp.where(invg, -self.p, 1.0), jnp.where(invg, self.b / 2, 1.0))
-        gamma_moments = g.raw_moments(jnp.where(gamma, ks, 0.0))
-        invg_moments = ig.raw_moments(jnp.where(invg, ks, 0.0))
-        boundary = jnp.where(gamma, gamma_moments, jnp.where(invg, invg_moments, jnp.inf))
-        return jnp.where(interior, moments, boundary)
+        return gamma, invg, g, ig
+
+    def _moments(self, ks, *, mean=False):
+        gamma, invg, g, ig = self._boundary_laws()
+        gm = g.mean() if mean else g.raw_moments(jnp.where(gamma, ks, 0.0))
+        im = ig.mean() if mean else ig.raw_moments(jnp.where(invg, ks, 0.0))
+        value = jnp.where(gamma, gm, jnp.where(invg, im, jnp.inf))
+        zero_rate = jnp.where(gamma, self.b, jnp.where(invg, self.a, 0.0))
+        boundary = _boundary_moment(
+            value, jnp.broadcast_to(zero_rate, value.shape), jnp.abs(self.p),
+            jnp.where(gamma, g.beta, ig.beta), jnp.where(gamma, ks, -ks))
+        return jnp.where((self.a > 0) & (self.b > 0), self._interior_moments(ks), boundary)
 
     def var(self) -> jax.Array:
         r"""Return :math:`\mathrm{Var}[X] = E[X^2] - E[X]^2` for finite :math:`E[X^2]`.
 
-        In the interior, :meth:`raw_moments` shares :math:`K_p` across both
-        orders. At :math:`a=0` the variance is :math:`+\infty` for :math:`p\ge -2`.
+        The interior calculation shares :math:`K_p` across both orders.
+        The boundaries use the gamma and inverse-gamma variances directly.
+        At :math:`a=0` the variance is :math:`+\infty` for :math:`p\ge -2`.
         """
-        m1, m2 = self.raw_moments(jnp.array([1.0, 2.0]))
-        return m2 - jnp.where(jnp.isfinite(m2), m1, 0.0) ** 2
+        gamma, invg, g, ig = self._boundary_laws()
+        boundary = jnp.where(gamma, g.var(), jnp.where(invg, ig.var(), jnp.inf))
+        m1, m2 = self._interior_moments(jnp.array([1.0, 2.0]))
+        variance = m2 - jnp.where(jnp.isfinite(m2), m1, 0.0) ** 2
+        return jnp.where((self.a > 0) & (self.b > 0), variance, boundary)
 
     def mode(self) -> jax.Array:
         r"""Mode :math:`x^\star = \exp(w_0)` with :math:`w_0` from ``_gig_log_mode(p-1, a, b)``.

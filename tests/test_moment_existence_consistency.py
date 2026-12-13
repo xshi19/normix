@@ -114,6 +114,46 @@ def test_gig_boundary_moments(law, alpha):
     np.testing.assert_allclose(gig.var(), sub.var(), rtol=1e-12)
 
 
+@pytest.mark.parametrize("p", [1e6, 1e8, 1e10, float(2**53), -1e8])
+def test_gig_boundary_large_shape(p):
+    if p > 0:
+        a = 1.
+        gig = GIG(p, a, 0.)
+        expected = [2 * p / a, 4 * p / a**2]
+    else:
+        b = 3.5
+        gig = GIG(p, 0., b)
+        expected = [b / (2 * (-p - 1)), b**2 / (4 * (-p - 1)**2 * (-p - 2))]
+    np.testing.assert_allclose([gig.mean(), gig.var()], expected, rtol=1e-14, atol=0.)
+
+
+@jax.jit
+def _gig_moments(params):
+    gig = GIG(*params)
+    raw = gig.raw_moments(jnp.array([-0.5, 0., 0.5, 1.]))
+    return jnp.append(raw, gig.mean())
+
+
+@pytest.mark.parametrize("params", [(0., 1.2, 0.8), (-2.5, 0., 3.5), (2.5, 1.7, 0.)])
+def test_gig_moment_gradients(params):
+    r"""Extrapolate the one-sided differences to cancel the leading :math:`\sqrt{h}` error."""
+    params = jnp.array(params)
+    jac = jax.jacrev(_gig_moments)(params)
+    h = 1e-5
+    for i, step in enumerate(h * jnp.eye(3)):
+        if i and params[i] == 0:
+            base = _gig_moments(params)
+            coarse = (_gig_moments(params + step) - base) / h
+            fine = (_gig_moments(params + step / 4) - base) / (h / 4)
+            fd = 2 * fine - coarse
+            p, _, b = params
+            slope = -InverseGamma(-p, b / 2).var() / 2 if i == 1 else 0.5 / (p - 1)
+            np.testing.assert_allclose(jac[-2:, i], slope, rtol=1e-12)
+        else:
+            fd = (_gig_moments(params + step) - _gig_moments(params - step)) / (2 * h)
+        np.testing.assert_allclose(jac[:, i], fd, rtol=1e-4, atol=1e-8)
+
+
 @jax.jit
 @jax.grad
 def _moment_gradient(params):
@@ -123,10 +163,26 @@ def _moment_gradient(params):
 
 
 @pytest.mark.parametrize("params", [(0.0, 1.2, 0.8), (-2.5, 0., 3.), (2.5, 3., 0.)])
-def test_gig_moment_gradients(params):
-    _, a, b = params
+def test_gig_mixed_moment_gradients(params):
     grad = _moment_gradient(jnp.array(params))
-    assert np.isfinite(grad)[[True, a > 0, b > 0]].all()
+    if params[1] == 0:
+        assert np.isneginf(grad[1])
+        assert np.isfinite(grad)[[0, 2]].all()
+    else:
+        assert np.isfinite(grad).all()
+
+
+def test_gig_singular_rate_derivatives():
+    def moments(params):
+        gig = GIG(*params)
+        return gig.mean(), gig.raw_moments(jnp.array([0., 1.])), gig.var()
+
+    params = jnp.array([[1., 2., 0.], [-2., 0., 3.]])
+    mean, raw, var = jax.jit(jax.vmap(jax.jacrev(moments)))(params)
+    np.testing.assert_array_equal(mean, [[1., -0.5, np.inf], [1.5, -np.inf, 0.5]])
+    np.testing.assert_array_equal(raw[:, 0], 0.)
+    np.testing.assert_allclose(raw[:, 1], mean, rtol=1e-12)
+    assert not np.isnan(var).any()
 
 
 def test_inverse_gaussian_moments_at_small_positive_rate():
@@ -136,8 +192,9 @@ def test_inverse_gaussian_moments_at_small_positive_rate():
                                [ig.mean(), ig.var() + ig.mean()**2], rtol=1e-12)
 
 
-@pytest.mark.parametrize("alpha", [2.5, 5.0])
-def test_skewness_derivative_at_zero_drift(alpha):
+def test_skewness_derivative_at_zero_drift():
+    alpha = 5.
+
     def skew(gamma):
         return UnivariateNormalInverseGamma.from_classical(
             mu=0., gamma=gamma, sigma=1.5, alpha=alpha, beta=2.).skewness()
@@ -145,3 +202,14 @@ def test_skewness_derivative_at_zero_drift(alpha):
     y = InverseGamma(alpha, 2.)
     expected = 3 * 1.5 * y.var() / (1.5 * y.mean())**1.5
     np.testing.assert_allclose(jax.grad(skew)(0.), expected, rtol=1e-12)
+
+
+def test_skewness_isolated_at_zero_drift():
+    def skew(gamma):
+        return UnivariateNormalInverseGamma.from_classical(
+            mu=0., gamma=gamma, sigma=1.5, alpha=2.5, beta=2.).skewness()
+
+    assert skew(0.) == 0.
+    assert jax.grad(skew)(0.) == 0.
+    assert np.isposinf(skew(-1e-8))
+    assert np.isposinf(skew(1e-8))

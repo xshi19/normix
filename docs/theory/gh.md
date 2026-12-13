@@ -166,6 +166,10 @@ gamma ($\alpha > 2$). The $t_3$ law has neither moment.
 For $\gamma_i \ne 0$, skewness requires $E[Y^3] < \infty$ and excess
 kurtosis requires $E[Y^4] < \infty$. Under inverse-gamma mixing these
 conditions are $\alpha > 3$ and $\alpha > 4$, respectively.
+If a moment exists only at $\gamma_i=0$, its derivative with respect
+to drift does not exist. For example, when $2<\alpha\le 3$, skewness
+is zero at zero drift and diverges for every nonzero drift. Autodiff
+returns zero for the drift derivative of the symmetric branch.
 
 {meth}`~normix.mixtures.marginal.NormalMixture.skewness` and
 {meth}`~normix.mixtures.marginal.NormalMixture.kurtosis` return these

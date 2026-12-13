@@ -102,8 +102,6 @@ def _normal_mixture_skew_kurt(
     finite = jnp.isfinite(moments)
     _, has_three_halves, has_two, has_three, has_four = finite
     symmetric = gamma == 0.0
-    skew_exists = jnp.where(symmetric, has_three_halves, has_three)
-    kurt_exists = jnp.where(symmetric, has_two, has_four)
 
     m1, _, m2, m3, m4 = jnp.where(finite, moments, 0.0)
     var_y = jnp.where(has_two, m2 - m1 ** 2, 0.0)
@@ -113,13 +111,14 @@ def _normal_mixture_skew_kurt(
 
     g = gamma
     s2 = sigma_diag
-    var_x = jnp.where(skew_exists, m1 * s2 + var_y * g ** 2, 1.0)
-    # Odd in γ: keep the algebra when Var(Y) is finite so autodiff at γ=0
-    # is 3 Σ_ii Var(Y), not a masked 0.
+    var_x = jnp.where(has_three, m1 * s2 + var_y * g ** 2, 1.0)
     mu3_x = g ** 3 * mu3_y + 3.0 * g * s2 * var_y
     mu4_x = g ** 4 * mu4_y + 6.0 * g ** 2 * s2 * e_c2_y + 3.0 * s2 ** 2 * m2
-    skew = jnp.where(skew_exists, mu3_x / var_x ** 1.5, jnp.inf)
-    kurt = jnp.where(kurt_exists, mu4_x / var_x ** 2 - 3.0, jnp.inf)
+    symmetric_kurt = 3.0 * m2 / jnp.where(has_two, m1, 1.0) ** 2 - 3.0
+    skew = jnp.where(has_three, mu3_x / var_x ** 1.5,
+                     jnp.where(symmetric & has_three_halves, 0.0, jnp.inf))
+    kurt = jnp.where(has_four, mu4_x / var_x ** 2 - 3.0,
+                     jnp.where(symmetric & has_two, symmetric_kurt, jnp.inf))
     return skew, kurt
 
 
