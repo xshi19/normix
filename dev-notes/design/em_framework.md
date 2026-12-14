@@ -429,6 +429,23 @@ has the same orbit; the canonical representative there is $\mu_{IG} = 1$.
 VG (Gamma subordinator, $b = 0$) and NInvG (InverseGamma, $a = 0$) are
 already on a degenerate orbit — `'a_eq_b'` is a no-op for those.
 
+#### GH faces (BC6)
+
+**Accepted and recorded 2026-12-13.** Xiang Shi (owner), session-reported, no durable source.
+[BC6](design.md#numerical-boundaries) extends R4 to full and factor GH on exact faces.
+Implementation belongs to B3.
+
+For finite $s>0$, the rescaling $(a,b)\mapsto(a/s,bs)$ preserves each zero.
+No such scale equalizes one positive and one zero rate.
+Return the model unchanged when $a=0$ or $b=0$ on a valid face.
+This matches VG and NInvG. Raising would interrupt EM, which applies the requested regularization every iteration.
+Clipping would change the distribution even at $s=1$.
+
+At `b72bbea8` on 2026-12-13, the identity rescale moved $b=0$ to $10^{-6}$.
+The factor example reimposed `D_FLOOR` on a positive diagonal near $10^{-10}$.
+See `test_gh_face_rescaling` and `test_factor_rescaling` in the [CPU boundary run](../../tests/test_boundary_contract.py).
+Reopen if regularization must report an unattainable target explicitly or the EM call contract changes.
+
 ### 5.3 The `_rescale` / `_build_rescaled` pattern
 
 Each marginal owns the linear-algebra side of the rescale; the

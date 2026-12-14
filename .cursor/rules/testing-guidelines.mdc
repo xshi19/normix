@@ -34,7 +34,7 @@ alwaysApply: false
 - JAX results must match NumPy normix reference at corresponding parameters
 - Use `np.testing.assert_allclose` with explicit tolerances
 - Edge cases: near-degenerate limits, large parameters, boundary of support
-- Avoid exact boundaries (shape=1, x=0) that cause numerical issues
+- Test supported boundaries, approach grids and declared rejection behavior with `tests/contracts/boundary.py`.
 
 ## Backend contracts
 

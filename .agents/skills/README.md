@@ -55,6 +55,7 @@ These directories are maintained in this repository.
 - `how`
 - `interrogate`
 - `no-comments`
+- `normix-boundaries`
 - `normix-formal-verify`
 - `running-tests`
 - `show-me`

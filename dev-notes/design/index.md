@@ -19,6 +19,7 @@
 
 | Question | Where to read |
 |---|---|
+| Which floors and boundary values are valid? | [BC1–BC5 and the F6 transition](exponential_family.md#numerical-boundary-contract-bc1), [GH faces (BC6)](em_framework.md#gh-faces-bc6) |
 | Why weighted quadrature for portfolio risk? | `../../docs/design/quadrature_scenarios.md`; row FIN-5 |
 | Why two classes for each mixture distribution? | `mixtures.md` § 1 |
 | Why is the joint a public exponential family? | `mixtures.md` § 2 |

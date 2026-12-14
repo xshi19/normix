@@ -1,7 +1,7 @@
 # Exponential Family Core
 
 > **Scope.** Why every distribution lives behind one log-partition function,
-> how the triad pattern keeps gradient/Hessian and JAX/CPU evaluation
+> how the triad pattern keeps gradient/Hessian and [JAX](https://docs.jax.dev/en/latest/)/CPU evaluation
 > consistent, and how these primitives plug into the η→θ Bregman solver.
 >
 > **Where things live.** Module hierarchy and the full triad table are in the
@@ -133,7 +133,7 @@ Subordinator bounds on the pytree path:
   The inverse-gamma map does not raise when the inequality fails.
 - Normal-inverse-Gaussian needs $\mathbb{E}[Y] > 0$ and
   $\mathbb{E}[1/Y] > 1/\mathbb{E}[Y]$, so $\lambda > 0$.
-  A smaller inverse moment is clamped at `LOG_EPS`.
+  The current inversion floors the recovered shape at `LOG_EPS`. This path awaits repair (§ 4.3).
 - Generalized hyperbolic needs finite moments with
   $\mathbb{E}[Y] > 0$, $\mathbb{E}[1/Y] > 0$,
   $\mathbb{E}[Y]\,\mathbb{E}[1/Y] > 1$, and
@@ -233,16 +233,30 @@ recipe (when JAXopt breaks): wrap `optax.scale_by_lbfgs` in
 
 ### 4.3 Constraints handling
 
-`jnp.maximum(x, LOG_EPS)` (clamp), not `paramax`. Reasons:
+The boundary contract below describes the target behavior. Some constructors and
+moment calculations still apply floors. The {doc}`numerical checks </development/lint-rules>`
+track the remaining cases during migration.
 
-- The reparametrization we need is 8 lines, fully understandable.
-- EM does not need gradients through the constraints (it parameterises θ
-  in the constrained space, not log-space).
-- No extra dependency.
+- **Preserve inputs.** A floor can make a range of valid rates give the same likelihood and a zero derivative.
+  Public constructors must preserve valid inputs exactly and reject invalid ones.
+  This requires an eager exception or a traced [Equinox](https://docs.kidger.site/equinox/) runtime check.
+  Fitting may impose named model bounds in the M-step and report how often they bind.
+  Round-off tolerances belong only in fitting.
+- **Match the limit and its supported derivatives.** Use the same error budget on both backends.
+  A constant approximation can reproduce the endpoint value while losing a finite slope.
+  With `jnp.where`, supply a safe argument only to the discarded branch.
+- **Classify the original parameters.** For finite parameters outside the normalizable domain,
+  the log-partition is $+\infty$. Normalized moments and Fisher entries are NaN.
+  A nonexistent moment of a valid distribution still gives $+\infty$.
+  Nonfinite parameters give NaN in mathematical kernels.
 
-`jnp.where` is preferred over `lax.cond` whenever possible: it is
-`vmap`-compatible without changing the trace, and the clamping prevents
-NaN gradients without branch divergence.
+The contract assumes float64. A positive rate must be at least $2.2250738585072014\times10^{-308}$.
+Both backends must reject positive subnormal rates. Exact zero remains valid only on supported faces.
+The {doc}`Bessel argument policy <solvers_and_bessel>` is separate.
+
+On the Gamma face of GIG and for Gamma itself, the endpoint convention sets the mode to zero for $0<\alpha\le1$.
+For shape $\alpha>1$ and rate $\beta>0$, the mode is $(\alpha-1)/\beta$ even when it is tiny.
+The current mode routines still have positive lower bounds.
 
 Natural-parameter input is validated, not clamped. `GIG.from_natural`
 raises (via `eqx.error_if`, compatible with `jit`, `vmap`, and `grad`)

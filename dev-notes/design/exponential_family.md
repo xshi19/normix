@@ -165,16 +165,10 @@ recipe (when JAXopt breaks): wrap `optax.scale_by_lbfgs` in
 
 ### 4.3 Constraints handling
 
-`jnp.maximum(x, LOG_EPS)` (clamp), not `paramax`. Reasons:
-
-- The reparametrization we need is 8 lines, fully understandable.
-- EM does not need gradients through the constraints (it parameterises θ
-  in the constrained space, not log-space).
-- No extra dependency.
-
-`jnp.where` is preferred over `lax.cond` whenever possible: it is
-`vmap`-compatible without changing the trace, and the clamping prevents
-NaN gradients without branch divergence.
+F6 originally allowed specified constructor clamps. They avoided a dependency on
+`paramax` and required little code because EM worked in constrained coordinates.
+[BC3](#constructor-constraints-bc3) supersedes that clause for new and migrated paths.
+F7 keeps `jnp.where` for batching. Use a valid dummy input only in a discarded branch.
 
 **Single-branch `lax.cond` — superseded.**
 
@@ -193,6 +187,140 @@ The former clamp hid invalid input; a Python-only check would miss traced input.
 Reopen the tolerance choice only with a failing valid-input regression.
 Tests: `tests/test_gig_expectation_domain.py`, `tests/test_no_host_callbacks.py`,
 and the GH EM regressions.
+
+#### Numerical boundary contract (BC1)
+
+**Accepted** by Xiang Shi (owner), 2026-12-13, session-reported, no durable source.
+Recorded 2026-12-13 for [BC1–BC5](design.md#numerical-boundaries).
+The tests distinguish existing behavior from the repair targets.
+[BC6](em_framework.md#gh-faces-bc6) covers GH rescaling.
+
+**Rule A. Preserve mathematical inputs.** This applies to densities, partitions,
+moments, derivatives, conversions, exact embeddings, rescalings and public quantiles.
+A shared epsilon still changes the law. It also makes the derivative zero below the floor.
+Only three roles justify a reviewed exception.
+
+| Role | Required evidence |
+|---|---|
+| Dummy | Only the discarded branch gets a valid substitute. The selected value and its supported derivatives stay unchanged. |
+| Solver | The guard controls initialization, trial steps, damping, feasibility or stopping. Acceptance checks the original residual. |
+| Model | A named decision and a behavioral test specify where the fitted model or objective changes. |
+
+**Rule B. Derive a continuous handoff.** Prefer a stable reformulation.
+If an expansion is necessary, use the same parameter-dependent switch on both backends.
+Bound the omitted term below $\epsilon_{64}=2^{-52}$ relative to a nonzero target.
+Justify an absolute scale near zeros and for log quantities.
+Recover the analytic endpoint, including infinity.
+
+Test both representable neighbors of the switch against the total error budget.
+The truncation bound alone does not cover floating-point error.
+
+Derive a separate bound for each promised derivative and shifted moment order.
+For GIG with $p=-3$, $b=1$ and $a\downarrow0$, the limiting mean is $1/4$.
+A constant partition loses $\partial_a\psi=-E[Y]/2\to-1/8$.
+Retaining $-a/8$ preserves that slope. This decision leaves the scope of other boundary derivatives unchanged.
+
+**Rule C. Classify before substitution.** Share one domain predicate per family across scalar, batched, JAX and CPU paths.
+For GIG, first check representation (BC2) and finiteness.
+The interior has $a,b>0$. The Gamma face requires $b=0$, $a>0$, $p>0$.
+The inverse-gamma face requires $a=0$, $b>0$, $p<0$.
+
+| State | Kernel result |
+|---|---|
+| Valid interior or face | Evaluate the supplied law or the exact limiting law. A nonexistent moment of a valid law remains $+\infty$ (MD1). |
+| Other finite parameters | $\psi=+\infty$. Normalized moments and Fisher entries are NaN because no probability law exists. |
+| Nonfinite parameters | NaN |
+| Failed inversion | Preserve the failure status or exception under MD2, E17 and S11. |
+
+Assigning infinity to every undefined statistic would conflate a missing law with a missing moment.
+Reopen BC1 if an observable needs a different domain or a demonstrated error bound conflicts with the stated budget.
+
+#### Rate precision (BC2)
+
+F8 remains float64 only. Exact zero is distinct from a positive rate.
+A supported positive rate is at least $2.2250738585072014\times10^{-308}$, the smallest normal float64.
+Reject positive subnormals on JAX and CPU before a comparison can flush them to zero.
+Treating them as a face would change moment existence.
+
+Supporting all bit patterns needs evidence for values and derivatives on both backends.
+Reopen with that evidence. The primitive's [NB-12 saturation test](../../tests/test_bessel_contract.py) stays unchanged.
+
+An underflowing product of normal rates does not justify a face.
+Use separate square roots or log differences where necessary.
+Preserve the original coordinates if halving a rate or shifting a shape loses information.
+
+**Open — how best to support float32 later.** No dtype refactor or change to the x64-off import warning.
+With x64 off, `jax.dtypes.canonicalize_dtype(jnp.float64)` silently returns float32.
+On JAX 0.9.1 CPU (2026-12-13), `jnp.asarray(1e-300)` returned zero.
+Passing `dtype=jnp.float64` explicitly also produced zero with a truncation warning.
+
+At `b72bbea8` on 2026-12-13, `grep -rh --include='*.py' 'float64' normix/ | wc -l`
+counted 369 matching Python lines, including documentation. Adding `-o` counted 378 occurrences.
+The following candidates are **not selected yet**.
+
+- Derive thresholds from `jnp.finfo(dtype).tiny` and `jnp.finfo(dtype).eps`.
+- Fit in float64, then cast the fitted model to float32 for GPU evaluation.
+- Add a float32 CI job.
+
+Revisit with an accuracy budget for each operation and measurements on the intended devices.
+
+#### Constructor constraints (BC3)
+
+BC3 supersedes the clamp clause of [F6](#43-constraints-handling) on 2026-12-13.
+The old constraint stays active for unmigrated code until each repair PR lands.
+EF-06 rejection and existing MD2 and E17 solver failure channels remain in force.
+
+Public constructors preserve every valid value exactly. Invalid arguments raise eagerly or trigger traced `eqx.error_if`.
+Even a relative projection would change a caller's requested model.
+Only fitting may project a round-off violation $x$ with $|x|\le k\epsilon_{64}s$,
+where $s$ is the relevant scale and $k$ a justified multiplier. Reject larger violations.
+
+Apply a named lower bound on fitted parameters only in the M-step. Report how often it binds.
+The factor M-step bounds the residual diagonal by `D_FLOOR` to maintain positivity.
+Reapplying this bound to a rescaled diagonal breaks the determinant constraint.
+See `test_factor_mstep_diagonal_bound` and `test_factor_rescaling` in the [boundary tests](../../tests/test_boundary_contract.py).
+
+E12 remains a separate posterior policy for an exactly zero prior scale.
+See `test_floor_binds_only_for_vg` in the [posterior tests](../../tests/test_posterior_gig.py).
+Reopen with a valid parameter that cannot be preserved or an explicit change to the fitting objective.
+
+#### Gamma mode (BC4)
+
+For shape $\alpha>1$ and rate $\beta>0$, preserve $(\alpha-1)/\beta$ however small.
+For $0<\alpha\le1$ use zero, including on the GIG Gamma face.
+The density peaks at the endpoint in the limiting sense. An undefined open-support maximizer was the alternative.
+A positive grid seed has no statistical meaning here. Reopen if a public mode API requires an attained interior maximum.
+
+#### Boundary review (BC5)
+
+The project owns `.agents/skills/normix-boundaries/SKILL.md`.
+The short pointers in `AGENTS.md` and `REVIEW.md` avoid duplicating the workflow or changing pinned shared skills.
+The [source checker](../../tests/test_lint_contracts.py) catches recurring syntax.
+Independent [boundary tests](../../tests/test_boundary_contract.py) check numerical outcomes.
+Reviewers still need to assess the omitted terms and the domain of each derivative.
+Reopen if a shared skill covers those project-specific judgments.
+
+**Evidence, 2026-12-13.** On `b72bbea8` with these tests, Python 3.12.15, JAX 0.9.1 CPU and float64,
+the scan found 101 sites. Of these, 27 were reviewed safeguards and 74 were legacy findings.
+At $a=10^{-32}$ the half-order GIG mean was about $10^{15}$ instead of $10^{16}$.
+At $a=10^{-28}$ the $p=-3$ partition slope was zero instead of $-1/8$.
+Reproduce with `JAX_PLATFORMS=cpu python -m pytest -p no:xdist tests/test_lint_contracts.py tests/test_boundary_contract.py --runxfail`.
+
+The analytical cases use $10^{-12}$ relative tolerance and zero absolute tolerance for scales.
+The exact faces allow $2\times10^{-15}$ absolute error for log quantities near zero.
+For GIG $p=-1/2$, $b=1$, the CPU relative error against $1/\sqrt a$ was
+$1.5\times10^{-9}$ at $a=10^{-32}$ and $3.83\times10^{-7}$ at $a=10^{-300}$.
+The corresponding budgets are $10^{-8}$ and $10^{-6}$.
+Reproduce with `abs(float(GIG(-.5, a, 1.).expectation_params("cpu")[2]) * a**.5 - 1)` under the same conditions.
+
+**Constants during migration.** Retire `TINY` and general-purpose `LOG_EPS` after migration.
+Keep the public `normix.utils.LOG_EPS` export through the deprecation cycle.
+Name solver log guards by purpose. Separate the GIG partition threshold from moment and derivative switches.
+Split `THETA_FLOOR` into initialization and active-set bounds.
+
+Reserve `GIG_CLAMP_LO/HI` for fit seeds and E17 recovery. Preserve the denominator sign when applying `SAFE_DENOMINATOR`. Check the original denominator.
+Keep the relative torsion policy. Use local interior values for dummy arguments.
+Track renamed safeguards in the checker.
 
 ### 4.4 Module-level functions are forbidden
 

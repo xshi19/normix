@@ -6,13 +6,13 @@
 
 ## Checks
 
-Run from the repository root with uv.
+Run these checks from the repository root.
 
-- Lint the package and tests with `uv run ruff check normix/ tests/`.
-- Run the default suite with `uv run pytest tests/`. It excludes `slow`, `stress`, `integration`, and `gpu`.
-- Build the docs with `uv run make -C docs html`.
+- `uv run ruff check normix/ tests/`
+- `uv run pytest tests/` (excludes `slow`, `stress`, `integration`, and `gpu`)
+- `uv run make -C docs html`
 
-See the [lint rules and numerical checks](docs/development/lint-rules.md) for the contracts each check covers.
+See [check coverage](docs/development/lint-rules.md).
 
 ## Design philosophy
 
@@ -36,6 +36,7 @@ Resolve paths from the repository root and skill-local references from the skill
 | Python code, including tests and scripts | `.cursor/rules/coding-conventions.mdc` |
 | Comment Python, or review comments | `.agents/skills/no-comments/SKILL.md` and, for large diffs, `.codex/agents/comment-sicko.toml` |
 | Add or change tests | `.cursor/rules/testing-guidelines.mdc` |
+| Change a boundary or floor | `.agents/skills/normix-boundaries/SKILL.md`, `dev-notes/design/exponential_family.md` § 4.3 |
 | Run, select, or profile tests | `.agents/skills/running-tests/SKILL.md` |
 | Add a distribution, module, constant, or design decision | `.agents/skills/agent-maintenance/SKILL.md` |
 | Fix a reproducible bug | `.agents/skills/tdd/SKILL.md` |
