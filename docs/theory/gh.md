@@ -131,17 +131,16 @@ E[X] &= \mu + \gamma\,E[Y], \\
 \mathrm{Cov}[X] &= E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top.
 ```
 
-These identities use the moments of $Y$ that they display. When
-$\gamma_i = 0$, the drift terms vanish, so $E[X_i] = \mu_i$ as soon as
-$E[\sqrt{Y}] < \infty$, and $\mathrm{Cov}[X] = E[Y]\,\Sigma$ needs only
-$E[Y] < \infty$. For an inverse-gamma subordinator (the Student-$t$
-case $\nu = 2\alpha$) that is $\alpha > 1/2$ for the mean and
-$\alpha > 1$ for the covariance. When $\gamma_i \ne 0$ the mean needs
-$E[Y]$ and the covariance needs $\mathrm{Var}[Y]$. Cauchy
-($\alpha = 1/2$, $\gamma = 0$) has no mean: the integral is $+\infty$,
-not $\mu$. A gamma subordinator has every positive moment, so
-variance-gamma does not inherit the inverse-gamma table. A zero
-coordinate of $\gamma$ is not multiplied by an infinite moment of $Y$.
+When $\gamma_i = 0$, the mean $E[X_i] = \mu_i$ exists if and only if
+$E[\sqrt{Y}] < \infty$. When $\gamma_i \ne 0$, the mean requires
+$E[Y] < \infty$. Every covariance entry requires $E[Y] < \infty$.
+The term $\gamma_i\gamma_j\,\mathrm{Var}[Y]$ requires finite variance
+only when $\gamma_i\gamma_j \ne 0$.
+
+For inverse-gamma mixing with shape $\alpha$, the symmetric Student-$t$
+law has $\nu=2\alpha$ degrees of freedom. Its mean requires $\nu>1$
+and its covariance requires $\nu>2$. In particular, the Cauchy law
+has no mean. A gamma subordinator has every positive moment.
 
 Conditioning on $Y$ gives the third and fourth central moments. The
 expansion is in the GH note. For coordinate $i$, with
@@ -157,17 +156,25 @@ $m_k = E[Y^k]$ from {eq}`gig-moments` or from the boundary law,
 ```
 
 Skewness is $\mu_3/\sigma^3$ and excess kurtosis is
-$\mu_4/\sigma^4 - 3$. When $\gamma = 0$ the skewness is $0$ and the
-excess kurtosis is $3\,E[Y^2]/E[Y]^2 - 3$, which equals $3/\alpha$ for
-variance-gamma and $3/(\alpha-2)$ for normal-inverse gamma
-($\alpha > 2$). The $t_3$ law (normal-inverse gamma, $\gamma = 0$,
-$\alpha = 1.5$) has no fourth moment, so the excess kurtosis is
-$+\infty$. When $\gamma \ne 0$, the term $\gamma_i^4\mu_4(Y)$ requires
-$E[Y^4] < \infty$ (inverse-gamma shape $\alpha > 4$).
+$\mu_4/\sigma^4 - 3$. For $\gamma_i = 0$, independence gives
+$E[|X_i-\mu_i|^3]=E[Y^{3/2}]\,E[|Z_i|^3]$. Skewness is therefore
+zero exactly when $E[Y^{3/2}] < \infty$. Excess kurtosis requires
+$E[Y^2] < \infty$ and equals $3\,E[Y^2]/E[Y]^2 - 3$. This gives
+$3/\alpha$ for variance-gamma and $3/(\alpha-2)$ for normal-inverse
+gamma ($\alpha > 2$). The $t_3$ law has neither moment.
+
+For $\gamma_i \ne 0$, skewness requires $E[Y^3] < \infty$ and excess
+kurtosis requires $E[Y^4] < \infty$. Under inverse-gamma mixing these
+conditions are $\alpha > 3$ and $\alpha > 4$, respectively.
+If a moment exists only at $\gamma_i=0$, its derivative with respect
+to drift does not exist. For example, when $2<\alpha\le 3$, skewness
+is zero at zero drift and diverges for every nonzero drift. Autodiff
+returns zero for the drift derivative of the symmetric branch.
 
 {meth}`~normix.mixtures.marginal.NormalMixture.skewness` and
 {meth}`~normix.mixtures.marginal.NormalMixture.kurtosis` return these
-values, component-wise for $d > 1$.
+values component-wise. Each moment method returns $+\infty$ for an
+entry whose required moment diverges.
 
 ## Exponential family
 

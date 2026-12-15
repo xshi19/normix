@@ -106,26 +106,30 @@ def _prior_location_moments(mu, gamma, sigma, E_inv_Y, E_Y, half_inv, half_y, *,
             jnp.where(scatter_ok, scatter, jnp.inf))
 
 
-def _checked_normal_params(eta, params, denom, *, schur=None):
+def _checked_normal_params(eta, params, denom, *, schur=None, symmetric=False):
     r"""Validate the input to the normal M-step and return its parameters.
 
     Allow a deficit of :math:`8\epsilon` in the mixing-moment bound
     :math:`E[Y] E[1/Y] \ge 1`. Factor models also require positive Schur
     diagonal entries and a finite determinant of at least ``SAFE_DENOMINATOR``.
+    If :math:`E[Y]=+\infty` forces zero skew, only the location equation
+    remains and the other moments must be finite.
     Invalid concrete inputs raise ValueError. Traced inputs use the runtime
     check in ``equinox.error_if``.
     """
     D = denom if schur is None else 1.0 - eta.E_inv_Y * eta.E_Y
     rtol = 8 * jnp.finfo(jnp.asarray(D).dtype).eps
-    valid = (eta.E_inv_Y > 0) & (eta.E_Y > 0) & jnp.isfinite(D) & (D <= rtol)
+    valid = (eta.E_inv_Y > 0) & (eta.E_Y > 0)
+    valid &= symmetric | (jnp.isfinite(D) & (D <= rtol))
     message = ("Infeasible normal M-step statistics. Expected finite moments and positive "
                "E[Y] and E[1/Y] with product >= 1 up to roundoff.")
     if schur is not None:
         a, c = schur
-        valid &= (a > 0) & (c > 0) & jnp.isfinite(denom) & (denom <= -SAFE_DENOMINATOR)
+        valid &= (a > 0) & jnp.isfinite(a)
+        valid &= symmetric | ((c > 0) & jnp.isfinite(denom) & (denom <= -SAFE_DENOMINATOR))
         message += " Factor statistics also require a nonsingular, positive definite Schur block up to roundoff."
-    for leaf in jax.tree.leaves(eta):
-        valid &= jnp.all(jnp.isfinite(leaf))
+    for name, leaf in vars(eta).items():
+        valid &= jnp.all(jnp.isfinite(leaf)) | (symmetric & (name == "E_Y"))
     if isinstance(valid, jax.core.Tracer):
         return eqx.error_if(params, ~valid, message)
     if not bool(valid):
@@ -291,9 +295,13 @@ def _apply(weight: Weight, eta):
     """
     if callable(weight):
         return weight(eta)
+
+    def scale(w, x):
+        return w * jnp.where((w == 0) & jnp.isinf(x), 0.0, x)
+
     if isinstance(weight, type(eta)):
-        return jax.tree.map(jnp.multiply, weight, eta)
-    return jax.tree.map(lambda x: weight * x, eta)
+        return jax.tree.map(scale, weight, eta)
+    return jax.tree.map(lambda x: scale(weight, x), eta)
 
 
 def affine_combine(

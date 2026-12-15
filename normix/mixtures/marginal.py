@@ -75,73 +75,50 @@ def _normal_mixture_cov(
     E_Y = subordinator.mean()
     Var_Y = subordinator.var()
     gg = jnp.outer(gamma, gamma)
-    scale = jnp.where(
-        jnp.isfinite(E_Y), E_Y * Sigma, jnp.full_like(Sigma, jnp.inf),
-    )
+    finite_mean = jnp.isfinite(E_Y)
+    finite_var = jnp.isfinite(Var_Y)
+    scale = jnp.where(finite_mean, E_Y, 0.0) * Sigma
     # γγᵀ is quadratic: at γ=0 the true derivative is 0. Zero-safe the
     # product only when Var(Y) diverges.
-    drift = jnp.where(
-        jnp.isfinite(Var_Y),
-        Var_Y * gg,
-        jnp.where(gg == 0.0, jnp.zeros_like(gg), jnp.full_like(gg, jnp.inf)),
-    )
-    return scale + drift
+    drift = jnp.where(finite_var, Var_Y, 0.0) * gg
+    return jnp.where(finite_mean & (finite_var | (gg == 0.0)), scale + drift, jnp.inf)
 
 
 def _normal_mixture_skew_kurt(
     gamma: jax.Array,
     sigma_diag: jax.Array,
-    m1: jax.Array,
-    m2: jax.Array,
-    m3: jax.Array,
-    m4: jax.Array,
+    subordinator: Any,
 ) -> tuple[jax.Array, jax.Array]:
     r"""Component-wise skewness and excess kurtosis of a normal variance-mean mixture.
 
     For each coordinate :math:`X_i = \mu_i + \gamma_i Y + \sqrt{Y}\,Z_i` with
     :math:`Z_i\sim\mathcal{N}(0,\Sigma_{ii})` independent of the subordinator
     :math:`Y`, condition on :math:`Y` and take Gaussian central moments.
-    ``m_k`` are the raw moments :math:`E[Y^k]`. Products with a zero
-    :math:`\gamma_i` are not formed, so :math:`0\cdot\infty` cannot appear.
-    Excess kurtosis is :math:`+\infty` unless :math:`E[Y^2]<\infty` (symmetric
-    case) or :math:`E[Y^4]<\infty` (:math:`\gamma_i\neq 0`).
+    For :math:`\gamma_i=0`, skewness and excess kurtosis require finite
+    :math:`E[Y^{3/2}]` and :math:`E[Y^2]`, respectively. For :math:`\gamma_i\ne0`,
+    they require finite :math:`E[Y^3]` and :math:`E[Y^4]`.
     """
-    var_y = m2 - m1 ** 2
+    moments = subordinator.raw_moments(jnp.array([1.0, 1.5, 2.0, 3.0, 4.0]))
+    finite = jnp.isfinite(moments)
+    _, has_three_halves, has_two, has_three, has_four = finite
+    symmetric = gamma == 0.0
+
+    m1, _, m2, m3, m4 = jnp.where(finite, moments, 0.0)
+    var_y = jnp.where(has_two, m2 - m1 ** 2, 0.0)
     mu3_y = m3 - 3.0 * m1 * m2 + 2.0 * m1 ** 3
     mu4_y = m4 - 4.0 * m1 * m3 + 6.0 * m1 ** 2 * m2 - 3.0 * m1 ** 4
     e_c2_y = m3 - 2.0 * m1 * m2 + m1 ** 3  # E[(Y - m1)^2 Y]
 
     g = gamma
     s2 = sigma_diag
-    g_zero = g == 0.0
-    var_x = m1 * s2 + jnp.where(
-        jnp.isfinite(var_y),
-        var_y * g ** 2,
-        jnp.where(g_zero, 0.0, jnp.inf),
-    )
-    # Odd in γ: keep the algebra when Var(Y) is finite so autodiff at γ=0
-    # is 3 Σ_ii Var(Y), not a masked 0.
-    mu3_x = jnp.where(
-        jnp.isfinite(var_y),
-        g ** 3 * mu3_y + 3.0 * g * s2 * var_y,
-        jnp.where(g_zero, 0.0, jnp.inf),
-    )
-    mu4_x = jnp.where(
-        jnp.isfinite(m2),
-        jnp.where(g_zero, 0.0, g ** 4 * mu4_y + 6.0 * g ** 2 * s2 * e_c2_y)
-        + 3.0 * s2 ** 2 * m2,
-        jnp.inf,
-    )
-    std_x = jnp.sqrt(var_x)
-    skew_val = mu3_x / (std_x ** 3)
-    kurt_val = mu4_x / (var_x ** 2) - 3.0
-    skew = jnp.where(
-        jnp.isfinite(m3),
-        skew_val,
-        jnp.where(g_zero, 0.0, jnp.inf),
-    )
-    kurt_exists = jnp.where(g_zero, jnp.isfinite(m2), jnp.isfinite(m4))
-    kurt = jnp.where(kurt_exists, kurt_val, jnp.inf)
+    var_x = jnp.where(has_three, m1 * s2 + var_y * g ** 2, 1.0)
+    mu3_x = g ** 3 * mu3_y + 3.0 * g * s2 * var_y
+    mu4_x = g ** 4 * mu4_y + 6.0 * g ** 2 * s2 * e_c2_y + 3.0 * s2 ** 2 * m2
+    symmetric_kurt = 3.0 * m2 / jnp.where(has_two, m1, 1.0) ** 2 - 3.0
+    skew = jnp.where(has_three, mu3_x / var_x ** 1.5,
+                     jnp.where(symmetric & has_three_halves, 0.0, jnp.inf))
+    kurt = jnp.where(has_four, mu4_x / var_x ** 2 - 3.0,
+                     jnp.where(symmetric & has_two, symmetric_kurt, jnp.inf))
     return skew, kurt
 
 
@@ -185,7 +162,7 @@ class MarginalMixture(eqx.Module):
         :math:`\psi_{\mathrm{post}}`.
 
         ``JointNormalMixture._compute_posterior_expectations``
-        evaluates :math:`\psi_{\mathrm{post}}` from GIG
+        evaluates :math:`\psi_{\mathrm{post}}` from the boundary law or the interior GIG
         :math:`\log 2 + \log K_p(\sqrt{ab}) + \tfrac{p}{2}\log(b/a)`
         (base measure :math:`h\equiv 1`). InverseGaussian stores
         :math:`\tfrac12\log(2\pi)` in its base measure, so the
@@ -602,38 +579,28 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
         j = self._joint
         return _normal_mixture_cov(j.gamma, j.sigma(), j.subordinator())
 
-    def _y_raw_moments_1_to_4(self) -> jax.Array:
-        r"""Subordinator raw moments :math:`(E[Y], E[Y^2], E[Y^3], E[Y^4])`."""
-        return self.subordinator().raw_moments(
-            jnp.array([1.0, 2.0, 3.0, 4.0]))
-
     def skewness(self) -> jax.Array:
         r"""Component-wise skewness :math:`\gamma_1 = \mu_3 / \sigma^3` of :math:`X`.
 
-        Closed form from the normal variance-mean mixture representation and
-        subordinator raw moments; see :doc:`/theory/gh`. Shape ``(d,)``.
-        Requires a finite third moment of the subordinator when
-        :math:`\gamma \ne 0`. Symmetric coordinates return 0.
+        For :math:`\gamma_i=0`, skewness is zero if :math:`E[Y^{3/2}]<\infty`.
+        For :math:`\gamma_i\ne0`, it requires :math:`E[Y^3]<\infty`.
+        Each entry of the ``(d,)`` result is :math:`+\infty` if the required
+        moment diverges. See :doc:`/theory/gh`.
         """
-        m1, m2, m3, m4 = self._y_raw_moments_1_to_4()
         sigma_diag = jnp.sum(self.L_Sigma ** 2, axis=1)
-        skew, _ = _normal_mixture_skew_kurt(
-            self.gamma, sigma_diag, m1, m2, m3, m4)
+        skew, _ = _normal_mixture_skew_kurt(self.gamma, sigma_diag, self.subordinator())
         return skew
 
     def kurtosis(self) -> jax.Array:
         r"""Component-wise excess kurtosis :math:`\gamma_2 = \mu_4/\sigma^4 - 3` of :math:`X`.
 
-        Closed form from the normal variance-mean mixture representation and
-        subordinator raw moments; see :doc:`/theory/gh`. Shape ``(d,)``.
-        Symmetric coordinates need :math:`E[Y^2]<\infty` (NInvG:
-        :math:`\alpha>2`); a nonzero :math:`\gamma_i` needs :math:`E[Y^4]`.
-        Otherwise :math:`+\infty` (e.g. :math:`t_3`).
+        For :math:`\gamma_i=0`, excess kurtosis requires :math:`E[Y^2]<\infty`
+        (:math:`\alpha>2` for inverse-gamma mixing). For :math:`\gamma_i\ne0`,
+        it requires :math:`E[Y^4]<\infty`. Each entry of the ``(d,)`` result is
+        :math:`+\infty` if the required moment diverges. See :doc:`/theory/gh`.
         """
-        m1, m2, m3, m4 = self._y_raw_moments_1_to_4()
         sigma_diag = jnp.sum(self.L_Sigma ** 2, axis=1)
-        _, kurt = _normal_mixture_skew_kurt(
-            self.gamma, sigma_diag, m1, m2, m3, m4)
+        _, kurt = _normal_mixture_skew_kurt(self.gamma, sigma_diag, self.subordinator())
         return kurt
 
     # ------------------------------------------------------------------
@@ -712,7 +679,6 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
     def _e_step_subordinator_cpu(self, X: jax.Array) -> Dict[str, jax.Array]:
         """CPU path: quad forms in JAX (vmapped) + GIG Bessel via scipy."""
         from normix.distributions.generalized_inverse_gaussian import GIG
-        from normix.utils.constants import TINY
 
         j = self._joint
         X = jnp.asarray(X, dtype=jnp.float64)
@@ -725,9 +691,7 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
 
         p_post, a_post, b_post = j._floored_posterior_gig_params(z2_all, w2_all)
 
-        eta, log_k = GIG._expectation_params_batch_cpu(p_post, a_post, b_post)
-        psi_post = GIG._psi_from_log_k(
-            log_k, p_post, a_post, b_post, floor=TINY, xp=jnp)
+        eta, psi_post = GIG._expectation_params_batch_cpu(p_post, a_post, b_post)
 
         return {
             **_unpack_gig_eta(eta),
@@ -822,7 +786,7 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
 
         Updates :math:`\mu, \gamma, \Sigma`; subordinator unchanged.
         """
-        mu_new, gamma_new, L_new = JointNormalMixture._mstep_normal_params(eta)
+        mu_new, gamma_new, L_new = self._joint._mstep_normal_params(eta)
         return self._replace_normal_params(mu_new, gamma_new, L_new)
 
     def m_step_subordinator(

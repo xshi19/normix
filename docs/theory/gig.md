@@ -73,16 +73,26 @@ The ratio is finite for every real $r$, so every moment exists.
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mean`
 and
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.var`
-use this formula, with $\mathrm{Var}[X] = E[X^2] - E[X]^2$.
+use this formula in the interior, with $\mathrm{Var}[X] = E[X^2] - E[X]^2$.
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment`
-returns the same ratio and requires $a, b > 0$.
+and {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moments`
+use the same ratio in the interior. On the boundaries they use the
+gamma and inverse-gamma moments
 
-At a boundary the moment domain changes.
+```{math}
+E[X^r] =
+\begin{cases}
+(2/a)^r\,\Gamma(p+r)/\Gamma(p) & b=0,\ a>0,\ p>0,\ r>-p, \\
+(b/2)^r\,\Gamma(-p-r)/\Gamma(-p) & a=0,\ b>0,\ p<0,\ r<-p.
+\end{cases}
+```
 
-- Gamma, $p > 0$ and $b \to 0$: $E[X^r] < \infty$ if and only if
-  $r > -p$.
-- Inverse gamma, $p < 0$ and $a \to 0$: $E[X^r] < \infty$ if and only
-  if $r < -p$.
+For all other orders on these boundaries the moment is $+\infty$.
+On each boundary, `mean()` and `var()` evaluate the closed forms directly.
+For $b=0$, the mean is $2p/a$ and the variance is $4p/a^2$.
+For $a=0$, the mean is $b/[2(-p-1)]$ when $p<-1$, and the variance is
+$b^2/[4(-p-1)^2(-p-2)]$ when $p<-2$. Each returns $+\infty$ when its
+condition fails.
 
 The tail expansion that produces these domains is in the GIG note.
 
@@ -118,7 +128,7 @@ $p = \theta_1 + 1$, $b = -2\theta_2$, $a = -2\theta_3$.
 with $p$, $a$, and $b$ as above. This display is the interior formula.
 On a gamma or inverse-gamma boundary, $\psi$ is the log-partition of that
 boundary law. The expectation parameter
-$\eta = \nabla\psi(\theta) = E[t(X)]$ is
+$\eta = \nabla\psi(\theta) = E[t(X)]$ in the interior is
 
 ```{math}
 :label: gig-expectation-params
@@ -134,6 +144,42 @@ The order derivative is not an elementary expression. Its equality with
 $\partial\psi/\partial\theta_1$ is derived in the GIG note.
 {meth}`~normix.exponential_family.ExponentialFamily.expectation_params`
 returns $(\eta_1, \eta_2, \eta_3)$ in that order.
+
+(gig-boundary-expectations)=
+### Boundary expectations
+
+For $Z\sim\mathrm{Gamma}(h,r)$ with shape $h>0$ and rate $r>0$, let
+$\psi_0$ denote the digamma function. Then
+
+```{math}
+\ell = E[\log Z] = \psi_0(h)-\log r,\qquad
+m = E[Z] = h/r,\qquad
+u = E[Z^{-1}] =
+\begin{cases}
+r/(h-1) & h>1, \\
++\infty & h\le 1.
+\end{cases}
+```
+
+For $b=0$, take $(h,r)=(p,a/2)$. Then $X=Z$ and $\eta=(\ell,u,m)$.
+For $a=0$, take $(h,r)=(-p,b/2)$. Then $X=1/Z$ and $\eta=(-\ell,m,u)$.
+Both laws have GIG log-partition $\log\Gamma(h)-h\log r$.
+These formulas apply to scalar and batched expectation parameters on both
+backends. Outside the parameter domain, every entry of $\eta$ is $+\infty$.
+
+The derivative of a raw moment with respect to the zero rate is one-sided.
+Write $X^k=Z^q$ and let $c$ denote that rate. For $b=0$, take $(q,c)=(k,b)$.
+For $a=0$, take $(q,c)=(-k,a)$. In both cases, increasing $c$ multiplies
+the unnormalized density by $\exp[-c/(2Z)]$. For $h>1$ and $h+q>1$,
+
+```{math}
+\left.\frac{\partial E[X^k]}{\partial c}\right|_{c=0^+}
+= -\frac12\operatorname{Cov}(Z^q,Z^{-1})
+= \frac{r q\,E[Z^q]}{2(h-1)(h+q-1)}.
+```
+
+The zeroth moment is constant. For a finite moment with $q\ne0$, the
+derivative diverges with the sign of $q$ if either condition fails.
 
 ## Likelihood
 
