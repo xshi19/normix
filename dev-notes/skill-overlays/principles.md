@@ -29,10 +29,10 @@ Do not add mutable model state, `_fitted` flags, or Python control flow on trace
 
 ## Validation and root causes
 
-Validate at `from_classical` and `from_natural`, following row F6's specified clamps and rejections.
+Validate at public constructors under [BC3](../design/exponential_family.md#constructor-constraints-bc3). Preserve every supported parameter.
 Trust those parameters inside pure math kernels; do not repeat validation deep in call chains.
 An output clamp can hide a wrong Bessel formula.
-Keep constructor clamps required by F6 distinct from such workarounds.
+F6's specified clamps remain active only for unmigrated code.
 For GIG, F6 also requires rejecting positive natural rate coordinates with `eqx.error_if` (EF-06).
 
 For solver hangs, distinguish compilation, dispatch, and solver progress before blaming iteration limits.

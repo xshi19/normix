@@ -30,7 +30,7 @@ When it applies, paste the docs build, a figure or `benchmarks/compare.py` delta
 
 For numerics, paste `asv continuous` from `asv_bench/README.md` (`Bessel|GIGFromExpectation`, factor 1.5). The hosted path-filtered job is CPU-only. A local run may include CUDA on Linux. That line checks speed, not correctness.
 
-At a boundary, use SciPy or `tests/data/bessel_reference.json`. `test_regularization_preserves_log_prob` only checks that a rescale leaves `log_prob` unchanged. The same file also checks the determinant target.
+For boundary changes, follow `.agents/skills/normix-boundaries/SKILL.md`. Require independent references and backend agreement in `tests/test_boundary_contract.py`. Check both marginal density and target constraints after rescaling.
 
 Finite output can hide a shared bug or a skipped marker. In Docs, external links are advisory. `Docs (full re-execution)` fails a broken link before the release site deploys.
 

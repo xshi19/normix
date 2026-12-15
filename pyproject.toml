@@ -112,6 +112,7 @@ addopts = [
 markers = [
     "smoke: small API-level tests that should always be fast",
     "contract: essential mathematical/API invariants",
+    "boundary: distribution endpoints, approach grids and backend agreement",
     "slow: tests with noticeably high runtime",
     "stress: high-iteration, large-sample, or broad numerical stress tests",
     "integration: larger workflow or real-data validation tests",
