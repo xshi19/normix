@@ -1052,6 +1052,11 @@ visible directly. NIG, where <span class="math notranslate nohighlight">\(a = \l
 has the same orbit; the canonical representative there is <span class="math notranslate nohighlight">\(\mu_{IG} = 1\)</span>.
 VG (Gamma subordinator, <span class="math notranslate nohighlight">\(b = 0\)</span>) and NInvG (InverseGamma, <span class="math notranslate nohighlight">\(a = 0\)</span>) are
 already on a degenerate orbit — <code class="docutils literal notranslate"><span class="pre">'a_eq_b'</span></code> is a no-op for those.</p>
+<p>For GH with <span class="math notranslate nohighlight">\(a,b&gt;0\)</span>, the scale is <span class="math notranslate nohighlight">\(s=\sqrt{a/b}\)</span>.
+If exactly one rate is zero, no finite positive <span class="math notranslate nohighlight">\(s\)</span> makes <span class="math notranslate nohighlight">\(a/s=bs\)</span>.
+The intended rule for full and factor GH is to leave these faces unchanged.
+This lets EM apply the same regularization every iteration.
+Until the GH repair lands, rescaling can clip a zero rate to a positive value.</p>
 </section>
 <section id="the-rescale-build-rescaled-pattern">
 <h3>5.3 The <code class="docutils literal notranslate"><span class="pre">_rescale</span></code> / <code class="docutils literal notranslate"><span class="pre">_build_rescaled</span></code> pattern<a class="headerlink" href="#the-rescale-build-rescaled-pattern" title="Link to this heading">#</a></h3>

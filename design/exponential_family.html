@@ -507,7 +507,7 @@
 <h1>Exponential Family Core<a class="headerlink" href="#exponential-family-core" title="Link to this heading">#</a></h1>
 <blockquote>
 <div><p><strong>Scope.</strong> Why every distribution lives behind one log-partition function,
-how the triad pattern keeps gradient/Hessian and JAX/CPU evaluation
+how the triad pattern keeps gradient/Hessian and <a class="reference external" href="https://docs.jax.dev/en/latest/">JAX</a>/CPU evaluation
 consistent, and how these primitives plug into the η→θ Bregman solver.</p>
 <p><strong>Where things live.</strong> Module hierarchy and the full triad table are in the
 <a class="reference internal" href="../api/index.html"><span class="doc">API Reference</span></a>. This file records the rationale.</p>
@@ -644,7 +644,7 @@ That is Jensen’s inequality for the Gamma law of <span class="math notranslate
 The inverse-gamma map does not raise when the inequality fails.</p></li>
 <li><p>Normal-inverse-Gaussian needs <span class="math notranslate nohighlight">\(\mathbb{E}[Y] &gt; 0\)</span> and
 <span class="math notranslate nohighlight">\(\mathbb{E}[1/Y] &gt; 1/\mathbb{E}[Y]\)</span>, so <span class="math notranslate nohighlight">\(\lambda &gt; 0\)</span>.
-A smaller inverse moment is clamped at <code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code>.</p></li>
+The current inversion floors the recovered shape at <code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code>. This path awaits repair (§ 4.3).</p></li>
 <li><p>Generalized hyperbolic needs finite moments with
 <span class="math notranslate nohighlight">\(\mathbb{E}[Y] &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\mathbb{E}[1/Y] &gt; 0\)</span>,
 <span class="math notranslate nohighlight">\(\mathbb{E}[Y]\,\mathbb{E}[1/Y] &gt; 1\)</span>, and
@@ -810,16 +810,29 @@ recipe (when JAXopt breaks): wrap <code class="docutils literal notranslate"><sp
 </section>
 <section id="constraints-handling">
 <h3>4.3 Constraints handling<a class="headerlink" href="#constraints-handling" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">jnp.maximum(x,</span> <span class="pre">LOG_EPS)</span></code> (clamp), not <code class="docutils literal notranslate"><span class="pre">paramax</span></code>. Reasons:</p>
+<p>The boundary contract below describes the target behavior. Some constructors and
+moment calculations still apply floors. The <a class="reference internal" href="../development/lint-rules.html"><span class="doc">numerical checks</span></a>
+track the remaining cases during migration.</p>
 <ul class="simple">
-<li><p>The reparametrization we need is 8 lines, fully understandable.</p></li>
-<li><p>EM does not need gradients through the constraints (it parameterises θ
-in the constrained space, not log-space).</p></li>
-<li><p>No extra dependency.</p></li>
+<li><p><strong>Preserve inputs.</strong> A floor can make a range of valid rates give the same likelihood and a zero derivative.
+Public constructors must preserve valid inputs exactly and reject invalid ones.
+This requires an eager exception or a traced <a class="reference external" href="https://docs.kidger.site/equinox/">Equinox</a> runtime check.
+Fitting may impose named model bounds in the M-step and report how often they bind.
+Round-off tolerances belong only in fitting.</p></li>
+<li><p><strong>Match the limit and its supported derivatives.</strong> Use the same error budget on both backends.
+A constant approximation can reproduce the endpoint value while losing a finite slope.
+With <code class="docutils literal notranslate"><span class="pre">jnp.where</span></code>, supply a safe argument only to the discarded branch.</p></li>
+<li><p><strong>Classify the original parameters.</strong> For finite parameters outside the normalizable domain,
+the log-partition is <span class="math notranslate nohighlight">\(+\infty\)</span>. Normalized moments and Fisher entries are NaN.
+A nonexistent moment of a valid distribution still gives <span class="math notranslate nohighlight">\(+\infty\)</span>.
+Nonfinite parameters give NaN in mathematical kernels.</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">jnp.where</span></code> is preferred over <code class="docutils literal notranslate"><span class="pre">lax.cond</span></code> whenever possible: it is
-<code class="docutils literal notranslate"><span class="pre">vmap</span></code>-compatible without changing the trace, and the clamping prevents
-NaN gradients without branch divergence.</p>
+<p>The contract assumes float64. A positive rate must be at least <span class="math notranslate nohighlight">\(2.2250738585072014\times10^{-308}\)</span>.
+Both backends must reject positive subnormal rates. Exact zero remains valid only on supported faces.
+The <a class="reference internal" href="solvers_and_bessel.html"><span class="doc">Bessel argument policy</span></a> is separate.</p>
+<p>On the Gamma face of GIG and for Gamma itself, the endpoint convention sets the mode to zero for <span class="math notranslate nohighlight">\(0&lt;\alpha\le1\)</span>.
+For shape <span class="math notranslate nohighlight">\(\alpha&gt;1\)</span> and rate <span class="math notranslate nohighlight">\(\beta&gt;0\)</span>, the mode is <span class="math notranslate nohighlight">\((\alpha-1)/\beta\)</span> even when it is tiny.
+The current mode routines still have positive lower bounds.</p>
 <p>Natural-parameter input is validated, not clamped. <code class="docutils literal notranslate"><span class="pre">GIG.from_natural</span></code>
 raises (via <code class="docutils literal notranslate"><span class="pre">eqx.error_if</span></code>, compatible with <code class="docutils literal notranslate"><span class="pre">jit</span></code>, <code class="docutils literal notranslate"><span class="pre">vmap</span></code>, and <code class="docutils literal notranslate"><span class="pre">grad</span></code>)
 when a rate coordinate <code class="docutils literal notranslate"><span class="pre">theta[1]</span></code> or <code class="docutils literal notranslate"><span class="pre">theta[2]</span></code> is positive; zero is still

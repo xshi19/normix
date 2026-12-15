@@ -472,11 +472,12 @@
             <nav aria-label="Page">
                 <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-a-ruff-finding">Reading a Ruff finding</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#four-numerical-checks">Four numerical checks</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#five-numerical-checks">Five numerical checks</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bessel-functions-in-production">Bessel functions in production</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#an-exponential-times-a-normal-probability">An exponential times a normal probability</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#precision-in-standalone-examples">Precision in standalone examples</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#derivatives-on-every-solver-attempt">Derivatives on every solver attempt</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#parameter-floors">Parameter floors</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#which-project-instructions-have-a-check">Which project instructions have a check?</a></li>
@@ -572,8 +573,8 @@ to discard unexpected exceptions while trying other starts.
 <a class="reference external" href="https://github.com/xshi19/normix/commit/15a90ab34ac352a936c7258281bf8a08bbe35954">Joint import cleanup</a>
 and <a class="reference external" href="https://github.com/xshi19/normix/commit/7c5deac890c9d63db7e85137c9cde7753fbcffa7">GH exception repair in #173</a>.</p>
 </section>
-<section id="four-numerical-checks">
-<h2>Four numerical checks<a class="headerlink" href="#four-numerical-checks" title="Link to this heading">#</a></h2>
+<section id="five-numerical-checks">
+<h2>Five numerical checks<a class="headerlink" href="#five-numerical-checks" title="Link to this heading">#</a></h2>
 <section id="bessel-functions-in-production">
 <h3>Bessel functions in production<a class="headerlink" href="#bessel-functions-in-production" title="Link to this heading">#</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">scipy.special.kv</span></code> returns a Bessel value and <code class="docutils literal notranslate"><span class="pre">kve</span></code> returns a scaled
@@ -637,6 +638,59 @@ inspects every call in the loop. A separate test forces a retry through the
 public entry point and compares the actual functions by identity.
 <a class="reference external" href="https://github.com/xshi19/normix/commit/7c5deac890c9d63db7e85137c9cde7753fbcffa7">Final retry fix in #173</a>.</p>
 </section>
+<section id="parameter-floors">
+<h3>Parameter floors<a class="headerlink" href="#parameter-floors" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">test_no_unreviewed_parameter_floors</span></code> reads the Python syntax tree of each file under <code class="docutils literal notranslate"><span class="pre">normix/</span></code>.
+It checks the <a class="reference internal" href="../design/exponential_family.html"><span class="doc">boundary contract</span></a>.
+Replacing a small positive rate by a constant can change a moment by orders of magnitude.
+Both backends can agree on the wrong value.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Finding</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>NF001</p></td>
+<td><p>Select <code class="docutils literal notranslate"><span class="pre">TINY</span></code> or <code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code> in a conditional expression or opposite assignment branches.</p></td>
+</tr>
+<tr class="row-odd"><td><p>NF002</p></td>
+<td><p>Declare a <code class="docutils literal notranslate"><span class="pre">floor</span></code> parameter, pass <code class="docutils literal notranslate"><span class="pre">floor=</span></code> or pass a generic epsilon directly to a function.</p></td>
+</tr>
+<tr class="row-even"><td><p>NF003</p></td>
+<td><p>Clamp with <code class="docutils literal notranslate"><span class="pre">maximum</span></code>, <code class="docutils literal notranslate"><span class="pre">minimum</span></code>, <code class="docutils literal notranslate"><span class="pre">clip</span></code>, <code class="docutils literal notranslate"><span class="pre">max</span></code> or <code class="docutils literal notranslate"><span class="pre">min</span></code> using a protected bound or its alias.</p></td>
+</tr>
+<tr class="row-odd"><td><p>NF004</p></td>
+<td><p>Add a generic epsilon on either side of <code class="docutils literal notranslate"><span class="pre">+</span></code>, including inside a logarithm or denominator.</p></td>
+</tr>
+<tr class="row-even"><td><p>NF005</p></td>
+<td><p>Test a parameter for zero or nonpositivity and floor it in the same scope. This takes precedence over NF003.</p></td>
+</tr>
+<tr class="row-odd"><td><p>NF006</p></td>
+<td><p>Compare with a generic epsilon, for example <code class="docutils literal notranslate"><span class="pre">total</span> <span class="pre">&gt;</span> <span class="pre">LOG_EPS</span></code>, which excludes small positive totals.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Generic epsilons include the literals <code class="docutils literal notranslate"><span class="pre">1e-30</span></code> and <code class="docutils literal notranslate"><span class="pre">1e-300</span></code>.
+The protected bounds also include <code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_LO</span></code>, <code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_HI</span></code>, <code class="docutils literal notranslate"><span class="pre">THETA_FLOOR</span></code>,
+<code class="docutils literal notranslate"><span class="pre">B_POST_FLOOR</span></code>, <code class="docutils literal notranslate"><span class="pre">SAFE_DENOMINATOR</span></code> and <code class="docutils literal notranslate"><span class="pre">D_FLOOR</span></code>. Update the checker when renaming a safeguard.
+Use a valid dummy such as <code class="docutils literal notranslate"><span class="pre">1.0</span></code> only for a discarded branch. Test the selected value and derivative.</p>
+<p>The baseline in <code class="docutils literal notranslate"><span class="pre">tests/test_lint_contracts.py</span></code> matches the relative path, qualified function,
+rule and normalized expression. It counts occurrences. Moving an expression to a different line is harmless.
+Copying it, moving it to another function or leaving a stale entry fails the check.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">PERMITTED_FLOORS</span></code> freezes reviewed solver, model and dummy exceptions with a reason or decision.
+Each model exception needs a named policy and a behavioral test.
+For example, E12 permits the posterior floor only for a zero prior scale.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LEGACY_FLOORS</span></code> can only shrink. Remove the matching entry with each repair.
+Add an independent regression test. Never exempt a whole file or function.</p></li>
+</ul>
+<p>Syntax alone cannot establish that a limit or derivative is accurate.
+Use <code class="docutils literal notranslate"><span class="pre">tests/contracts/boundary.py</span></code> for approach grids, exact endpoints and independent references.
+Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span> <span class="pre">tests/</span> <span class="pre">-m</span> <span class="pre">&quot;contract</span> <span class="pre">and</span> <span class="pre">boundary&quot;</span></code> for the focused checks.
+A strict expected failure that starts passing requires removal of its marker.</p>
+</section>
 </section>
 <section id="which-project-instructions-have-a-check">
 <h2>Which project instructions have a check?<a class="headerlink" href="#which-project-instructions-have-a-check" title="Link to this heading">#</a></h2>
@@ -659,37 +713,40 @@ of judgment. “Partial” means that specific cases have a test.
 <tr class="row-even"><td><p>Use log-space arithmetic at extreme parameters</p></td>
 <td><p>Pytest checks the scaled normal CDF expression. Numerical tests cover particular tail values.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Use float64 for distribution calculations</p></td>
+<tr class="row-odd"><td><p>Preserve distribution boundaries</p></td>
+<td><p>NF001–NF006 check floor sites. The default suite includes the <code class="docutils literal notranslate"><span class="pre">boundary</span></code> tests for values, derivatives and backend agreement.</p></td>
+</tr>
+<tr class="row-even"><td><p>Use float64 for distribution calculations</p></td>
 <td><p>Pytest checks the order and value of the precision setting in standalone doctests.</p></td>
 </tr>
-<tr class="row-even"><td><p>Keep solver derivatives in natural parameter space</p></td>
+<tr class="row-odd"><td><p>Keep solver derivatives in natural parameter space</p></td>
 <td><p>Pytest checks callback forwarding on every retry. Solver tests check the coordinate transformation numerically.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Preserve numerical failures and honor solver status (E17)</p></td>
+<tr class="row-even"><td><p>Preserve numerical failures and honor solver status (E17)</p></td>
 <td><p>Lint: BLE001, S110 and S112. Pytest exercises recovery and propagation through actual solver calls.</p></td>
 </tr>
-<tr class="row-even"><td><p>Write specific tests and run the default suite before committing</p></td>
+<tr class="row-odd"><td><p>Write specific tests and run the default suite before committing</p></td>
 <td><p>Lint: B017 checks broad exception assertions. Pytest enforces strict markers and excludes slow, stress, integration and GPU tests by default. CI runs the default suite.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Remove debug prints and annotate public methods</p></td>
+<tr class="row-even"><td><p>Remove debug prints and annotate public methods</p></td>
 <td><p>None for complete coverage. T20 is disabled and CI does not run mypy. F821 catches unresolved annotation names.</p></td>
 </tr>
-<tr class="row-even"><td><p>Keep comments accurate and prose clear (unslop)</p></td>
+<tr class="row-odd"><td><p>Keep comments accurate and prose clear (unslop)</p></td>
 <td><p>None for meaning, clarity or mathematical accuracy.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Preserve parameter conversions, derivatives, special cases, immutable updates and single-observation APIs</p></td>
+<tr class="row-even"><td><p>Preserve parameter conversions, derivatives, special cases, immutable updates and single-observation APIs</p></td>
 <td><p>Partial pytest coverage through distribution, solver, marginal API and transformation tests. The <a class="reference internal" href="../user_guide/capabilities.html"><span class="doc">capability matrix</span></a> specifies which backends support compilation.</p></td>
 </tr>
-<tr class="row-even"><td><p>Respect published documentation boundaries and build the tutorials</p></td>
+<tr class="row-odd"><td><p>Respect published documentation boundaries and build the tutorials</p></td>
 <td><p>Docs CI runs <code class="docutils literal notranslate"><span class="pre">check_doc_links.sh</span></code> and builds Sphinx with warnings as errors. Its routine external link check is advisory. Scratch notebooks have no equivalent gate.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Verify mathematical claims and review numerical changes</p></td>
+<tr class="row-even"><td><p>Verify mathematical claims and review numerical changes</p></td>
 <td><p>Partial pytest coverage for numerical properties, formal coverage records and host callbacks. Mutation testing and external review are separate activities.</p></td>
 </tr>
-<tr class="row-even"><td><p>Keep plans, architecture, rules and skills current. Follow design, reading and review workflows.</p></td>
+<tr class="row-odd"><td><p>Keep plans, architecture, rules and skills current. Follow design, reading and review workflows.</p></td>
 <td><p>None for completeness, documentation freshness or whether a review happened. The final tree also cannot establish that a regression test was run before the fix.</p></td>
 </tr>
-<tr class="row-odd"><td><p>Use conventional commits and the release workflow</p></td>
+<tr class="row-even"><td><p>Use conventional commits and the release workflow</p></td>
 <td><p>Release automation consumes commit history. There is no mandatory local commit-message check.</p></td>
 </tr>
 </tbody>
@@ -737,11 +794,12 @@ of judgment. “Partial” means that specific cases have a test.
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-a-ruff-finding">Reading a Ruff finding</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#four-numerical-checks">Four numerical checks</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#five-numerical-checks">Five numerical checks</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bessel-functions-in-production">Bessel functions in production</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#an-exponential-times-a-normal-probability">An exponential times a normal probability</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#precision-in-standalone-examples">Precision in standalone examples</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#derivatives-on-every-solver-attempt">Derivatives on every solver attempt</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#parameter-floors">Parameter floors</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#which-project-instructions-have-a-check">Which project instructions have a check?</a></li>
