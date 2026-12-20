@@ -512,7 +512,7 @@ class JointNormalMixture(_JointLocationScaleMixture):
         from normix.distributions.generalized_inverse_gaussian import GIG
         _z, _w, z2, w2, zw = self._quad_forms(x)
         p_post, a_post, b_post = self._floored_posterior_gig_params(z2, w2)
-        eta, psi_post = GIG._eta_psi_from_pab_jax(p_post, a_post, b_post)
+        eta, psi_post = GIG._log_partition_and_grad(p_post, a_post, b_post)
         return {
             **_unpack_gig_eta(eta),
             'psi_post': psi_post,
@@ -550,7 +550,7 @@ class JointNormalMixture(_JointLocationScaleMixture):
         is applied by ``_floored_posterior_gig_params``.
         """
         gig = self.subordinator().to_gig()
-        return gig.p - self.d / 2.0, gig.a + w2, gig.b + z2
+        return gig._posterior_parameters(self.d, z2, w2)
 
     def _floored_posterior_gig_params(self, z2: jax.Array, w2: jax.Array):
         r"""E-step entry point: ``_posterior_gig_params`` with

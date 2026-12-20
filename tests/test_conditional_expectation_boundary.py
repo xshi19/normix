@@ -89,8 +89,8 @@ def test_gig_off_domain(xp):
     p = np.array([0., 1., -1., 1., -1.])
     a = np.array([1., 0., 1., -1., 1.])
     b = np.array([0., 1., 0., 1., -1.])
-    eta, psi = GIG._eta_psi_from_pab(p, a, b, xp)
-    assert np.isposinf(eta).all()
+    eta, psi = GIG._statistics(p, a, b, xp)
+    assert np.isnan(eta).all()
     assert np.isposinf(psi).all()
 
 

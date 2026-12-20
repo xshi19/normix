@@ -28,7 +28,6 @@ from normix import (
     UnivariateVarianceGamma,
     VarianceGamma,
 )
-from normix.distributions.generalized_inverse_gaussian import _log_gig_partition
 from normix.utils.bessel import _log_kve
 from normix.utils.rvs import build_pinv_table
 
@@ -146,7 +145,7 @@ def test_divergent_gig_partitions():
     p = jnp.array([-1., 0., 1., 2., -1.])
     a = jnp.array([1., 1., 0., 1., -0.1])
     b = jnp.array([0., 0., 1., -0.1, 2.])
-    assert np.isposinf(jax.jit(jax.vmap(_log_gig_partition))(p, a, b)).all()
+    assert np.isposinf(jax.jit(jax.vmap(lambda p, a, b: GIG(p, a, b).log_partition()))(p, a, b)).all()
 
 
 @pytest.mark.contract

@@ -105,8 +105,9 @@ def kl_divergence_from_eta(
         \qquad
         A = \max(-\Delta\theta^\top v,\, 0)
 
-    The product :math:`m A` is masked when :math:`A = 0` so that an infinite
-    moment with a zero chord coefficient stays finite (no :math:`0\cdot\infty`).
+    At :math:`A = 0`, retain the coefficient derivative for finite
+    nonzero moments. Mask infinite moments and zero residuals whose
+    rate derivative may diverge.
 
     Parameters
     ----------
@@ -119,9 +120,10 @@ def kl_divergence_from_eta(
         ``ExponentialFamily._divergence_eta``).
     """
     dtheta = theta_q - theta_p
-    A = jnp.maximum(-jnp.dot(dtheta, v), 0.0)
+    coefficient = -jnp.dot(dtheta, v)
+    active = (jnp.isfinite(m) & (m != 0.)) | (coefficient > 0.)
     finite = psi(theta_q) - psi(theta_p) - jnp.dot(dtheta, eta_fin)
-    return finite + jnp.where(A > 0.0, m * A, jnp.zeros((), dtype=finite.dtype))
+    return finite + jnp.where(active, m, 0.) * coefficient
 
 
 # ------------------------------------------------------------------

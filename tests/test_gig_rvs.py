@@ -14,12 +14,7 @@ from numpy.testing import assert_allclose
 from scipy import stats
 
 from normix.distributions.gamma import Gamma
-from normix.distributions.generalized_inverse_gaussian import (
-    GIG,
-    _gig_log_mode,
-    _gig_tdr_propose,
-    _gig_tdr_setup,
-)
+from normix.distributions.generalized_inverse_gaussian import GIG
 from normix.distributions.inverse_gamma import InverseGamma
 
 pytestmark = pytest.mark.contract
@@ -97,7 +92,7 @@ class TestGIGLogMode:
         z = math.sqrt(a * b)
         s = 0.5 * (math.log(b) - math.log(a))
         w0 = s + math.asinh(p / z)
-        assert_allclose(float(_gig_log_mode(p, a, b)), w0, rtol=1e-12)
+        assert_allclose(float(GIG._gig_log_mode(p, a, b)), w0, rtol=1e-12)
 
     def test_pinv_finite(self):
         draws = np.asarray(
@@ -190,7 +185,7 @@ class TestGIGLogMode:
         import normix.distributions.generalized_inverse_gaussian as gig_mod
         monkeypatch.setattr(gig_mod, "_GIG_TDR_MAX_ROUNDS", 0)
         draws = np.asarray(
-            gig_mod._gig_rvs_tdr(
+            GIG._gig_rvs_tdr(
                 jax.random.PRNGKey(0),
                 jnp.float64(0.0), jnp.float64(1.0), jnp.float64(1.0),
                 8,
@@ -203,10 +198,10 @@ class TestGIGLogMode:
 class TestGIGTDRAcceptance:
     @pytest.mark.parametrize("p,a,b", _ACCEPT_GRID)
     def test_acceptance_at_least_one_over_e(self, p, a, b):
-        env = _gig_tdr_setup(
+        env = GIG._gig_tdr_setup(
             jnp.float64(p), jnp.float64(a), jnp.float64(b),
         )
-        _, accept = _gig_tdr_propose(jax.random.PRNGKey(0), env, 4000)
+        _, accept = GIG._gig_tdr_propose(jax.random.PRNGKey(0), env, 4000)
         rate = float(np.mean(np.asarray(accept)))
         assert rate >= math.exp(-1.0) - 0.03, (
             f"acceptance {rate:.3f} < 1/e at GIG({p},{a},{b})"

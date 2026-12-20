@@ -186,8 +186,6 @@ def test_posterior_gig_named_moments(name, factor, backend):
     X = _data_with_mode(seed=3)[:2]
     if backend == "cpu":
         actual = model._e_step_subordinator_cpu(X)
-    elif factor:
-        actual = model._e_step_subordinator_jax(X)
     else:
         actual = model._e_step_subordinator(X)
     for i, x in enumerate(X):

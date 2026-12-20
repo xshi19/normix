@@ -282,7 +282,7 @@ class FactorNormalMixture(MarginalMixture):
         floor lives in ``_floored_posterior_gig_params``.
         """
         gig = self._subordinator.to_gig()
-        return gig.p - self.d / 2.0, gig.a + w2, gig.b + z2
+        return gig._posterior_parameters(self.d, z2, w2)
 
     def _floored_posterior_gig_params(
         self, z2: jax.Array, w2: jax.Array,
@@ -323,7 +323,7 @@ class FactorNormalMixture(MarginalMixture):
         from normix.distributions.generalized_inverse_gaussian import GIG
         z2, w2, zw = self._quad_forms(x)
         p_post, a_post, b_post = self._floored_posterior_gig_params(z2, w2)
-        eta, psi_post = GIG._eta_psi_from_pab_jax(p_post, a_post, b_post)
+        eta, psi_post = GIG._log_partition_and_grad(p_post, a_post, b_post)
         return {
             **_unpack_gig_eta(eta),
             'psi_post': psi_post,
@@ -354,13 +354,13 @@ class FactorNormalMixture(MarginalMixture):
         if backend == 'cpu':
             sub_exp = self._e_step_subordinator_cpu(X)
         elif backend == 'jax':
-            sub_exp = self._e_step_subordinator_jax(X)
+            sub_exp = self._e_step_subordinator(X)
         else:
             raise ValueError(f"unknown backend {backend!r}")
         eta, log_lik = self._aggregate_stats(X, sub_exp, sample_weight)
         return EStepResult(eta=eta, log_lik=log_lik)
 
-    def _e_step_subordinator_jax(self, X: jax.Array) -> Dict[str, jax.Array]:
+    def _e_step_subordinator(self, X: jax.Array) -> Dict[str, jax.Array]:
         return jax.vmap(self._conditional_expectations)(X)
 
     def _e_step_subordinator_cpu(self, X: jax.Array) -> Dict[str, jax.Array]:

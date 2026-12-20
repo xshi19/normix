@@ -14,7 +14,7 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
+from normix.distributions.generalized_inverse_gaussian import GIG
 from normix.exponential_family import ExponentialFamily
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
@@ -162,7 +162,7 @@ class VarianceGamma(NormalMixture):
         j = self._joint
         _, _, q, w2, zw = j._quad_forms(x)
         log_h = -0.5 * (j.d * jnp.log(2.0 * jnp.pi) + j.log_det_sigma()) + zw
-        return log_h + _log_gig_partition_ratio(j.alpha, 2.0 * j.beta, 0.0, j.d, q, w2)
+        return log_h + GIG._mixture_log_partition_diff(j.alpha, 2.0 * j.beta, 0.0, j.d, q, w2)
 
     @classmethod
     def _joint_class(cls):
@@ -290,7 +290,7 @@ class FactorVarianceGamma(FactorNormalMixture):
         x = jnp.asarray(x, dtype=jnp.float64)
         q, w2, zw = self._quad_forms(x)
         log_h = -0.5 * (self.d * jnp.log(2.0 * jnp.pi) + self._log_det_sigma()) + zw
-        return log_h + _log_gig_partition_ratio(self.alpha, 2.0 * self.beta, 0.0, self.d, q, w2)
+        return log_h + GIG._mixture_log_partition_diff(self.alpha, 2.0 * self.beta, 0.0, self.d, q, w2)
 
     @classmethod
     def _subordinator_from_eta(cls, eta, *, theta0=None, **kwargs):
