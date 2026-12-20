@@ -73,11 +73,11 @@ the class as `@classmethod` or `@staticmethod`.
 |---|---|---|---|
 | F1 | Base module | `eqx.Module` (not Flax NNX) | Immutable matches math; no mutable state |
 | F2 | Parametrizations | One class, three constructors | `from_classical`, `from_natural`, `from_expectation` — see `exponential_family.md` |
-| F3 | Autodiff | `jax.grad` on `_log_partition_from_theta` | Single source of truth. Extends to `log_kv` (S10): frozen quadrature, no `custom_jvp`. Supersedes the GIG ratio plus finite-difference $\partial_p$ gradient (`ee8cf8b`, on the closed [PR #23](https://github.com/xshi19/normix/pull/23) commit list and on master). [PR #113](https://github.com/xshi19/normix/pull/113) replaced it with one `log_kv_moments` image. `jax.grad` through `jnp.where` still fails as $a\to 0$. `exponential_family.md` § 2.3. |
+| F3 | Autodiff | Default to `jax.grad` on `_log_partition_from_theta`. Preserve forward and reverse differentiation under [BC7](exponential_family.md#autodiff-at-distribution-boundaries-bc7). | S10 keeps frozen quadrature for `log_kv` without a `custom_jvp`. [PR #113](https://github.com/xshi19/normix/pull/113) replaced the GIG ratio and finite-difference gradient from [PR #23](https://github.com/xshi19/normix/pull/23) with one `log_kv_moments` evaluation. See `exponential_family.md` § 2.3. |
 | F4 | Triad classmethods | `_grad_log_partition`, `_hessian_log_partition`, plus CPU triad | `exponential_family.md` § 2 |
 | F5 | Unbatched core | `log_prob(x)` for single obs | Clean; batch via `jax.vmap` |
 | F6 | Constraints | Constructor clamps where specified. **Clamp clause superseded by [BC3](exponential_family.md#constructor-constraints-bc3)** on 2026-12-13 by Xiang Shi (owner, session-reported, no durable source). Applies only to unmigrated code until its repair lands. | EF-06 remains active. GIG `from_natural` rejects positive natural rate coordinates with `eqx.error_if`. [Original rationale](exponential_family.md#43-constraints-handling) |
-| F7 | `jnp.where` over `lax.cond` in log-partition | `jnp.where` | Compatible with `vmap`. Guard the discarded input for autodiff (BC1). `exponential_family.md` § 4.3. |
+| F7 | `jnp.where` over `lax.cond` in log-partition | `jnp.where` | Compatible with `vmap`. Guard discarded inputs (BC1). The selected formula must preserve the supported derivatives under [BC7](exponential_family.md#autodiff-at-distribution-boundaries-bc7). |
 | F8 | Precision | float64 throughout | Bessel and EM convergence require it. See [BC2](exponential_family.md#rate-precision-bc2). |
 | F9 | Numerical constants | Centralised in `utils/constants.py` | No scattered magic numbers |
 | F10 | Module-level functions | **forbidden**; classmethods or staticmethods | Keeps the interface on the class |
@@ -86,6 +86,7 @@ the class as `@classmethod` or `@staticmethod`.
 ### Numerical boundaries
 
 Xiang Shi (owner) authorized BC1–BC6 on 2026-12-13 (session-reported, no durable source).
+The owner authorized BC7 on 2026-12-19 (session-reported, no durable source).
 Enforcement starts with the baseline. The repair PRs migrate existing implementations.
 
 | # | Decision | Choice | Why / Detail |
@@ -96,6 +97,7 @@ Enforcement starts with the baseline. The repair PRs migrate existing implementa
 | BC4 | Gamma mode | Return zero by endpoint convention for $0<\alpha\le1$, including the GIG Gamma face. | [Mode and grid seeds](exponential_family.md#gamma-mode-bc4) |
 | BC5 | Boundary review | One normix-owned `normix-boundaries` skill with pointers in `AGENTS.md` and `REVIEW.md`. | [Enforcement and review](exponential_family.md#boundary-review-bc5) |
 | BC6 | GH `regularize_a_eq_b` | Extend R4 on exact faces. Return the model unchanged when one rate is zero. Implementation pending B3. | [Rescaling on faces](em_framework.md#gh-faces-bc6) |
+| BC7 | Boundary autodiff | Preserve tangential and inward derivatives in the original coordinates. Check both differentiation modes through each supported order. | [Autodiff at distribution boundaries](exponential_family.md#autodiff-at-distribution-boundaries-bc7) |
 
 ### Moment and density-power domains
 
