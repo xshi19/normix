@@ -218,7 +218,7 @@ The truncation bound alone does not cover floating-point error.
 Derive a separate bound for each promised derivative and shifted moment order.
 For GIG with $p=-3$, $b=1$ and $a\downarrow0$, the limiting mean is $1/4$.
 A constant partition loses $\partial_a\psi=-E[Y]/2\to-1/8$.
-Retaining $-a/8$ preserves that slope. This decision leaves the scope of other boundary derivatives unchanged.
+Retaining $-a/8$ preserves that slope. [BC7](#autodiff-at-distribution-boundaries-bc7) specifies the derivative contract.
 
 **Rule C. Classify before substitution.** Share one domain predicate per family across scalar, batched, JAX and CPU paths.
 For GIG, first check representation (BC2) and finiteness.
@@ -321,6 +321,51 @@ Split `THETA_FLOOR` into initialization and active-set bounds.
 Reserve `GIG_CLAMP_LO/HI` for fit seeds and E17 recovery. Preserve the denominator sign when applying `SAFE_DENOMINATOR`. Check the original denominator.
 Keep the relative torsion policy. Use local interior values for dummy arguments.
 Track renamed safeguards in the checker.
+
+#### Autodiff at distribution boundaries (BC7)
+
+**Accepted** on 2026-12-19 under [BC7](design.md#numerical-boundaries).
+For each boundary-sensitive observable, specify its domain, derivative coordinates, supported orders and existence conditions.
+At GIG $p=4$, $a=2$, $b=0$, the Gamma partition gives the right value but drops $\partial_b\psi=-E[1/Y]/2=-1/6$.
+The [boundary tests](../../tests/test_boundary_contract.py) track this gap on both faces.
+
+**BC7.1. Exact faces.** Preserve the supplied parameters.
+Return derivatives along each valid face and inward one-sided derivatives normal to it wherever they exist.
+Use a limiting expression only if it preserves every supported derivative.
+
+**BC7.2. Transformations.** Where derivatives are finite, scalar and low-dimensional distribution formulas must support
+`jax.jvp`, `jax.jacfwd`, `jax.grad` on scalar projections and `jax.jacrev`.
+For supported second derivatives, require `jax.hessian` and both orders of nested forward and reverse differentiation.
+Check the same results under `jit` and `vmap`.
+
+**BC7.3. Derivative rules.** Prefer ordinary JAX operations and stable analytical formulas.
+If differentiating the numerical algorithm loses accuracy, attach a `custom_jvp` to the smallest shared mathematical primitive.
+S10 still governs the Bessel kernel.
+A `custom_vjp` requires an explicit reverse-only API decision and regression tests for the lost transformations.
+
+**BC7.4. Linearity.** A custom JVP must be linear in its tangent inputs so JAX can transpose it.
+Select branches using primals or static symbolic zeros only. Never branch on numerical tangent or cotangent values.
+
+**BC7.5. Singular derivatives.** Distinguish finite derivatives, signed divergent inward limits and undefined derivatives.
+Preserve finite coordinates and restricted derivatives even beside divergent moments.
+Document where a transformation lacks a finite linearization. Give analytical directional limits for divergent derivatives and preserve their signs.
+Never replace a divergent derivative by zero. BC1 still governs invalid laws.
+
+**BC7.6. Higher orders.** Each derivative rule must itself support differentiation through the promised order.
+For finite natural-coordinate derivatives, verify $\nabla\psi=\eta$ and $D\eta=\nabla^2\psi=\operatorname{Cov}(T)$ for the sufficient statistic $T$.
+Check Hessian symmetry and backend agreement. Check derived observables against higher cumulants or analytical identities.
+
+**BC7.7. Error bounds and tests.** Apply BC1's separate error budgets to each derivative order, shifted moment and formula transition.
+Use independent references at exact faces, on strictly positive approach grids, at both neighbors of switches and at moment thresholds.
+Include scalar, batched and compiled differentiation.
+
+**BC7.8. Separate domains.** Document derivative domains separately for restricted families' ambient moments (JEF-1), nonexistent moments (MD1),
+support discontinuities, quantiles, sampling, model constraints and implicit inversion.
+Keep S11's NaN derivatives for failed, singular or active-bound inversions.
+
+**BC7.9. Optimization coordinates.** An unconstrained parameterization may keep an optimizer in the interior.
+The public domain and derivative requirements in the original coordinates remain unchanged.
+Reopen BC7 if a public observable needs a different derivative domain or transformation guarantee.
 
 ### 4.4 Module-level functions are forbidden
 

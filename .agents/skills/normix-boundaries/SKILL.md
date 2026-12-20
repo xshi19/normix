@@ -29,3 +29,17 @@ A constant limiting partition can lose a finite slope.
 - Use `tests/contracts/boundary.py` for exact faces, approach grids, moment poles and rejection cases.
 - Compare both backends with independent references. Check finite derivatives against analytical identities.
 - Check mixture embeddings, marginal density and rescaling targets. Report missing accelerator evidence separately.
+
+### Autodiff checks
+
+- Apply BC7 before changing a boundary formula or approximation switch.
+- Identify the coordinates and derivative order each caller needs. A variance derivative can require a third cumulant.
+- Distinguish tangential derivatives, inward normal derivatives, signed divergence and undefined limits.
+- Check the selected formula's derivatives even when every discarded branch has safe inputs.
+- If direct differentiation loses accuracy, use a shared `custom_jvp` on the smallest mathematical primitive.
+- Keep the tangent rule linear. Never branch on numerical tangent or cotangent values.
+- Reject unreviewed `custom_vjp` rules in distribution mathematics (NF007).
+- Check `jvp`, `jacfwd`, `grad`, `jacrev` and supported nested derivatives under `jit` and `vmap`.
+- Test finite projections beside divergent moments. Check absent inputs and numerical zero tangents separately.
+- Compare against analytical identities and independent one-sided references over a range of inward steps.
+- Preserve analytical specializations, native JAX execution, CPU value agreement and S11 inversion semantics.

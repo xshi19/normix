@@ -207,11 +207,16 @@ _EPS = {"LOG_EPS", "TINY"}
 _BOUNDS = _EPS | {"GIG_CLAMP_LO", "GIG_CLAMP_HI", "THETA_FLOOR",
                   "B_POST_FLOOR", "SAFE_DENOMINATOR", "D_FLOOR"}
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+_ASSIGNMENTS = (ast.Assign, ast.AnnAssign, ast.NamedExpr)
 
 
 def _scope_nodes(scope):
-    """Walk one lexical scope, leaving child scopes intact."""
+    """Walk one scope, visiting each right side before its assignment binds names."""
     for node in ast.iter_child_nodes(scope):
+        if isinstance(node, _ASSIGNMENTS):
+            yield from _scope_nodes(node)
+            yield node
+            continue
         yield node
         if not isinstance(node, _SCOPES):
             yield from _scope_nodes(node)
@@ -269,7 +274,7 @@ def _floor_call(node, names, zero):
 
 def _bindings(node):
     """Yield simple local bindings, including annotated assignments."""
-    if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+    if isinstance(node, _ASSIGNMENTS):
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for target in targets:
             if isinstance(target, ast.Name) and node.value is not None:
@@ -304,7 +309,7 @@ def _floor_sites(tree):
                     rule, expr = "NF002", ast.Name(id="floor")
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
                 _bind_import(node, names)
-            elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+            elif isinstance(node, _ASSIGNMENTS):
                 for name, value in _bindings(node):
                     names[name] = "floor" if split(value) else key(value)
             elif isinstance(node, ast.If):
@@ -348,6 +353,8 @@ _FACTOR = "normix/mixtures/factor.py"
 _JOINT = "normix/mixtures/joint.py"
 _MARGINAL = "normix/mixtures/marginal.py"
 _GAMMAINC = "normix/utils/gammainc.py"
+_BESSEL = "normix/utils/bessel.py"
+_STUDENT = "normix/distributions/student_t.py"
 
 PERMITTED_FLOORS = {
     _site(_GAMMA, "_newton_digamma.body", "NF003",
@@ -500,19 +507,25 @@ LEGACY_FLOORS = Counter([
 ])
 
 
-def _floor_diagnostics(sources, permitted, legacy):
+def _source_diagnostics(sources, scan, baseline, label, advice):
     """Consume one exception per occurrence and report both sides of a mismatch."""
-    remaining = Counter(permitted.keys()) + legacy
+    remaining = baseline.copy()
     for path, tree in sources:
-        for scope, line, rule, expression in _floor_sites(tree):
+        for scope, line, rule, expression in scan(path, tree):
             site = _site(path, scope, rule, expression)
             if remaining[site]:
                 remaining[site] -= 1
             else:
-                yield (f"{path}:{line}: {scope} {rule} {expression} — preserve the input "
-                       "or review a solver, model or discarded-branch guard")
+                yield f"{path}:{line}: {scope} {rule} {expression} — {advice}"
     for path, scope, rule, expression in remaining.elements():
-        yield f"{path}: {scope} {rule} stale floor entry — remove {expression}"
+        yield f"{path}: {scope} {rule} stale {label} entry — remove {expression}"
+
+
+def _floor_diagnostics(sources, permitted, legacy):
+    return _source_diagnostics(
+        sources, lambda path, tree: _floor_sites(tree), Counter(permitted.keys()) + legacy,
+        "floor", "preserve the input or review a solver, model or discarded-branch guard",
+    )
 
 
 def test_no_unreviewed_parameter_floors():
@@ -564,6 +577,15 @@ def test_parameter_floor_examples(source, rules):
     assert [rule for _, _, rule, _ in sites] == rules
 
 
+def test_floor_alias_self_reassignment():
+    """The right side still sees the previous value of the floor alias."""
+    source = """guard = LOG_EPS
+guard = xp.maximum(a, guard)
+xp.maximum(b, guard)
+"""
+    assert list(_floor_sites(ast.parse(source))) == [("", 2, "NF003", "xp.maximum(a, guard)")]
+
+
 def test_e12_floor_exception():
     """Allow the reviewed posterior expression once, in its original method only."""
     source = """import jax.numpy as jnp
@@ -584,3 +606,196 @@ class JointNormalMixture:
         findings = list(_floor_diagnostics([(_JOINT, ast.parse(changed))], reviewed, Counter()))
         assert len(findings) == 2
         assert "stale" in findings[1]
+
+
+PERMITTED_CUSTOM_VJP = {}
+
+
+def _custom_vjp_sites(path, tree):
+    """Resolve reverse-only decorators and calls in distribution mathematics."""
+    if not (path.startswith(("normix/distributions/", "normix/mixtures/", "normix/utils/"))
+            or path in {"normix/exponential_family.py", "normix/divergences.py"}):
+        return
+
+    def scan(node, parents, names):
+        decorators = getattr(node, "decorator_list", ())
+        if isinstance(node, _SCOPES):
+            name = getattr(node, "name", "<lambda>")
+            parents = (*parents, name)
+            for decorator in decorators:
+                if _name(decorator, names) == "jax.custom_vjp":
+                    yield ".".join(parents), decorator.lineno, "NF007", ast.unparse(decorator)
+                yield from scan(decorator, parents, names)
+            names.pop(name, None)
+            names = names.copy()
+        elif isinstance(node, ast.arg):
+            names.pop(node.arg, None)
+        elif isinstance(node, ast.Call):
+            target = _name(node.func, names)
+            if target == "functools.partial" and node.args:
+                target = _name(node.args[0], names)
+            if target == "jax.custom_vjp":
+                yield ".".join(parents), node.lineno, "NF007", ast.unparse(node)
+        _bind_import(node, names)
+        for child in ast.iter_child_nodes(node):
+            if child not in decorators:
+                yield from scan(child, parents, names)
+        for name, value in _bindings(node):
+            names[name] = _name(value, names)
+
+    yield from scan(tree, (), {"jax": "jax", "custom_vjp": "jax.custom_vjp",
+                               "partial": "functools.partial", "functools": "functools"})
+
+
+def test_no_unreviewed_custom_vjp():
+    """Each reverse-only exception needs a decision, a limitation and a regression test."""
+    assert all(decision and limitation and test
+               for decision, limitation, test in PERMITTED_CUSTOM_VJP.values())
+    findings = list(_source_diagnostics(
+        _production_sources(), _custom_vjp_sites, Counter(PERMITTED_CUSTOM_VJP.keys()),
+        "custom_vjp", "use ordinary JAX operations or a transposable custom_jvp (BC7)",
+    ))
+    assert not findings, "\n".join(findings)
+
+
+@pytest.mark.parametrize("source", [
+    "import jax\n@jax.custom_vjp\ndef f(x): return x",
+    "from jax import custom_vjp\n@custom_vjp\ndef f(x): return x",
+    "from functools import partial\n@partial(jax.custom_vjp, nondiff_argnums=(1,))\ndef f(x, n): return x",
+    "import jax as j\nimport functools as ft\n"
+    "@ft.partial(j.custom_vjp)\ndef f(x): return x",
+    "from jax import custom_vjp as reverse\n@reverse\ndef f(x): return x",
+    "from functools import partial as bind\nfrom jax import custom_vjp as reverse\n"
+    "@bind(reverse, nondiff_argnums=(1,))\ndef f(x, n): return x",
+    "import jax\nf = jax.custom_vjp(f)",
+    "from jax import custom_vjp as reverse\nf = reverse(f)",
+    "def wrap(f):\n    import jax as j\n    return j.custom_vjp(f)",
+])
+def test_custom_vjp_examples(source):
+    """Catch decorators, partial applications and direct calls through aliases."""
+    for path in (_GIG, _FACTOR, _BESSEL, "normix/exponential_family.py", "normix/divergences.py"):
+        assert [rule for _, _, rule, _ in _custom_vjp_sites(path, ast.parse(source))] == ["NF007"]
+
+
+def test_custom_vjp_scope():
+    """Ignore other APIs, local shadowing and unrelated modules."""
+    source = """import jax
+from other import custom_vjp
+@jax.custom_jvp
+def f(x): return x
+@custom_vjp
+def g(x): return x
+def wrap(jax): return jax.custom_vjp(f)
+"""
+    assert not list(_custom_vjp_sites(_GIG, ast.parse(source)))
+    assert not list(_custom_vjp_sites(_SOLVERS, ast.parse("import jax\nf = jax.custom_vjp(f)")))
+
+
+LEGACY_NAMES = Counter([
+    _site(_GIG, "GeneralizedInverseGaussian", "NM001", "_eta_psi_from_pab_jax"),
+    _site(_SOLVERS, "", "NM001", "_multistart_jax"),
+    _site(_FACTOR, "FactorNormalMixture", "NM001", "_e_step_subordinator_jax"),
+    _site(_BESSEL, "", "NM001", "_is_jax"),
+    _site(_BESSEL, "", "NM001", "_log_kv_quad_jax"),
+    _site(_BESSEL, "", "NM001", "_moments_jax"),
+    _site(_GAMMA, "", "NM003", "_reject_inadmissible_gamma_eta"),
+    _site(_GAMMA, "", "NM003", "_newton_digamma"),
+    _site(_GAMMA, "", "NM003", "_newton_digamma_cpu"),
+    _site(_GH, "", "NM003", "_gig_or_previous"),
+    _site(_GH, "", "NM003", "_cpu_gig_or_previous"),
+    _site(_GH, "", "NM003", "_update_gig"),
+    _site(_GIG, "", "NM003", "_gig_degeneracy_flags"),
+    _site(_GIG, "", "NM003", "_log_gig_partition"),
+    _site(_GIG, "", "NM003", "_log_gig_partition_ratio"),
+    _site(_GIG, "", "NM003", "_gig_log_mode"),
+    _site(_GIG, "", "NM003", "_gig_psi"),
+    _site(_GIG, "", "NM003", "_gig_dpsi"),
+    _site(_GIG, "", "NM003", "_gig_tdr_root"),
+    _site(_GIG, "", "NM003", "_gig_tdr_setup"),
+    _site(_GIG, "", "NM003", "_gig_tdr_propose"),
+    _site(_GIG, "", "NM003", "_gig_rvs_boundary"),
+    _site(_GIG, "", "NM003", "_gig_rvs_tdr"),
+    _site(_GIG, "", "NM003", "_gig_rvs_devroye"),
+    _site(_STUDENT, "", "NM003", "_digamma_gap"),
+    _site(_STUDENT, "", "NM003", "_reciprocal_gap"),
+    _site(_STUDENT, "", "NM003", "_log_distance"),
+    _site(_STUDENT, "", "NM003", "_check_nu_bounds"),
+    _site(_STUDENT, "", "NM003", "_check_nu_method"),
+    _site(_STUDENT, "", "NM003", "_check_symmetric"),
+    _site(_STUDENT, "", "NM003", "_solve_nu"),
+    _site(_STUDENT, "", "NM003", "_nu_from_eta"),
+    _site(_STUDENT, "", "NM003", "_normal_params"),
+    _site(_STUDENT, "", "NM003", "_observations"),
+    _site(_STUDENT, "", "NM003", "_beta_fraction"),
+    _site(_STUDENT, "", "NM003", "_log_cosh"),
+    _site(_STUDENT, "", "NM003", "_arcsinh_ratio"),
+    _site(_STUDENT, "", "NM003", "_scaled_sinh"),
+    _site(_STUDENT, "", "NM003", "_student_tail"),
+    _site(_GIG, "GeneralizedInverseGaussian", "NM004", "_eta_psi_from_pab_jax"),
+])
+
+
+def _naming_sites(path, tree):
+    """Check each definition in its enclosing class or function."""
+    distribution = path.startswith("normix/distributions/")
+
+    def scan(scope, parents):
+        for node in _scope_nodes(scope):
+            if not isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            name = node.name
+            if not isinstance(node, ast.ClassDef):
+                owner = ".".join(parents)
+                if name.endswith("_jax"):
+                    yield owner, node.lineno, "NM001", name
+                if name.endswith("_impl"):
+                    yield owner, node.lineno, "NM002", name
+                if distribution and not parents:
+                    yield owner, node.lineno, "NM003", name
+                tokens = f"_{name}_"
+                if distribution and ("_pab_" in tokens or "_eta_psi_" in tokens):
+                    yield owner, node.lineno, "NM004", name
+            yield from scan(node, (*parents, name))
+
+    yield from scan(tree, ())
+
+
+def test_naming_contracts():
+    """Reject new violations and require removal of each obsolete entry."""
+    findings = list(_source_diagnostics(
+        _production_sources(), _naming_sites, LEGACY_NAMES,
+        "naming", "use a descriptive name and keep distribution behavior on the class",
+    ))
+    assert not findings, "\n".join(findings)
+
+
+@pytest.mark.parametrize(("path", "source", "rules"), [
+    (_SOLVERS, "def solve_jax(): pass", ["NM001"]),
+    (_FACTOR, "class Model:\n    def fit_impl(self): pass", ["NM002"]),
+    (_GAMMA, "def moment(): pass", ["NM003"]),
+    (_GIG, "class Law:\n    def from_pab(self): pass", ["NM004"]),
+    (_GIG, "class Law:\n    def eta_psi(self): pass", ["NM004"]),
+    (_GIG, "class Law:\n    def beta_psi(self): pass", []),
+    (_GIG, "async def _eta_psi_from_pab_jax(): pass", ["NM001", "NM003", "NM004"]),
+    (_GIG, "class Law:\n    def moment_cpu(self):\n        def local(): pass", []),
+    (_BESSEL, "def _eta_psi_cpu(): pass", []),
+])
+def test_naming_examples(path, source, rules):
+    """Check suffixes package-wide and distribution names in their own scope."""
+    assert [rule for _, _, rule, _ in _naming_sites(path, ast.parse(source))] == rules
+
+
+@pytest.mark.parametrize(("scan", "source"), [
+    (_custom_vjp_sites, "import jax\nf = jax.custom_vjp(f)"),
+    (_naming_sites, "def moment(): pass"),
+])
+def test_source_baseline_counts(scan, source):
+    """A single exception cannot cover a duplicate or survive a deletion."""
+    tree = ast.parse(source)
+    (scope, _, rule, expression), = scan(_GIG, tree)
+    baseline = Counter([_site(_GIG, scope, rule, expression)])
+    sources = [(_GIG, tree)]
+    assert not list(_source_diagnostics(sources, scan, baseline, "test", ""))
+    assert len(list(_source_diagnostics(sources * 2, scan, baseline, "test", ""))) == 1
+    stale, = _source_diagnostics([], scan, baseline, "test", "")
+    assert "stale" in stale

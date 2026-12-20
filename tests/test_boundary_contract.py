@@ -4,14 +4,18 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from scipy.special import digamma, gammaln, kve
+from scipy.integrate import quad_vec
+from scipy.special import digamma, gammaln, kve, polygamma
 
 from normix import (
     GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture,
     Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
 )
 from normix.utils.constants import D_FLOOR
-from tests.contracts.boundary import APPROACH_GRID, BoundaryCase, check_boundary
+from tests.contracts.boundary import (
+    APPROACH_GRID, BoundaryADCase, BoundaryCase, assert_boundary_rate_limit, check_boundary,
+    check_boundary_autodiff,
+)
 
 
 def _neighbors(x):
@@ -336,3 +340,180 @@ def test_factor_rescaling():
     np.testing.assert_allclose(result.log_det_sigma(), 0., rtol=0., atol=1e-13)
     np.testing.assert_allclose(result.log_prob(jnp.zeros(2)), model.log_prob(jnp.zeros(2)),
                                rtol=1e-12, atol=1e-12)
+
+
+def _check_natural_derivatives(family, points, oracle):
+    """Compare both triads and natural-coordinate AD with independent statistics."""
+    def partition(theta):
+        return family.from_natural(theta).log_partition()
+
+    def expectation(theta):
+        return family.from_natural(theta).expectation_params()
+
+    def eta(theta):
+        return oracle(theta)[0]
+
+    def fisher(theta):
+        return oracle(theta)[1]
+
+    for theta in points:
+        model = family.from_natural(theta)
+        for backend in ("jax", "cpu"):
+            np.testing.assert_allclose(model.expectation_params(backend), eta(theta), rtol=1e-10, atol=1e-12)
+            np.testing.assert_allclose(model.fisher_information(backend), fisher(theta), rtol=1e-10, atol=1e-12)
+    check_boundary_autodiff(BoundaryADCase(
+        f"{family.__name__} partition", partition, points, eta, hessian=fisher,
+    ))
+    check_boundary_autodiff(BoundaryADCase(
+        f"{family.__name__} expectations", expectation, points, fisher,
+        directions=(np.arange(1., points.shape[1] + 1.),),
+        projections=(np.linspace(-1., 1., points.shape[1]),),
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family", [Gamma, InverseGamma])
+def test_restricted_face_autodiff(family):
+    """Restricted derivatives stay finite even when an ambient moment diverges."""
+    inverse = family is InverseGamma
+
+    def oracle(theta):
+        alpha, beta = (-theta[1] - 1., theta[0]) if inverse else (theta[0] + 1., -theta[1])
+        eta = np.array([digamma(alpha) - np.log(beta), alpha / beta])
+        fisher = np.array([[polygamma(1, alpha), 1. / beta], [1. / beta, alpha / beta**2]])
+        return (-eta[::-1], fisher[::-1, ::-1]) if inverse else (eta, fisher)
+
+    points = np.stack([family(alpha, 1.5).natural_params() for alpha in (.5, 1., 4.)])
+    _check_natural_derivatives(family, points, oracle)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_interior_autodiff():
+    r"""Integrate the sufficient statistics in log space at :math:`a=b=2`."""
+    def statistics(p):
+        def integrand(t):
+            terms = np.array([1., t, np.exp(-t), np.exp(t)])
+            return np.outer(terms, terms) * np.exp(p * t - 2. * np.cosh(t))
+
+        moments, _ = quad_vec(integrand, -6., 6., epsabs=1e-14, epsrel=1e-13)
+        moments /= moments[0, 0]
+        eta = moments[0, 1:]
+        return eta, moments[1:, 1:] - np.outer(eta, eta)
+
+    reference = {p - 1.: statistics(p) for p in (-.5, 0., .5)}
+    points = np.array([[order, -1., -1.] for order in reference])
+    _check_natural_derivatives(GIG, points, lambda theta: reference[theta[0]])
+
+
+def _gig_face_derivatives(p):
+    r"""Transform the unit-rate Gamma statistics from :math:`\theta` to :math:`(p,a,b)`."""
+    shape = abs(p)
+    reciprocal = 1. / (shape - 1.)
+    eta = np.array([digamma(shape), reciprocal, shape])
+    fisher = np.array([
+        [polygamma(1, shape), -reciprocal**2, 1.],
+        [-reciprocal**2, reciprocal**2 / (shape - 2.), -reciprocal],
+        [1., -reciprocal, shape],
+    ])
+    if p < 0.:
+        invert = np.array([[-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+        eta = invert @ eta
+        fisher = invert @ fisher @ invert.T
+    coordinates = np.array([[1., 0., 0.], [0., 0., -.5], [0., -.5, 0.]])
+    return eta @ coordinates, fisher @ coordinates
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("p", [4., -4.], ids=["gamma", "inverse-gamma"])
+@pytest.mark.parametrize("observable", ["log_partition", "expectation_params", "mean", "log_prob"])
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="PR #204: GIG drops the inward rate derivative at an exact face")
+def test_gig_face_autodiff(p, observable):
+    """Each observable must retain the normal derivative as well as both tangential derivatives."""
+    point = [p, 2., 0.] if p > 0. else [p, 0., 2.]
+    partition, expectation = _gig_face_derivatives(p)
+    expected = {
+        "log_partition": partition,
+        "expectation_params": expectation,
+        "mean": expectation[2],
+        "log_prob": np.array([0., -.5, -.5]) - partition,
+    }
+
+    def value(params):
+        law = GIG(*params)
+        return law.log_prob(1.) if observable == "log_prob" else getattr(law, observable)()
+
+    check_boundary_autodiff(BoundaryADCase(
+        f"GIG {observable}", value, np.array([point]), lambda _: expected[observable],
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize(("point", "gradient"), [
+    pytest.param([4., 2., 0.], [1., -4., 0.], id="gamma"),
+    pytest.param([1., 2., 0.], [1., -1., .5], id="gamma-threshold", marks=pytest.mark.xfail(
+        strict=True, raises=AssertionError, reason="PR #204: GIG loses the variance slope at shape one")),
+    pytest.param([-4., 0., 2.], [7. / 108., -1. / 27., 1. / 18.], id="inverse-gamma",
+                 marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                        reason="PR #204: GIG loses the inverse-gamma third cumulant")),
+])
+def test_gig_variance_autodiff(point, gradient):
+    r"""The Gamma variance slope vanishes for :math:`p>1` but equals :math:`1/a` at one."""
+    def variance(x):
+        return GIG(*x).var()
+
+    for derivative in (jax.jacfwd(variance), jax.grad(variance)):
+        np.testing.assert_allclose(derivative(jnp.array(point)), gradient, rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="PR #204: GIG mean loses mixed and normal curvature on the Gamma face")
+def test_gig_face_mean_hessian():
+    """Check the mixed shape and rate entries before any symmetrization."""
+    point = jnp.array([4., 2., 0.])
+    expected = np.array([[0., -.5, -1. / 18.], [-.5, 2., 0.], [-1. / 18., 0., -1. / 36.]])
+    actual = jax.hessian(lambda x: GIG(*x).mean())(point)
+    np.testing.assert_allclose(actual, actual.T, rtol=1e-10, atol=1e-12)
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize(("point", "axis"), [([4., 2., 0.], 2), ([-4., 0., 2.], 1)])
+def test_gig_inward_partition_limit(point, axis):
+    r"""The leading secant error on either face is :math:`h/144` for step :math:`h`."""
+    assert_boundary_rate_limit(
+        lambda x: GIG(*x).log_partition(), point, axis, -1. / 6., (1e-5, 3e-6, 1e-6),
+        rtol=5e-7, atol=0.,
+    )
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_half_order_partition_autodiff():
+    r"""At :math:`p=1/2,a=2` the partition increment is :math:`-\sqrt{2b}`."""
+    check_boundary_autodiff(BoundaryADCase(
+        "half-order increment", lambda b: -jnp.sqrt(2. * b), np.array([0.]),
+        lambda b: -1. / np.sqrt(2. * b) if b else -np.inf,
+        approach=(0, (1e-4, 1e-12, 1e-20, 1e-28)), projections=(-1., 1.),
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_boundary_derivative_masks():
+    """Keep undefined, positive infinite and finite derivatives distinct."""
+    def slope(t):
+        if t < 0.:
+            return np.nan
+        return .5 / np.sqrt(t) if t else np.inf
+
+    check_boundary_autodiff(BoundaryADCase(
+        "square root", jnp.sqrt, np.array([-1., 0., 1.]), slope,
+    ))
