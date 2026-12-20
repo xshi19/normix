@@ -1,0 +1,519 @@
+"""Distribution endpoints, approach grids and backend agreement in float64."""
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from scipy.integrate import quad_vec
+from scipy.special import digamma, gammaln, kve, polygamma
+
+from normix import (
+    GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture,
+    Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
+)
+from normix.utils.constants import D_FLOOR
+from tests.contracts.boundary import (
+    APPROACH_GRID, BoundaryADCase, BoundaryCase, assert_boundary_rate_limit, check_boundary,
+    check_boundary_autodiff,
+)
+
+
+def _neighbors(x):
+    """Include both representable neighbors of a threshold."""
+    return np.nextafter(x, 0.), x, np.nextafter(x, np.inf)
+
+
+def _shape(t):
+    """Use classical coordinates even when the shifted shape rounds to one."""
+    gamma, inv = Gamma(t, 1.), InverseGamma(t, 1.)
+    return jnp.array([gamma.mean(), gamma.var(), inv.mean(), inv.var(), inv.raw_moment(-1.)])
+
+
+def _rate(t, backend="jax"):
+    """Compare the forward expectation and Fisher diagonal with public moments."""
+    gamma, inv = Gamma(2., t), InverseGamma(3., t)
+    return jnp.array([gamma.mean(), gamma.var(), gamma.expectation_params(backend)[1],
+                      gamma.fisher_information(backend)[1, 1], inv.mean(), inv.var()])
+
+
+def _rate_slopes(t):
+    """Differentiate only where the analytical derivative is representable."""
+    points = t[t >= np.sqrt(2. / np.finfo(float).max)]
+    yield lambda u: Gamma(2., u).mean(), points, -2. / points**2
+    yield lambda u: InverseGamma(3., u).mean(), t, np.full_like(t, .5)
+
+
+def _poles(alpha):
+    """Check reciprocal Gamma moments and the two InverseGamma moment poles."""
+    inv = InverseGamma(alpha, 1.)
+    return jnp.array([Gamma(alpha, 1.).raw_moment(-1.), inv.mean(), inv.raw_moment(1.), inv.var()])
+
+
+def _pole_reference(alpha):
+    """Use the exact existence inequalities before dividing."""
+    mean = 1. / (alpha - 1.) if alpha > 1. else np.inf
+    variance = mean**2 / (alpha - 2.) if alpha > 2. else np.inf
+    return mean, mean, mean, variance
+
+
+def _partition(model, backend):
+    """Use the CPU triad for distributions without a public partition backend argument."""
+    if backend == "cpu":
+        return type(model)._log_partition_cpu(np.asarray(model.natural_params()))
+    return model.log_partition()
+
+
+def _face(p):
+    """Read the exact face moments from the divergence layout, including its tail."""
+    model = GIG(p, jnp.where(p > 0, 4., 0.), jnp.where(p < 0, 4., 0.))
+    finite, tail, direction = model._gig_layout_eta()
+    eta = jnp.where(direction != 0, tail, finite)
+    return jnp.array([model.log_partition(), *eta])
+
+
+def _face_reference(p):
+    """Gamma and inverse-gamma at rate two exchange the two power moments."""
+    q = abs(p)
+    log_mean = digamma(q) - np.log(2.)
+    reciprocal = 2. / (q - 1.) if q > 1. else np.inf
+    eta = (log_mean, reciprocal, q / 2.) if p > 0 else (-log_mean, q / 2., reciprocal)
+    return gammaln(q) - q * np.log(2.), *eta
+
+
+def _half_order(t, backend="jax"):
+    """Approach the inverse-gamma face through strictly positive rates."""
+    return GIG(-.5, t, 1.).expectation_params(backend)[2:]
+
+
+def _nondecreasing(t, values):
+    r"""As the rate decreases the mean increases since :math:`\partial_a E[Y]=-\mathrm{Var}(Y)/2`."""
+    assert np.all(values[1:, 0] >= values[:-1, 0])
+
+
+def _gig_partition(t, backend="jax"):
+    """Approach the finite-slope inverse-gamma face."""
+    return jnp.array([_partition(GIG(-3., t, 1.), backend)])
+
+
+def _inverse_gaussian(t, backend="jax"):
+    """Check the partition and both expectation coordinates at unit mean."""
+    model = InverseGaussian(1., t)
+    return jnp.array([_partition(model, backend), *model.expectation_params(backend),
+                      model.mean(), model.var()])
+
+
+def _joint_nig(t, backend="jax"):
+    """Check the half-order normalizer and recovery of the mixing mean."""
+    joint = JointNormalInverseGaussian.from_classical(
+        mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1), mu_ig=1., lam=t)
+    recovered = JointNormalInverseGaussian.from_natural(joint.natural_params())
+    return jnp.array([_partition(joint, backend), recovered.mu_ig])
+
+
+def _case(case, grid, failure=None):
+    """Give each path a stable ID and restrict known failures to assertion mismatches."""
+    marks = pytest.mark.xfail(strict=True, raises=AssertionError, reason=failure) if failure else ()
+    return pytest.param(case, grid, id=case.name, marks=marks)
+
+
+def _rate_reference(t):
+    """Divide sequentially so a squared rate cannot round to zero before division."""
+    return 2. / t, 2. / t / t, 2. / t, 2. / t / t, t / 2., t * t / 4.
+
+
+def _gamma_mode(t):
+    """Choose the rate so the positive mode equals the path parameter."""
+    return jnp.array([Gamma(2., 1. / t).mode()])
+
+
+def _gig_slope(t):
+    r"""The correction to :math:`-1/8` is of order :math:`10^{-28}` on this grid."""
+    yield lambda u: _gig_partition(u)[0], t, np.full_like(t, -.125)
+
+
+_NORMAL = tuple(t for t in APPROACH_GRID if t >= np.finfo(float).tiny)
+_NORMAL_HALF_RATE = tuple(t for t in _NORMAL if t / 2. >= np.finfo(float).tiny)
+_ORDERS = (.5, .99, 1., 1.01, 1.5, 2., 2.01, 3.)
+_ANALYTIC = dict(rtol=1e-12, atol=0., grad_rtol=1e-12)
+
+CASES = [
+    _case(BoundaryCase(
+        "shape", _shape, _shape, lambda t: (t, t, np.inf, np.inf, t), **_ANALYTIC,
+    ), _NORMAL),
+    _case(BoundaryCase(
+        "rate", _rate, lambda t: _rate(t, "cpu"), _rate_reference,
+        extra=(*_neighbors(1e-30), *_neighbors(1e-300)), slopes=_rate_slopes, **_ANALYTIC,
+    ), _NORMAL_HALF_RATE),
+    _case(BoundaryCase(
+        "moment-poles", _poles, _poles, _pole_reference, **_ANALYTIC,
+    ), (*_neighbors(1.), *_neighbors(2.))),
+    _case(BoundaryCase(
+        "gig-half-order", _half_order, lambda t: _half_order(t, "cpu"),
+        lambda t: (1. / np.sqrt(t),), check=_nondecreasing, extra=_neighbors(1e-30),
+        rtol=1e-8, atol=0., grad_rtol=1e-7,
+    ), (1e-16, 1e-32, 1e-100), "PR 2 / #204: GIG expectations plateau below LOG_EPS"),
+    _case(BoundaryCase(
+        "gig-half-order-extreme", _half_order, lambda t: _half_order(t, "cpu"),
+        lambda t: (1. / np.sqrt(t),), rtol=1e-6, atol=0., grad_rtol=1e-7,
+    ), (1e-300,), "PR 4: GIG evaluation loses extreme positive rates"),
+    _case(BoundaryCase(
+        "gig-partition-slope", _gig_partition, lambda t: _gig_partition(t, "cpu"),
+        lambda t: (np.log(16.) - t / 8.,), slopes=_gig_slope, **_ANALYTIC,
+    ), (1e-28,), "PR 4: GIG small-argument partition loses the finite slope"),
+    _case(BoundaryCase(
+        "inverse-gaussian", _inverse_gaussian, lambda t: _inverse_gaussian(t, "cpu"),
+        lambda t: (-.5 * np.log(t) - t, 1., 1. + 1. / t, 1., 1. / t), **_ANALYTIC,
+    ), (1e-16, 1e-32), "PR 5: IG floors the shape in the partition and moments"),
+    _case(BoundaryCase(
+        "joint-nig", _joint_nig, lambda t: _joint_nig(t, "cpu"),
+        lambda t: (.5 * np.log(2. * np.pi / t) - t, 1.), **_ANALYTIC,
+    ), (1e-16, 1e-32), "PR 5: Joint NIG changes the mixing mean and normalizer"),
+    _case(BoundaryCase(
+        "gamma-mode", _gamma_mode, _gamma_mode, lambda t: (t,), **_ANALYTIC,
+    ), (1e-16, 1e-32), "PR 5: Gamma clips a positive mode to LOG_EPS"),
+]
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize(("case", "grid"), CASES)
+def test_distribution_boundary(case, grid):
+    """Compare each supported approach or endpoint with its analytical law."""
+    check_boundary(case, grid)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_exact_faces():
+    """Check both signs at exact zero, including moments at and near the pole."""
+    orders = np.array([sign * q for q in _ORDERS for sign in (-1, 1)])
+    expected = np.stack([_face_reference(p) for p in orders])
+    actual = jax.jit(jax.vmap(_face))(jnp.asarray(orders))
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=2e-15)
+    for p in orders:
+        model = GIG(p, 4. if p > 0 else 0., 4. if p < 0 else 0.)
+        np.testing.assert_allclose(_partition(model, "cpu"), _face_reference(p)[0],
+                                   rtol=1e-12, atol=2e-15)
+    for p in (-1., 1.):
+        np.testing.assert_allclose(_face(p), _face_reference(p), rtol=1e-12, atol=2e-15)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family", [
+    pytest.param(Gamma, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                                reason="PR 5: Gamma endpoint mode is floored")),
+    pytest.param(GIG, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                              reason="PR 4: GIG uses a positive grid seed as the mode")),
+])
+def test_gamma_endpoint_mode(family):
+    """The mode is exactly zero for Gamma shapes at or below one."""
+    for q in (.5, 1.):
+        model = family(q, 2.) if family is Gamma else family(q, 4., 0.)
+        assert model.mode() == 0.
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_supported_rates():
+    """Preserve zero and every normal rate down to the smallest float64 normal."""
+    rates = np.array([0., *_NORMAL])
+
+    def construct(t):
+        """Read the stored rate before a conversion can halve it."""
+        return jnp.array([GIG(-3., t, 1.).a, GIG(3., 1., t).b])
+
+    expected = np.column_stack([rates, rates])
+    np.testing.assert_array_equal(np.stack([construct(t) for t in rates]), expected)
+    np.testing.assert_array_equal(jax.jit(jax.vmap(construct))(rates), expected)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
+                   reason="PR 6: positive subnormal GIG rates must be rejected before face selection")
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_subnormal_rate_rejected(backend):
+    """Pass an unmodified subnormal to the batch API on each backend."""
+    rates = np.array([np.nextafter(0., 1.)])
+    batch = (np.array([-3.]), rates, np.ones_like(rates))
+    with pytest.raises((ValueError, eqx.EquinoxRuntimeError, jax.errors.JaxRuntimeError)):
+        if backend == "jax":
+            jax.jit(GIG.expectation_params_batch)(*batch).block_until_ready()
+        else:
+            GIG.expectation_params_batch(*batch, backend="cpu").block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
+                   reason="PR 6: GIG constructors must reject positive subnormal rates")
+@pytest.mark.parametrize("traced", [False, True], ids=["eager", "jit"])
+def test_subnormal_constructor(traced):
+    """Require the public constructor to reject rates just below the normal range."""
+    rate = np.nextafter(np.finfo(float).tiny, 0.)
+    construct = jax.jit(GIG) if traced else GIG
+    with pytest.raises((ValueError, eqx.EquinoxRuntimeError, jax.errors.JaxRuntimeError)):
+        jax.block_until_ready(construct(-3., rate, 1.))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_factor_mstep_diagonal_bound():
+    """BC3 constrains a fitted residual diagonal only where the bound binds."""
+    stats = FactorMixtureStats(
+        E_inv_Y=2., E_Y=1., E_log_Y=-.25, E_X=jnp.zeros(2), E_X_inv_Y=jnp.zeros(2),
+        E_XXT_inv_Y=jnp.diag(jnp.array([D_FLOOR / 2., D_FLOOR * 2.])),
+        E_XZT_inv_sqrtY=jnp.zeros((2, 1)), E_Z_inv_sqrtY=jnp.zeros(1),
+        E_Z_sqrtY=jnp.zeros(1), E_ZZT=jnp.eye(1),
+    )
+    *_, diagonal = FactorNormalMixture._mstep_factor_params(stats)
+    np.testing.assert_array_equal(diagonal, [D_FLOOR, D_FLOOR * 2.])
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", [
+    "cpu",
+    pytest.param("jax", marks=pytest.mark.xfail(
+        strict=True, raises=AssertionError, reason="PR 2 / #204: posterior batches floor the interior")),
+])
+def test_gig_posterior_batch(backend):
+    """Check the half-order and logarithmic conditional means at a positive rate."""
+    t = 1e-32
+    z = np.sqrt(t)
+    p = np.array([-.5, -1.])
+    expected = [1. / z, kve(0, z) / (z * kve(1, z))]
+    batch = (p, np.full_like(p, t), np.ones_like(p))
+    if backend == "cpu":
+        eta = GIG.expectation_params_batch(*batch, backend="cpu")
+    else:
+        eta = jax.jit(GIG.expectation_params_batch)(*batch)
+    np.testing.assert_allclose(eta[:, 2], expected, rtol=1e-8, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="PR 4: GIG projects negative rates and normalizes excluded faces")
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_gig_off_domain(backend):
+    """Finite excluded parameters have infinite partition and undefined moments and Fisher."""
+    theta = np.array([[-3., -.5, .05], [-1., -.5, 0.], [-1., 0., -.5], [-1., 0., 0.]])
+    if backend == "cpu":
+        triad = (GIG._log_partition_cpu, GIG._grad_log_partition_cpu, GIG._hessian_log_partition_cpu)
+    else:
+        triad = (GIG._log_partition_from_theta, GIG._grad_log_partition, GIG._hessian_log_partition)
+    with np.errstate(over="ignore", invalid="ignore"):
+        psi, eta, fisher = (np.stack([f(t) for t in theta]) for f in triad)
+    assert np.isposinf(psi).all()
+    assert np.isnan(eta).all()
+    assert np.isnan(fisher).all()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="PR 3 / B3: GH determinant regularization clips the exact Gamma face")
+def test_gh_face_rescaling():
+    """Identity rescaling must preserve the face, determinant and marginal density."""
+    model = GeneralizedHyperbolic.from_classical(
+        mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1), p=1., a=2., b=0.)
+    result = model.regularize_det_sigma_one()
+    np.testing.assert_array_equal([result.a, result.b], [2., 0.])
+    np.testing.assert_allclose(result.log_det_sigma(), 0., rtol=0., atol=1e-14)
+    np.testing.assert_allclose(result.log_prob(jnp.zeros(1)), -.5 * np.log(2.), rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="PR 3 / B3: the factor constructor reclamps a positive rescaled diagonal")
+def test_factor_rescaling():
+    """The scaled positive diagonal can lie below the factor M-step bound."""
+    model = FactorGeneralizedHyperbolic.from_classical(
+        mu=jnp.zeros(2), gamma=jnp.zeros(2), F=jnp.array([[0.], [1.]]),
+        D=jnp.array([1e-8, 1e12]), p=1., a=1., b=1.)
+    result = model.regularize_det_sigma_one()
+    scale = np.sqrt(1e-8 * (1e12 + 1.))
+    np.testing.assert_allclose(result.D, model.D / scale, rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(result.log_det_sigma(), 0., rtol=0., atol=1e-13)
+    np.testing.assert_allclose(result.log_prob(jnp.zeros(2)), model.log_prob(jnp.zeros(2)),
+                               rtol=1e-12, atol=1e-12)
+
+
+def _check_natural_derivatives(family, points, oracle):
+    """Compare both triads and natural-coordinate AD with independent statistics."""
+    def partition(theta):
+        return family.from_natural(theta).log_partition()
+
+    def expectation(theta):
+        return family.from_natural(theta).expectation_params()
+
+    def eta(theta):
+        return oracle(theta)[0]
+
+    def fisher(theta):
+        return oracle(theta)[1]
+
+    for theta in points:
+        model = family.from_natural(theta)
+        for backend in ("jax", "cpu"):
+            np.testing.assert_allclose(model.expectation_params(backend), eta(theta), rtol=1e-10, atol=1e-12)
+            np.testing.assert_allclose(model.fisher_information(backend), fisher(theta), rtol=1e-10, atol=1e-12)
+    check_boundary_autodiff(BoundaryADCase(
+        f"{family.__name__} partition", partition, points, eta, hessian=fisher,
+    ))
+    check_boundary_autodiff(BoundaryADCase(
+        f"{family.__name__} expectations", expectation, points, fisher,
+        directions=(np.arange(1., points.shape[1] + 1.),),
+        projections=(np.linspace(-1., 1., points.shape[1]),),
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family", [Gamma, InverseGamma])
+def test_restricted_face_autodiff(family):
+    """Restricted derivatives stay finite even when an ambient moment diverges."""
+    inverse = family is InverseGamma
+
+    def oracle(theta):
+        alpha, beta = (-theta[1] - 1., theta[0]) if inverse else (theta[0] + 1., -theta[1])
+        eta = np.array([digamma(alpha) - np.log(beta), alpha / beta])
+        fisher = np.array([[polygamma(1, alpha), 1. / beta], [1. / beta, alpha / beta**2]])
+        return (-eta[::-1], fisher[::-1, ::-1]) if inverse else (eta, fisher)
+
+    points = np.stack([family(alpha, 1.5).natural_params() for alpha in (.5, 1., 4.)])
+    _check_natural_derivatives(family, points, oracle)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_interior_autodiff():
+    r"""Integrate the sufficient statistics in log space at :math:`a=b=2`."""
+    def statistics(p):
+        def integrand(t):
+            terms = np.array([1., t, np.exp(-t), np.exp(t)])
+            return np.outer(terms, terms) * np.exp(p * t - 2. * np.cosh(t))
+
+        moments, _ = quad_vec(integrand, -6., 6., epsabs=1e-14, epsrel=1e-13)
+        moments /= moments[0, 0]
+        eta = moments[0, 1:]
+        return eta, moments[1:, 1:] - np.outer(eta, eta)
+
+    reference = {p - 1.: statistics(p) for p in (-.5, 0., .5)}
+    points = np.array([[order, -1., -1.] for order in reference])
+    _check_natural_derivatives(GIG, points, lambda theta: reference[theta[0]])
+
+
+def _gig_face_derivatives(p):
+    r"""Transform the unit-rate Gamma statistics from :math:`\theta` to :math:`(p,a,b)`."""
+    shape = abs(p)
+    reciprocal = 1. / (shape - 1.)
+    eta = np.array([digamma(shape), reciprocal, shape])
+    fisher = np.array([
+        [polygamma(1, shape), -reciprocal**2, 1.],
+        [-reciprocal**2, reciprocal**2 / (shape - 2.), -reciprocal],
+        [1., -reciprocal, shape],
+    ])
+    if p < 0.:
+        invert = np.array([[-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+        eta = invert @ eta
+        fisher = invert @ fisher @ invert.T
+    coordinates = np.array([[1., 0., 0.], [0., 0., -.5], [0., -.5, 0.]])
+    return eta @ coordinates, fisher @ coordinates
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("p", [4., -4.], ids=["gamma", "inverse-gamma"])
+@pytest.mark.parametrize("observable", ["log_partition", "expectation_params", "mean", "log_prob"])
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="PR #204: GIG drops the inward rate derivative at an exact face")
+def test_gig_face_autodiff(p, observable):
+    """Each observable must retain the normal derivative as well as both tangential derivatives."""
+    point = [p, 2., 0.] if p > 0. else [p, 0., 2.]
+    partition, expectation = _gig_face_derivatives(p)
+    expected = {
+        "log_partition": partition,
+        "expectation_params": expectation,
+        "mean": expectation[2],
+        "log_prob": np.array([0., -.5, -.5]) - partition,
+    }
+
+    def value(params):
+        law = GIG(*params)
+        return law.log_prob(1.) if observable == "log_prob" else getattr(law, observable)()
+
+    check_boundary_autodiff(BoundaryADCase(
+        f"GIG {observable}", value, np.array([point]), lambda _: expected[observable],
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize(("point", "gradient"), [
+    pytest.param([4., 2., 0.], [1., -4., 0.], id="gamma"),
+    pytest.param([1., 2., 0.], [1., -1., .5], id="gamma-threshold", marks=pytest.mark.xfail(
+        strict=True, raises=AssertionError, reason="PR #204: GIG loses the variance slope at shape one")),
+    pytest.param([-4., 0., 2.], [7. / 108., -1. / 27., 1. / 18.], id="inverse-gamma",
+                 marks=pytest.mark.xfail(strict=True, raises=AssertionError,
+                                        reason="PR #204: GIG loses the inverse-gamma third cumulant")),
+])
+def test_gig_variance_autodiff(point, gradient):
+    r"""The Gamma variance slope vanishes for :math:`p>1` but equals :math:`1/a` at one."""
+    def variance(x):
+        return GIG(*x).var()
+
+    for derivative in (jax.jacfwd(variance), jax.grad(variance)):
+        np.testing.assert_allclose(derivative(jnp.array(point)), gradient, rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="PR #204: GIG mean loses mixed and normal curvature on the Gamma face")
+def test_gig_face_mean_hessian():
+    """Check the mixed shape and rate entries before any symmetrization."""
+    point = jnp.array([4., 2., 0.])
+    expected = np.array([[0., -.5, -1. / 18.], [-.5, 2., 0.], [-1. / 18., 0., -1. / 36.]])
+    actual = jax.hessian(lambda x: GIG(*x).mean())(point)
+    np.testing.assert_allclose(actual, actual.T, rtol=1e-10, atol=1e-12)
+    np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize(("point", "axis"), [([4., 2., 0.], 2), ([-4., 0., 2.], 1)])
+def test_gig_inward_partition_limit(point, axis):
+    r"""The leading secant error on either face is :math:`h/144` for step :math:`h`."""
+    assert_boundary_rate_limit(
+        lambda x: GIG(*x).log_partition(), point, axis, -1. / 6., (1e-5, 3e-6, 1e-6),
+        rtol=5e-7, atol=0.,
+    )
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_half_order_partition_autodiff():
+    r"""At :math:`p=1/2,a=2` the partition increment is :math:`-\sqrt{2b}`."""
+    check_boundary_autodiff(BoundaryADCase(
+        "half-order increment", lambda b: -jnp.sqrt(2. * b), np.array([0.]),
+        lambda b: -1. / np.sqrt(2. * b) if b else -np.inf,
+        approach=(0, (1e-4, 1e-12, 1e-20, 1e-28)), projections=(-1., 1.),
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_boundary_derivative_masks():
+    """Keep undefined, positive infinite and finite derivatives distinct."""
+    def slope(t):
+        if t < 0.:
+            return np.nan
+        return .5 / np.sqrt(t) if t else np.inf
+
+    check_boundary_autodiff(BoundaryADCase(
+        "square root", jnp.sqrt, np.array([-1., 0., 1.]), slope,
+    ))

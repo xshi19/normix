@@ -390,6 +390,12 @@ has the same orbit; the canonical representative there is $\mu_{IG} = 1$.
 VG (Gamma subordinator, $b = 0$) and NInvG (InverseGamma, $a = 0$) are
 already on a degenerate orbit — `'a_eq_b'` is a no-op for those.
 
+For GH with $a,b>0$, the scale is $s=\sqrt{a/b}$.
+If exactly one rate is zero, no finite positive $s$ makes $a/s=bs$.
+The intended rule for full and factor GH is to leave these faces unchanged.
+This lets EM apply the same regularization every iteration.
+Until the GH repair lands, rescaling can clip a zero rate to a positive value.
+
 ### 5.3 The `_rescale` / `_build_rescaled` pattern
 
 Each marginal owns the linear-algebra side of the rescale; the

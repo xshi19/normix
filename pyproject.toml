@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "normix"
-version = "0.5.0"
+version = "0.5.1"
 description = "JAX package for Generalized Hyperbolic distributions as exponential families"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -112,6 +112,7 @@ addopts = [
 markers = [
     "smoke: small API-level tests that should always be fast",
     "contract: essential mathematical/API invariants",
+    "boundary: distribution endpoints, approach grids and backend agreement",
     "slow: tests with noticeably high runtime",
     "stress: high-iteration, large-sample, or broad numerical stress tests",
     "integration: larger workflow or real-data validation tests",

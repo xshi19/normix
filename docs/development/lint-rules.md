@@ -37,7 +37,7 @@ to discard unexpected exceptions while trying other starts.
 [Joint import cleanup](https://github.com/xshi19/normix/commit/15a90ab34ac352a936c7258281bf8a08bbe35954)
 and [GH exception repair in #173](https://github.com/xshi19/normix/commit/7c5deac890c9d63db7e85137c9cde7753fbcffa7).
 
-## Four numerical checks
+## Numerical checks
 
 ### Bessel functions in production
 
@@ -108,6 +108,64 @@ inspects every call in the loop. A separate test forces a retry through the
 public entry point and compares the actual functions by identity.
 [Final retry fix in #173](https://github.com/xshi19/normix/commit/7c5deac890c9d63db7e85137c9cde7753fbcffa7).
 
+### Parameter floors
+
+`test_no_unreviewed_parameter_floors` reads the Python syntax tree of each file under `normix/`.
+It checks the {doc}`boundary contract </design/exponential_family>`.
+Replacing a small positive rate by a constant can change a moment by orders of magnitude.
+Both backends can agree on the wrong value.
+
+| Rule | Finding |
+|---|---|
+| NF001 | Select `TINY` or `LOG_EPS` in a conditional expression or opposite assignment branches. |
+| NF002 | Declare a `floor` parameter, pass `floor=` or pass a generic epsilon directly to a function. |
+| NF003 | Clamp with `maximum`, `minimum`, `clip`, `max` or `min` using a protected bound or its alias. |
+| NF004 | Add a generic epsilon on either side of `+`, including inside a logarithm or denominator. |
+| NF005 | Test a parameter for zero or nonpositivity and floor it in the same scope. This takes precedence over NF003. |
+| NF006 | Compare with a generic epsilon, for example `total > LOG_EPS`, which excludes small positive totals. |
+
+Generic epsilons include the literals `1e-30` and `1e-300`.
+The protected bounds also include `GIG_CLAMP_LO`, `GIG_CLAMP_HI`, `THETA_FLOOR`,
+`B_POST_FLOOR`, `SAFE_DENOMINATOR` and `D_FLOOR`. Update the checker when renaming a safeguard.
+Use a valid dummy such as `1.0` only for a discarded branch. Test the selected value and derivative.
+
+The baseline in `tests/test_lint_contracts.py` matches the relative path, qualified function,
+rule and normalized expression. It counts occurrences. Moving an expression to a different line is harmless.
+Copying it, moving it to another function or leaving a stale entry fails the check.
+
+- `PERMITTED_FLOORS` freezes reviewed solver, model and dummy exceptions with a reason or decision.
+  Each model exception needs a named policy and a behavioral test.
+  For example, E12 permits the posterior floor only for a zero prior scale.
+- `LEGACY_FLOORS` can only shrink. Remove the matching entry with each repair.
+  Add an independent regression test. Never exempt a whole file or function.
+
+Syntax alone cannot establish that a limit or derivative is accurate.
+Use `tests/contracts/boundary.py` for approach grids, exact endpoints and independent references.
+Run `uv run pytest tests/ -m "contract and boundary"` for the focused checks.
+A strict expected failure that starts passing requires removal of its marker.
+
+### Reverse-only differentiation
+
+NF007 flags `jax.custom_vjp` in `normix/distributions/`, `normix/mixtures/`, `normix/utils/`,
+`normix/exponential_family.py` and `normix/divergences.py`.
+It recognizes decorators, `functools.partial`, direct calls and imported aliases.
+A reverse-only rule blocks forward differentiation and can prevent Hessian evaluation.
+Prefer ordinary [JAX](https://docs.jax.dev/en/latest/) operations or a transposable `custom_jvp`.
+Each `PERMITTED_CUSTOM_VJP` entry needs a decision identifier, the transformation limitation and a regression test.
+The check rejects duplicate uses and stale entries.
+
+## Function and method names
+
+| Rule | Scope | Correction |
+|---|---|---|
+| NM001 | `normix/` | Drop the `_jax` suffix. JAX is the default. Use `_cpu` for a CPU variant. |
+| NM002 | `normix/` | Replace the `_impl` suffix with a name that describes the operation. |
+| NM003 | `normix/distributions/` | Put distribution behavior on the class (F10). Local functions inside methods are allowed. |
+| NM004 | `normix/distributions/` | Spell out the operation or coordinates instead of using `_pab` or `eta_psi`. |
+
+`LEGACY_NAMES` counts existing definitions by file, enclosing scope, rule and name.
+It can only shrink. Remove each matching entry when you rename or move a definition.
+
 ## Which project instructions have a check?
 
 The repository's instructions cover both executable contracts and matters
@@ -116,9 +174,10 @@ of judgment. “Partial” means that specific cases have a test.
 
 | AGENTS.md instruction or reading route | Enforcing check |
 |---|---|
-| Follow Python coding conventions | Lint in pytest: F, E9, B and NPY check selected Python and [NumPy](https://numpy.org/doc/stable/) errors. RUF100 checks suppression comments. |
+| Follow Python coding conventions | NM001–NM004 check names and distribution function placement. F, E9, B and NPY check selected Python and [NumPy](https://numpy.org/doc/stable/) errors. RUF100 checks suppression comments. |
 | Use the shared Bessel implementation | Lint: TID251 in `normix/`. Pytest checks the production ban and the independent test-reference exception. |
 | Use log-space arithmetic at extreme parameters | Pytest checks the scaled normal CDF expression. Numerical tests cover particular tail values. |
+| Preserve distribution boundaries | NF001–NF006 check floor sites. NF007 checks reverse-only differentiation. The `boundary` tests check values, derivatives and backend agreement. |
 | Use float64 for distribution calculations | Pytest checks the order and value of the precision setting in standalone doctests. |
 | Keep solver derivatives in natural parameter space | Pytest checks callback forwarding on every retry. Solver tests check the coordinate transformation numerically. |
 | Preserve numerical failures and honor solver status (E17) | Lint: BLE001, S110 and S112. Pytest exercises recovery and propagation through actual solver calls. |
