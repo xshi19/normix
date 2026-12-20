@@ -662,7 +662,8 @@ def test_no_unreviewed_custom_vjp():
     "import jax\n@jax.custom_vjp\ndef f(x): return x",
     "from jax import custom_vjp\n@custom_vjp\ndef f(x): return x",
     "from functools import partial\n@partial(jax.custom_vjp, nondiff_argnums=(1,))\ndef f(x, n): return x",
-    "import jax as j\nimport functools as ft\n@ft.partial(j.custom_vjp)\ndef f(x): return x",
+    "import jax as j\nimport functools as ft\n"
+    "@ft.partial(j.custom_vjp)\ndef f(x): return x",
     "from jax import custom_vjp as reverse\n@reverse\ndef f(x): return x",
     "from functools import partial as bind\nfrom jax import custom_vjp as reverse\n"
     "@bind(reverse, nondiff_argnums=(1,))\ndef f(x, n): return x",
