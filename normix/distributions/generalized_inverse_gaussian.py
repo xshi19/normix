@@ -177,6 +177,54 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         return result
 
     @staticmethod
+    def _split_slope(x):
+        r"""Keep the finite part and the first factor of a signed infinity separate."""
+        pole = jnp.isinf(x)
+        return jnp.where(pole, 0., x), jnp.where(pole, jnp.copysign(jnp.finfo(x.dtype).max, x), 0.)
+
+    @staticmethod
+    def _project_slope(parts, tangents):
+        r"""Complete the overflow only after both coordinate projections.
+
+        The two parts have separate JVPs. A finite gradient can have an
+        infinite derivative, and a divergent gradient still has a signed
+        inward derivative. Multiplying an already infinite derivative by
+        a basis vector would lose every orthogonal projection.
+
+        At a finite slope the pole factor is zero, but its derivative
+        can be nonzero. Split the reciprocal machine precision between
+        the two projections so large finite tangents and cotangents
+        retain headroom in either order.
+        """
+        finite, pole = parts
+        info = jnp.finfo(pole.dtype)
+        gain = 1. / np.sqrt(info.eps)
+        left = jnp.where(pole != 0., 1., gain)
+        right = jnp.where(pole != 0., info.max, gain)
+        result = jnp.zeros_like(finite[..., 0])
+        for i, d in enumerate(tangents):
+            if not isinstance(d, jax.custom_derivatives.SymbolicZero):
+                result += finite[..., i] * d + (pole[..., i] * (d * left[..., i])) * right[..., i]
+        return result
+
+    @staticmethod
+    def _natural_direction(dp, da, db):
+        return tuple(d if isinstance(d, jax.custom_derivatives.SymbolicZero) else weight * d
+                     for d, weight in zip((dp, db, da), (1., -.5, -.5), strict=True))
+
+    @staticmethod
+    def _slope_jvp(matrix, direction):
+        """Project each finite factor before restoring the scale of a pole."""
+        def apply(part):
+            result = jnp.zeros_like(part[..., 0])
+            for i, d in enumerate(direction):
+                if not isinstance(d, jax.custom_derivatives.SymbolicZero):
+                    result += part[..., i] * jnp.asarray(d)[..., None]
+            return result
+
+        return tuple(map(apply, GIG._split_slope(matrix)))
+
+    @staticmethod
     def _face_fisher(shape, rate, inverse, xp, special):
         r"""Fisher matrix on a Gamma face and its reciprocal image.
 
@@ -235,6 +283,9 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         the weights by :math:`(\theta-\theta_0)^T(T_i-T_0)`. This avoids
         differentiating the two cancelling log-rate shifts at tiny rates.
         A fourth-order window covers two derivatives of the covariance.
+        On the standard window the centered powers fit in float64. Sum
+        them directly for the first moments. The wide window still needs
+        separate log scales for both tails.
         """
         if fisher and xp is jnp:
             p0, a0, b0 = jax.lax.stop_gradient((p, a, b))
@@ -245,6 +296,16 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         log_k, u0, x, log_w, jacobian, combo, kappa, z = _eval_quad(
             p0, z, xp, n_nodes=n_nodes, tilt=4 if fisher else BESSEL_WINDOW_TILT)
         center = shift + u0
+        if not fisher and n_nodes == BESSEL_QUAD_NODES:
+            shifted = log_w - xp.max(log_w, axis=-1, keepdims=True)
+            weights = xp.exp(shifted) * jacobian
+            total = xp.sum(weights, axis=-1)
+            mean_log = center + xp.sum(weights * x, axis=-1) / total
+            power = xp.exp(x)
+            minus = xp.sum(weights / power, axis=-1) / total
+            plus = xp.sum(weights * power, axis=-1) / total
+            eta = xp.stack((mean_log, xp.exp(-center) * minus, xp.exp(center) * plus), axis=-1)
+            return eta, xp.log(2.) + log_k + p * shift
         if fisher and xp is jnp:
             def displacement(s, offset):
                 return (xp.exp(s[..., None] + xp.maximum(offset, 0.))
@@ -278,6 +339,16 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
         p, a, b = xp.broadcast_arrays(*(xp.asarray(x, dtype=xp.float64) for x in (p, a, b)))
         interior, gamma, inverse = GIG._domain(p, a, b, xp)
+        params = xp.where(interior, p, 0.), xp.where(interior, a, 1.), xp.where(interior, b, 1.)
+        wide = xp.any(xp.sqrt(params[1]) * xp.sqrt(params[2]) < GIG_DEGEN_THRESHOLD)
+        evaluate = partial(GIG._interior_statistics, xp=xp, fisher=fisher)
+
+        def interior_statistics():
+            if xp is np:
+                return evaluate(*params, n_nodes=(2 if wide else 1) * BESSEL_QUAD_NODES)
+            return jax.lax.cond(wide, partial(evaluate, n_nodes=2 * BESSEL_QUAD_NODES),
+                                partial(evaluate, n_nodes=BESSEL_QUAD_NODES), *params)
+
         face = gamma | inverse
         shape = xp.where(face, xp.abs(p), 5.)
         rate = xp.where(gamma, a / 2, xp.where(inverse, b / 2, 1.))
@@ -288,27 +359,24 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                 boundary, slope, curvature = boundary
             boundary = xp.where(face[..., None, None], boundary, xp.nan)
         else:
-            log_rate = xp.log(rate)
-            mean_log = special.digamma(shape) - log_rate
-            mean = shape / rate
-            reciprocal = xp.where(shape > 1, rate / xp.where(shape > 1, shape - 1, 1.), xp.inf)
-            eta = xp.stack((xp.where(gamma, mean_log, -mean_log),
-                            xp.where(gamma, reciprocal, mean),
-                            xp.where(gamma, mean, reciprocal)), axis=-1)
-            invalid = xp.where(xp.isfinite(p) & xp.isfinite(a) & xp.isfinite(b), xp.inf, xp.nan)
-            boundary = (xp.where(face[..., None], eta, xp.nan),
+            def boundary_statistics():
+                log_rate = xp.log(rate)
+                mean_log = special.digamma(shape) - log_rate
+                mean = shape / rate
+                reciprocal = xp.where(shape > 1, rate / xp.where(shape > 1, shape - 1, 1.), xp.inf)
+                eta = xp.stack((xp.where(gamma, mean_log, -mean_log),
+                                xp.where(gamma, reciprocal, mean),
+                                xp.where(gamma, mean, reciprocal)), axis=-1)
+                invalid = xp.where(xp.isfinite(p) & xp.isfinite(a) & xp.isfinite(b), xp.inf, xp.nan)
+                return (xp.where(face[..., None], eta, xp.nan),
                         xp.where(face, special.gammaln(shape) - shape * log_rate, invalid))
 
+            if xp is jnp and not p.ndim:
+                return jax.lax.cond(interior, interior_statistics, boundary_statistics)
+            boundary = boundary_statistics()
         if xp is np and not np.any(interior):
             return boundary
-        params = xp.where(interior, p, 0.), xp.where(interior, a, 1.), xp.where(interior, b, 1.)
-        wide = xp.any(xp.sqrt(params[1]) * xp.sqrt(params[2]) < GIG_DEGEN_THRESHOLD)
-        evaluate = partial(GIG._interior_statistics, xp=xp, fisher=fisher)
-        if xp is np:
-            inner = evaluate(*params, n_nodes=(2 if wide else 1) * BESSEL_QUAD_NODES)
-        else:
-            inner = jax.lax.cond(wide, partial(evaluate, n_nodes=2 * BESSEL_QUAD_NODES),
-                                 partial(evaluate, n_nodes=BESSEL_QUAD_NODES), *params)
+        inner = interior_statistics()
         if fisher:
             matrix = xp.where(interior[..., None, None], inner, boundary)
             if xp is np:
@@ -318,24 +386,32 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                 xp.where(interior, inner[1], boundary[1]))
 
     @staticmethod
-    @jax.custom_jvp
-    @jax.jit
     def _log_partition_and_grad(p, a, b):
-        r"""Return :math:`(\eta,\psi)` in statistic order :math:`(\log X,1/X,X)`."""
-        return GIG._statistics(p, a, b, jnp)
+        eta, psi, _ = GIG._partition_terms(p, a, b)
+        return eta, psi
 
     @staticmethod
-    @partial(_log_partition_and_grad.__func__.defjvp, symbolic_zeros=True)
-    def _log_partition_and_grad_jvp(primals, tangents):
+    @jax.custom_jvp
+    @jax.jit
+    def _partition_terms(p, a, b):
+        r"""Return :math:`(\eta,\psi)` in statistic order :math:`(\log X,1/X,X)`."""
+        eta, psi = GIG._statistics(p, a, b, jnp)
+        return eta, psi, GIG._split_slope(eta)
+
+    @staticmethod
+    @partial(_partition_terms.__func__.defjvp, symbolic_zeros=True)
+    def _partition_terms_jvp(primals, tangents):
         r"""Apply :math:`(H\,d\theta,\eta^T d\theta)` with separate rate tangents."""
         dp, da, db = tangents
-        eta, psi = GIG._log_partition_and_grad(*primals)
+        eta, psi, parts = GIG._partition_terms(*primals)
         fisher, slope, t = GIG._fisher_terms(*primals)
         direction = tuple(
             d if isinstance(d, jax.custom_derivatives.SymbolicZero) else jnp.asarray(d)[..., None]
             for d in (dp, db, da))
         d_eta = GIG._contract(fisher, direction) + GIG._contract(slope, direction, t[..., None])
-        return (eta, psi), (d_eta, GIG._contract(eta, (dp, db, da)))
+        natural = GIG._natural_direction(dp, da, db)
+        d_psi = GIG._project_slope(parts, natural)
+        return (eta, psi, parts), (d_eta, d_psi, GIG._slope_jvp(fisher, natural))
 
     @staticmethod
     @jax.jit
@@ -563,9 +639,100 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                 jnp.where(interior, sa, 0.), jnp.where(interior, sb, 0.))
 
     @staticmethod
+    def _tilt_change(prior, post, params, rank):
+        r"""Subtract matching moments or cumulants, resolving shared poles first.
+
+        At a common zero rate the smaller Gamma shape dominates each
+        divergent integral, including logarithmic divergence at equality.
+        With equal shapes, the larger Gamma rate gives the larger tail.
+        """
+        p, _, _, order, delta_a, delta_b = params
+        shared = jnp.isinf(prior) & jnp.isinf(post)
+        power = jnp.where(p > 0, order, -order)
+        rate_change = jnp.where(p > 0, delta_a, delta_b)
+        dominance = jnp.sign(jnp.where(power == 0, rate_change, -power))
+        dominance = dominance.reshape(dominance.shape + (1,) * rank)
+        limit = jnp.where(dominance == 0, 0., jnp.copysign(jnp.inf, dominance * jnp.sign(post)))
+        return jnp.where(shared, limit, post - jnp.where(shared, 0., prior))
+
+    @staticmethod
+    def _tilt_gradient(params, moment):
+        r"""Return the log gradient and the factored slopes in base and tilt coordinates."""
+        p, a, b, k, da, db = params
+        prior, _ = GIG._log_partition_and_grad(p, a, b)
+        post, _ = GIG._log_partition_and_grad(p + k, a + da, b + db)
+        delta = GIG._tilt_change(prior, post, params, rank=1)
+        score = jnp.concatenate((delta, post), axis=-1)
+        gradient = score if moment is None else moment[..., None] * score
+        return score, GIG._split_slope(gradient)
+
+    @staticmethod
     @jax.custom_jvp
-    def _log_partition_diff(p, a, b, order, delta_a, delta_b):
-        r"""Return :math:`\psi(\theta+u)-\psi(\theta)` for a power and rate tilt.
+    def _tilt_slopes(params, moment):
+        return GIG._tilt_gradient(params, moment)[1]
+
+    @staticmethod
+    @partial(_tilt_slopes.__func__.defjvp, symbolic_zeros=True)
+    def _tilt_slopes_jvp(primals, tangents):
+        r"""Differentiate the tilt with the difference of Fisher matrices.
+
+        For a raw moment, add the outer product of log-moment gradients
+        before scaling by the moment. At a pole the variance diverges
+        faster than the square of the mean, and a shape derivative adds
+        a logarithmic factor to the leading power.
+        """
+        params, moment = primals
+        p, a, b, k, da, db = params
+        score, parts = GIG._tilt_gradient(params, moment)
+        prior = GIG._fisher(p, a, b)
+        post = GIG._fisher(p + k, a + da, b + db)
+        change = GIG._tilt_change(prior, post, params, rank=2)
+        if moment is not None:
+            change, post_mixed = GIG._moment_curvature(p, k, change, post, score)
+        else:
+            post_mixed = post
+        base = jnp.concatenate((change, post_mixed), axis=-1)
+        tilt = jnp.concatenate((post_mixed.swapaxes(-1, -2), post), axis=-1)
+        matrix = jnp.concatenate((base, tilt), axis=-2)
+        if moment is not None:
+            finite = jnp.where(jnp.isinf(score), 0., score)
+            matrix = matrix + finite[..., :, None] * finite[..., None, :]
+            matrix = moment[..., None, None] * matrix
+        d = tangents[0]
+        direction = GIG._natural_direction(*d[:3]) + GIG._natural_direction(*d[3:])
+        return parts, GIG._slope_jvp(matrix, direction)
+
+    @staticmethod
+    def _moment_curvature(p, k, change, post, score):
+        r"""Resolve mixed derivatives of a power moment at a mean pole.
+
+        Write :math:`M=r^{-q}R(t)` with :math:`h=|p|, q=k\,\mathrm{sign}(p)`
+        and :math:`t=ab/4`. The mixed natural derivative divided by
+        :math:`M` is :math:`((1-q)R'+tR'')/R`. For :math:`0<h\le1`
+        and positive :math:`q`, the leading singular term has sign
+        :math:`h-q`. At equality it cancels, leaving the linear term
+        of the Gamma ratio if :math:`2h>1`, or a negative divergence.
+
+        When the prior dominates, differentiating the leading rate
+        singularity in the order only differentiates its multiplier
+        :math:`M`. Its log derivative is the tilted mean of :math:`\log X`.
+        """
+        h, q = jnp.abs(p), jnp.sign(p) * k
+        equal = jnp.where(h > .5, -h / jnp.where(h > .5, 2 * h - 1, 1.), -jnp.inf)
+        limit = jnp.where(h == q, equal, jnp.copysign(jnp.inf, h - q))
+        prior_dominates = (h <= 1) & (q > 0)
+        mixed = change[..., 1, 2]
+        mixed = jnp.where(prior_dominates & jnp.isinf(mixed), limit, mixed)
+        change = change.at[..., 1, 2].set(mixed).at[..., 2, 1].set(mixed)
+        tail, log_mean = score[..., :3], score[..., 3:4]
+        active = prior_dominates[..., None] & jnp.isinf(tail) & (log_mean != 0.)
+        order = jnp.where(active, jnp.where(active, tail, 0.) * log_mean, post[..., :, 0])
+        return change, post.at[..., :, 0].set(order)
+
+    @staticmethod
+    @partial(jax.custom_jvp, nondiff_argnums=(6,))
+    def _log_partition_diff(p, a, b, order, delta_a, delta_b, exponentiate=False):
+        r"""Return :math:`\psi(\theta+u)-\psi(\theta)` or its exponential for a raw moment.
 
         Rationalizing the difference of the two exponential decays keeps
         small density increments when both mixing rates are large.
@@ -575,23 +742,21 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         both = (sa > 0) & (sA > 0)
         dz = (sA * (delta_b / jnp.where(both, sB + sb, 1.))
               + sb * (delta_a / jnp.where(both, sA + sa, 1.)))
-        return (post - prior) - jnp.where(both, dz, sA * sB - sa * sb)
+        diff = (post - prior) - jnp.where(both, dz, sA * sB - sa * sb)
+        if not exponentiate:
+            return diff
+        overflow = diff > np.log(np.finfo(float).max)
+        return jnp.where(overflow, jnp.inf, jnp.exp(jnp.where(overflow, 0., diff)))
 
     @staticmethod
     @partial(_log_partition_diff.__func__.defjvp, symbolic_zeros=True)
-    def _log_partition_diff_jvp(primals, tangents):
+    def _log_partition_diff_jvp(exponentiate, primals, tangents):
         r"""Apply :math:`(\eta_{\theta+u}-\eta_\theta)^T d\theta+\eta_{\theta+u}^T du`."""
-        p, a, b, order, delta_a, delta_b = primals
-        dp, da, db, dk, d_a, d_b = tangents
-        value = GIG._log_partition_diff(*primals)
-        prior, _ = GIG._log_partition_and_grad(p, a, b)
-        post, _ = GIG._log_partition_and_grad(p + order, a + delta_a, b + delta_b)
-        poles = jnp.isinf(prior) & jnp.isinf(post)
-        direction = jnp.sign(jnp.asarray(order))[..., None] * jnp.array([0., -1., 1.])
-        limit = jnp.where(direction == 0, 0., jnp.copysign(jnp.inf, direction))
-        delta = jnp.where(poles, limit, post - jnp.where(poles, 0., prior))
-        tangent = GIG._contract(delta, (dp, db, da)) + GIG._contract(post, (dk, d_b, d_a))
-        return value, tangent
+        value = GIG._log_partition_diff(*primals, exponentiate)
+        moment = jnp.where(jnp.isinf(value), 0., value) if exponentiate else None
+        parts = GIG._tilt_slopes(primals, moment)
+        direction = GIG._natural_direction(*tangents[:3]) + GIG._natural_direction(*tangents[3:])
+        return value, GIG._project_slope(parts, direction)
 
     def raw_moment(self, k: jax.Array) -> jax.Array:
         r"""Return :math:`E[X^k]`, or :math:`+\infty` if the moment diverges.
@@ -608,10 +773,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         interior, gamma, inverse = self._domain(self.p, self.a, self.b, jnp)
         exists = interior | (gamma & (ks > -self.p)) | (inverse & (ks < -self.p))
         order = jnp.where(exists, ks, 0.)
-        ratio = self._log_partition_diff(self.p, self.a, self.b, order, 0., 0.)
-        overflow = ratio > np.log(np.finfo(float).max)
-        value = jnp.exp(jnp.where(overflow, 0., ratio))
-        return jnp.where(exists & ~overflow, value, jnp.where(interior | gamma | inverse, jnp.inf, jnp.nan))
+        value = self._log_partition_diff(self.p, self.a, self.b, order, 0., 0., exponentiate=True)
+        return jnp.where(exists, value, jnp.where(interior | gamma | inverse, jnp.inf, jnp.nan))
 
     def var(self) -> jax.Array:
         r"""Return :math:`H_{33}=\mathrm{Var}(X)` using the centered covariance.

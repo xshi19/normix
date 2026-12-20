@@ -419,6 +419,113 @@ def _gig_face_derivatives(p):
     return eta @ coordinates, fisher @ coordinates
 
 
+def _gig_pole_hessians(p, k):
+    r"""Use unit-rate Gamma derivatives in shape, twice the rate and the vanishing rate."""
+    h, q = abs(p), np.sign(p) * k
+    g = h + q
+    u = 1 / (h - 1) if h > 1 else np.inf
+    partition = np.array([
+        [polygamma(1, h), -.5, u**2 / 2],
+        [-.5, h / 4, -u / 4],
+        [u**2 / 2, -u / 4, np.inf],
+    ])
+    shape = digamma(g) - digamma(h)
+    curvature = polygamma(1, g) - polygamma(1, h)
+    if min(h, g) > 1:
+        normal = q / (2 * (h - 1) * (g - 1))
+        mixed = -normal * (1 / (h - 1) + 1 / (g - 1))
+        raw_mixed = mixed + shape * normal
+    else:
+        normal = np.copysign(np.inf, q)
+        raw_mixed = mixed = -normal
+    pole = np.copysign(np.inf, -q)
+    diff = np.array([[curvature, 0., mixed], [0., q / 4, normal / 2],
+                     [mixed, normal / 2, pole]])
+    rate_mixed = (1 - q) * normal / 2
+    raw = np.exp(gammaln(g) - gammaln(h)) * np.array([
+        [curvature + shape**2, -q * shape / 2, raw_mixed],
+        [-q * shape / 2, q * (q + 1) / 4, rate_mixed],
+        [raw_mixed, rate_mixed, pole],
+    ])
+    if p < 0:
+        def invert(matrix):
+            signs = np.array([-1., 1., 1.])
+            return (matrix * signs * signs[:, None])[[0, 2, 1]][:, [0, 2, 1]]
+
+        partition, diff, raw = map(invert, (partition, diff, raw))
+    scale = np.array([1., -2., -2.])
+    natural = partition[[0, 2, 1]][:, [0, 2, 1]] * scale * scale[:, None]
+    return partition, natural, diff, raw
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("differentiate", [
+    jax.hessian, lambda f: jax.jacrev(jax.jacfwd(f)),
+    lambda f: jax.jacfwd(jax.jacrev(f)), lambda f: jax.jacfwd(jax.jacfwd(f)),
+], ids=["hessian", "reverse-forward", "forward-reverse", "forward-forward"])
+def test_gig_pole_hessians(differentiate):
+    """Check both faces at the first and second moment poles, including their thresholds."""
+    k = .2
+    points = jnp.array([[h, 2., 0.] for h in (.5, 1., 1.5, 2.)]
+                       + [[-h, 0., 2.] for h in (.5, 1., 1.5, 2.)])
+    natural = jax.vmap(lambda x: GIG(*x).natural_params())(points)
+    expected = np.stack([_gig_pole_hessians(p, k) for p in np.asarray(points[:, 0])], axis=1)
+    fisher = jax.vmap(lambda x: GIG(*x).fisher_information())(points)
+    np.testing.assert_allclose(fisher, expected[1], rtol=1e-11, atol=1e-13, equal_nan=False)
+    functions = (
+        lambda x: GIG(*x).log_partition(),
+        lambda t: GIG.from_natural(t).log_partition(),
+        lambda x: GIG._log_partition_diff(*x, k, 0., 0.),
+        lambda x: GIG(*x).raw_moment(k),
+    )
+    for f, inputs, reference in zip(functions, (points, natural, points, points), expected, strict=True):
+        actual = jax.jit(jax.vmap(differentiate(f)))(inputs)
+        np.testing.assert_allclose(actual, reference, rtol=1e-11, atol=1e-13, equal_nan=False)
+        np.testing.assert_allclose(actual, actual.swapaxes(-1, -2), rtol=1e-11, atol=1e-13)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_raw_moment_mixed_rate_limit():
+    """The leading mixed rate singularity cancels when the power equals the shape."""
+    def mixed(h, k):
+        def moment(rates):
+            return GIG(h, *rates).raw_moment(k)
+
+        return jax.hessian(moment)(jnp.array([2., 0.]))[0, 1]
+
+    actual = jax.jit(jax.vmap(mixed))(jnp.array([.5, .5, 1., 1.]), jnp.array([.5, 1., 1., 0.]))
+    np.testing.assert_allclose(actual, [-np.inf, -np.inf, -.25, 0.], rtol=1e-11, atol=1e-13)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_raw_moment_order_at_pole():
+    """The lower shape controls the rate singularity when the order also varies."""
+    def moment(x):
+        return GIG(.5, 2., x[0]).raw_moment(x[1])
+
+    points = jnp.array([[0., .2], [0., -.2]])
+    hessian = jax.jit(jax.vmap(jax.hessian(moment)))(points)
+    np.testing.assert_array_equal(hessian[:, 0, 1], [-np.inf, np.inf])
+    np.testing.assert_array_equal(hessian[:, 1, 0], [-np.inf, np.inf])
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_partition_projection_range():
+    """A large finite projection and an overflowing interior variance are distinct."""
+    def shape(p):
+        return GIG(p, 2., 0.).log_partition()
+
+    scale = 1e300
+    _, push = jax.jvp(shape, (4.,), (scale,))
+    pull = jax.grad(lambda p: scale * shape(p))(4.)
+    np.testing.assert_allclose([push, pull], scale * digamma(4.), rtol=1e-12)
+    assert np.isposinf(jax.hessian(lambda b: GIG(.5, 2., b).log_partition())(1e-300))
+
+
 @pytest.mark.contract
 @pytest.mark.boundary
 @pytest.mark.parametrize("p", [4., -4.], ids=["gamma", "inverse-gamma"])

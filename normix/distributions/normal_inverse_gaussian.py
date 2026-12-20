@@ -161,8 +161,9 @@ class NormalInverseGaussian(NormalMixture):
         r"""
         Marginal NIG log-density.
 
-        Uses :math:`K_{-1/2}(z) = \sqrt{\pi/(2z)}\,e^{-z}` for the normalisation,
-        leaving only one :math:`\log K_\nu` call at order :math:`\nu = -1/2 - d/2`.
+        ``GIG._mixture_log_partition_diff`` computes the change in the
+        mixing log-partition from the inverse Gaussian prior at
+        :math:`p=-1/2` to the posterior at :math:`p=-(d+1)/2`.
         """
         j = self._joint
         a = j.lam / j.mu_ig ** 2

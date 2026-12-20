@@ -103,7 +103,7 @@ def kl_divergence_from_eta(
         - \Delta\theta^\top \eta_{\mathrm{fin}}
         + m\,A,
         \qquad
-        A = \max(-\Delta\theta^\top v,\, 0)
+        A = -\Delta\theta^\top v
 
     At :math:`A = 0`, retain the coefficient derivative for finite
     nonzero moments. Mask infinite moments and zero residuals whose

@@ -800,8 +800,7 @@ def _jax_quasi_newton(f, eta, theta0, bounds, max_steps, tol, method) -> Bregman
     result = solver.run(phi0)
     theta_opt = to_theta(result.params)
 
-    g = jax.grad(lambda t: f(t) - jnp.dot(t, eta))(theta_opt)
-    final_obj = f(theta_opt) - jnp.dot(theta_opt, eta)
+    final_obj, g = jax.value_and_grad(lambda t: f(t) - jnp.dot(t, eta))(theta_opt)
 
     # jaxopt state.error is ‖∇_φ obj‖, which is tiny on an exp bound
     # while g_θ is still O(1). Acceptance is the natural residual.

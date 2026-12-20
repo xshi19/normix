@@ -165,7 +165,7 @@ For $b=0$, take $(h,r)=(p,a/2)$. Then $X=Z$ and $\eta=(\ell,u,m)$.
 For $a=0$, take $(h,r)=(-p,b/2)$. Then $X=1/Z$ and $\eta=(-\ell,m,u)$.
 Both laws have GIG log-partition $\log\Gamma(h)-h\log r$.
 These formulas apply to scalar and batched expectation parameters on both
-backends. Outside the parameter domain, every entry of $\eta$ is $+\infty$.
+backends. Outside the parameter domain, every entry of $\eta$ is NaN.
 
 The derivative of a raw moment with respect to the zero rate is one-sided.
 Write $X^k=Z^q$ and let $c$ denote that rate. For $b=0$, take $(q,c)=(k,b)$.
