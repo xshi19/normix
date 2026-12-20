@@ -562,7 +562,7 @@ def _jax_newton_raw(
 
     eye = jnp.eye(phi0.shape[-1], dtype=phi0.dtype)
 
-    def _lm_step(phi, g, H, delta, f0):
+    def _lm_step(phi, g, H, delta, f0, scale):
         """Try eight full LM steps, then backtrack only the last direction."""
         mu0 = jnp.maximum(jnp.max(jnp.abs(g)), LOG_EPS)
 
@@ -574,7 +574,7 @@ def _jax_newton_raw(
             i, mu, delta_lm, done = state
             delta_lm = jnp.linalg.solve(H + mu * eye, g)
             slope_lm = jnp.dot(g, delta_lm)
-            done = _armijo_accept(obj(phi - delta_lm), f0, slope_lm) & (slope_lm > 0.0)
+            done = _armijo_accept(obj(phi - delta_lm), f0, slope_lm, scale=scale) & (slope_lm > 0.0)
             return i + 1, mu * 10.0, delta_lm, done
 
         _i, _mu, delta_lm, done = jax.lax.while_loop(
@@ -584,7 +584,7 @@ def _jax_newton_raw(
         alpha_lm = jax.lax.cond(
             done,
             lambda _: jnp.array(1.0, dtype=phi.dtype),
-            lambda _: _backtrack(obj, phi, delta_lm, f0, jnp.dot(g, delta_lm)),
+            lambda _: _backtrack(obj, phi, delta_lm, f0, jnp.dot(g, delta_lm), scale=scale),
             operand=None,
         )
         return phi - alpha_lm * delta_lm
@@ -604,7 +604,8 @@ def _jax_newton_raw(
             delta = jnp.linalg.solve(H_safe, g)
             f0 = obj(phi)
             slope = jnp.dot(g, delta)
-            alpha = _backtrack(obj, phi, delta, f0, slope)
+            scale = jnp.dot(jnp.abs(theta), jnp.abs(eta))
+            alpha = _backtrack(obj, phi, delta, f0, slope, scale=scale)
             if damp_phi:
                 phi_new = phi - alpha * delta
             else:
@@ -614,7 +615,7 @@ def _jax_newton_raw(
                 phi_new = jax.lax.cond(
                     full,
                     lambda _: phi - delta,
-                    lambda _: _lm_step(phi, g, H_safe, delta, f0),
+                    lambda _: _lm_step(phi, g, H_safe, delta, f0, scale),
                     operand=None,
                 )
             return step + jnp.int32(1), phi_new, jnp.bool_(False)
@@ -1008,17 +1009,19 @@ def _multistart_loop(
 # Shared backtracking line search
 # ---------------------------------------------------------------------------
 
-def _armijo_accept(trial, f0, decrease, c: float = 1e-4):
-    r"""Accept finite trials within :math:`8\varepsilon\max(|f_0|,1)` of Armijo.
+def _armijo_accept(trial, f0, decrease, c: float = 1e-4, *, scale=1.0):
+    r"""Allow eight machine epsilons at the scale of the objective terms.
 
-    Several ulps allow for rounding in objective evaluation. The unit
-    scale floor also covers cancellation when the objective is near zero.
+    The Bregman objective can be small after subtracting :math:`\theta^T\eta`
+    from the partition. Use :math:`|\theta|^T|\eta|` at the current iterate
+    to account for rounding before cancellation.
     """
-    tol_f = 8.0 * jnp.finfo(jnp.asarray(f0).dtype).eps * jnp.maximum(jnp.abs(f0), 1.0)
+    magnitude = jnp.maximum(jnp.abs(f0), jnp.maximum(scale, 1.0))
+    tol_f = 8.0 * jnp.finfo(jnp.asarray(f0).dtype).eps * magnitude
     return jnp.isfinite(trial) & (trial <= f0 - c * decrease + tol_f)
 
 
-def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4):
+def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4, *, scale=1.0):
     """Rounding-tolerant Armijo backtracking via ``lax.while_loop``.
 
     Accept finite trials according to :func:`_armijo_accept`.
@@ -1026,7 +1029,7 @@ def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4):
     def cond(state):
         alpha, _ = state
         trial = obj(phi - alpha * delta)
-        insufficient = ~_armijo_accept(trial, f0, alpha * slope, c)
+        insufficient = ~_armijo_accept(trial, f0, alpha * slope, c, scale=scale)
         return insufficient & (alpha > 1e-10)
 
     def body(state):

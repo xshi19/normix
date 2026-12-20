@@ -519,10 +519,22 @@ def test_gig_partition_projection_range():
     def shape(p):
         return GIG(p, 2., 0.).log_partition()
 
-    scale = 1e300
-    _, push = jax.jvp(shape, (4.,), (scale,))
-    pull = jax.grad(lambda p: scale * shape(p))(4.)
-    np.testing.assert_allclose([push, pull], scale * digamma(4.), rtol=1e-12)
+    def projections(p, scale):
+        _, push = jax.jvp(shape, (p,), (scale,))
+        pull = jax.grad(lambda x: scale * shape(x))(p)
+        return push, pull
+
+    for project in (projections, jax.jit(projections)):
+        for scale in (1e300, 3e300, 1e305):
+            np.testing.assert_allclose(project(4., scale), scale * digamma(4.), rtol=1e-12)
+        largest = np.finfo(float).max
+        np.testing.assert_allclose(project(2., largest), largest * digamma(2.), rtol=1e-12)
+
+    def partition(b):
+        return GIG(1.5, 2., b).log_partition()
+
+    assert np.isposinf(jax.jvp(jax.grad(partition), (0.,), (1e-8,))[1])
+    assert np.isneginf(jax.grad(lambda b: jax.jvp(partition, (b,), (-1e-8,))[1])(0.))
     assert np.isposinf(jax.hessian(lambda b: GIG(.5, 2., b).log_partition())(1e-300))
 
 
@@ -617,6 +629,68 @@ def test_gig_raw_moment_projection():
 
 @pytest.mark.contract
 @pytest.mark.boundary
+def test_gig_face_partition_third_derivatives():
+    """Check the inward slice against unit-rate Gamma cumulants on both faces."""
+    def inward(h):
+        u = 1 / (h - 1)
+        v = 1 / (h - 2) if h > 2 else np.inf
+        skew = -u**3 * v / (2 * (h - 3)) if h > 3 else -np.inf
+        return np.array([
+            [-u**3, u**2 / 4, -u**2 * v * (2 * u + v) / 4],
+            [u**2 / 4, 0., u**2 * v / 4],
+            [-u**2 * v * (2 * u + v) / 4, u**2 * v / 4, skew],
+        ])
+
+    points = jnp.array([[h, 2., 0.] for h in (4., 2.5, 1.5)])
+    expected = np.stack([inward(h) for h in np.asarray(points[:, 0])])
+    signs = np.array([-1., 1., 1.])
+    inverse = (expected * signs * signs[:, None])[:, [0, 2, 1]][:, :, [0, 2, 1]]
+    points = jnp.concatenate((points, points[:, [0, 2, 1]] * signs))
+    third = jax.jacfwd(jax.hessian(lambda x: GIG(*x).log_partition()))
+    actual = np.asarray(jax.jit(jax.vmap(third))(points))
+    for values, reference, axis in ((actual[:3], expected, 2), (actual[3:], inverse, 1)):
+        for index in (1, 2, 3):
+            np.testing.assert_allclose(np.take(values, axis, axis=index), reference,
+                                       rtol=1e-11, atol=1e-13, equal_nan=False)
+
+    def curvature(b):
+        return jax.hessian(lambda t: GIG(4., 2., t).log_partition())(b)
+
+    np.testing.assert_allclose(jax.grad(curvature)(0.), -1 / 108, rtol=1e-11)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_expectation_pole_hessians():
+    """A divergent Fisher entry can have a finite mixed derivative at shape one."""
+    points = jnp.array([[h, 2., 0.] for h in (.5, 1., 1.5)])
+    mean = np.array([
+        [[0., -.5, -np.inf], [-.5, .25, -np.inf], [-np.inf, -np.inf, -np.inf]],
+        [[0., -.5, -np.inf], [-.5, .5, -.25], [-np.inf, -.25, -np.inf]],
+        [[0., -.5, -2.], [-.5, .75, 0.], [-2., 0., -np.inf]],
+    ])
+    reciprocal = np.array([[16., -2., np.inf], [-2., 0., -np.inf], [np.inf, -np.inf, np.inf]])
+    signs = np.array([-1., 1., 1.])
+    inverse = points[:, [0, 2, 1]] * signs
+
+    def moments(x):
+        law = GIG(*x)
+        return jnp.array([law.mean(), law.expectation_params()[1], law.raw_moment(-1.)])
+
+    hessians = jax.jit(jax.vmap(jax.hessian(moments)))(jnp.concatenate((points, inverse)))
+    np.testing.assert_allclose(hessians, hessians.swapaxes(-1, -2), rtol=1e-11, atol=1e-13,
+                               equal_nan=False)
+    np.testing.assert_allclose(hessians[:3, 0], mean, rtol=1e-11, atol=1e-13)
+    for i in (1, 2):
+        np.testing.assert_allclose(hessians[2, i], reciprocal, rtol=1e-11, atol=1e-13)
+        reflected = (mean * signs * signs[:, None])[:, [0, 2, 1]][:, :, [0, 2, 1]]
+        np.testing.assert_allclose(hessians[3:, i], reflected, rtol=1e-11, atol=1e-13)
+    reflected = (reciprocal * signs * signs[:, None])[[0, 2, 1]][:, [0, 2, 1]]
+    np.testing.assert_allclose(hessians[-1, 0], reflected, rtol=1e-11, atol=1e-13)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 def test_gig_face_fisher_derivatives():
     """The natural derivative of the Fisher matrix is the third cumulant tensor."""
     def fisher(theta):
@@ -633,6 +707,9 @@ def test_gig_face_fisher_derivatives():
     for derivative in (jax.jacfwd, jax.jacrev):
         actual = jax.jit(jax.vmap(derivative(fisher)))(points)
         np.testing.assert_allclose(actual, [gamma, inverse], rtol=1e-11, atol=1e-13)
+    partition = lambda t: GIG.from_natural(t).log_partition()
+    third = jax.jit(jax.vmap(jax.jacfwd(jax.hessian(partition))))(points)
+    np.testing.assert_allclose(third, jax.vmap(jax.jacfwd(fisher))(points), rtol=1e-11, atol=1e-13)
 
 
 @pytest.mark.contract

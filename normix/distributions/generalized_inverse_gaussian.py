@@ -168,15 +168,6 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         return ((offset * first) * (value * root)) * root
 
     @staticmethod
-    def _contract(coefficients, tangents, offset=None):
-        r"""Contract the last axis with :math:`(dp,-db/2,-da/2)`."""
-        result = jnp.zeros_like(coefficients[..., 0])
-        for i, (d, weight) in enumerate(zip(tangents, (1., -.5, -.5), strict=True)):
-            if not isinstance(d, jax.custom_derivatives.SymbolicZero):
-                result = result + weight * GIG._scale(coefficients[..., i], d, offset)
-        return result
-
-    @staticmethod
     def _split_slope(x):
         r"""Keep the finite part and the first factor of a signed infinity separate."""
         pole = jnp.isinf(x)
@@ -191,21 +182,39 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         inward derivative. Multiplying an already infinite derivative by
         a basis vector would lose every orthogonal projection.
 
-        At a finite slope the pole factor is zero, but its derivative
-        can be nonzero. Split the reciprocal machine precision between
-        the two projections so large finite tangents and cotangents
-        retain headroom in either order.
+        A zero pole factor can have a divergent derivative. Keep the
+        reciprocal-precision gain for that derivative, but apply it
+        only after multiplying by the pole factor in either AD mode.
         """
         finite, pole = parts
         info = jnp.finfo(pole.dtype)
-        gain = 1. / np.sqrt(info.eps)
-        left = jnp.where(pole != 0., 1., gain)
-        right = jnp.where(pole != 0., info.max, gain)
+        scale = jnp.where(pole != 0., info.max, 1. / info.eps)
         result = jnp.zeros_like(finite[..., 0])
         for i, d in enumerate(tangents):
             if not isinstance(d, jax.custom_derivatives.SymbolicZero):
-                result += finite[..., i] * d + (pole[..., i] * (d * left[..., i])) * right[..., i]
+                result += finite[..., i] * d + GIG._project_pole(pole[..., i], scale[..., i], d)
         return result
+
+    @staticmethod
+    def _project_pole(pole, scale, d):
+        r"""Multiply by the pole factor before the scale in the map and its transpose.
+
+        For pole factor :math:`p` and scale :math:`s`, the symmetric system
+        :math:`(y - s p x, x) = (0, d)` has :math:`y = (p d) s`.
+        Its explicit inverse keeps the same evaluation order for a
+        cotangent. Transposing the product directly would scale the
+        cotangent first, which can overflow even when :math:`p=0`.
+        """
+        def matvec(pair):
+            x, y = pair
+            return jnp.stack((y - (pole * x) * scale, x))
+
+        def solve(_, pair):
+            a, b = pair
+            return jnp.stack((b, a + (pole * b) * scale))
+
+        rhs = jnp.stack((jnp.zeros_like(pole), jnp.broadcast_to(d, pole.shape)))
+        return jax.lax.custom_linear_solve(matvec, rhs, solve, symmetric=True)[1]
 
     @staticmethod
     def _natural_direction(dp, da, db):
@@ -213,7 +222,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                      for d, weight in zip((dp, db, da), (1., -.5, -.5), strict=True))
 
     @staticmethod
-    def _slope_jvp(matrix, direction):
+    def _slope_jvp(parts, direction):
         """Project each finite factor before restoring the scale of a pole."""
         def apply(part):
             result = jnp.zeros_like(part[..., 0])
@@ -222,7 +231,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                     result += part[..., i] * jnp.asarray(d)[..., None]
             return result
 
-        return tuple(map(apply, GIG._split_slope(matrix)))
+        return tuple(map(apply, parts))
 
     @staticmethod
     def _face_fisher(shape, rate, inverse, xp, special):
@@ -381,7 +390,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             matrix = xp.where(interior[..., None, None], inner, boundary)
             if xp is np:
                 return matrix
-            return matrix, slope, curvature, -.5 * normal
+            return matrix, slope, curvature, -.5 * normal, gamma, inverse
         return (xp.where(interior[..., None], inner[0], boundary[0]),
                 xp.where(interior, inner[1], boundary[1]))
 
@@ -404,33 +413,49 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         r"""Apply :math:`(H\,d\theta,\eta^T d\theta)` with separate rate tangents."""
         dp, da, db = tangents
         eta, psi, parts = GIG._partition_terms(*primals)
-        fisher, slope, t = GIG._fisher_terms(*primals)
+        fisher = GIG._fisher_terms(*primals, split=True)
+        natural = GIG._natural_direction(dp, da, db)
         direction = tuple(
             d if isinstance(d, jax.custom_derivatives.SymbolicZero) else jnp.asarray(d)[..., None]
-            for d in (dp, db, da))
-        d_eta = GIG._contract(fisher, direction) + GIG._contract(slope, direction, t[..., None])
-        natural = GIG._natural_direction(dp, da, db)
+            for d in natural)
+        d_eta = GIG._project_slope(fisher, direction)
         d_psi = GIG._project_slope(parts, natural)
         return (eta, psi, parts), (d_eta, d_psi, GIG._slope_jvp(fisher, natural))
 
     @staticmethod
-    @jax.jit
-    def _fisher_terms(p, a, b):
-        r"""Keep the normal coefficients separate until after projection.
+    @partial(jax.jit, static_argnames=("split",))
+    def _fisher_terms(p, a, b, *, split):
+        r"""Split the Fisher matrix and its inward derivative before projection.
 
-        A third moment can diverge while another row of the Fisher
-        matrix has finite curvature. Project before forming infinity
-        so the transpose can isolate that row.
+        For the normal index :math:`n`, the face slope is
+        :math:`S_{ij}=\partial_n H_{ij}=\partial_j H_{ni}`.
+        Finite entries have ordinary tangential derivatives. At a pole
+        of :math:`H_{ni}` the constant infinity loses those derivatives,
+        so supply the same cumulants in the two tangential directions.
         """
-        matrix, slope, curvature, t = GIG._statistics(p, a, b, jnp, fisher=True)
+        matrix, slope, curvature, t, gamma, inverse = GIG._statistics(p, a, b, jnp, fisher=True)
         normal = t[..., None, None]
-        return matrix + GIG._scale(curvature, .5 * normal, normal), slope, t
+        matrix = matrix + GIG._scale(curvature, .5 * normal, normal)
+        theta = jnp.stack(jnp.broadcast_arrays(p, -.5 * b, -.5 * a), axis=-1)
+        is_normal = jnp.stack((jnp.zeros_like(gamma), gamma, inverse), axis=-1)
+        tangent = jnp.where(is_normal, 0., theta - jax.lax.stop_gradient(theta))
+        singular = jnp.isinf(matrix) & (gamma | inverse)[..., None, None]
+
+        multiply = operator.mul if split else GIG._scale
+
+        def expand(value, derivative):
+            mixed = jnp.sum(multiply(derivative, tangent[..., None, :]), axis=-1)
+            correction = jnp.where(is_normal[..., :, None], mixed[..., None, :], mixed[..., :, None])
+            return value + multiply(derivative, normal) + jnp.where(singular, correction, 0.)
+
+        if not split:
+            return expand(matrix, slope)
+        return tuple(map(expand, GIG._split_slope(matrix), GIG._split_slope(slope)))
 
     @staticmethod
     def _fisher(p, a, b):
         r"""Return :math:`\operatorname{Cov}(T)` with differentiable inward limits."""
-        matrix, slope, t = GIG._fisher_terms(p, a, b)
-        return matrix + GIG._scale(slope, t[..., None, None])
+        return GIG._fisher_terms(p, a, b, split=False)
 
     def _gig_layout_eta(self, backend: str = "jax"):
         r"""Split :math:`\eta=\eta_{\rm fin}+m v` along the possibly divergent moment.
@@ -700,7 +725,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             matrix = moment[..., None, None] * matrix
         d = tangents[0]
         direction = GIG._natural_direction(*d[:3]) + GIG._natural_direction(*d[3:])
-        return parts, GIG._slope_jvp(matrix, direction)
+        return parts, GIG._slope_jvp(GIG._split_slope(matrix), direction)
 
     @staticmethod
     def _moment_curvature(p, k, change, post, score):
