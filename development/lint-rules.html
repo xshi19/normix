@@ -472,14 +472,16 @@
             <nav aria-label="Page">
                 <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-a-ruff-finding">Reading a Ruff finding</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#five-numerical-checks">Five numerical checks</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#numerical-checks">Numerical checks</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bessel-functions-in-production">Bessel functions in production</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#an-exponential-times-a-normal-probability">An exponential times a normal probability</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#precision-in-standalone-examples">Precision in standalone examples</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#derivatives-on-every-solver-attempt">Derivatives on every solver attempt</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#parameter-floors">Parameter floors</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#reverse-only-differentiation">Reverse-only differentiation</a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#function-and-method-names">Function and method names</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#which-project-instructions-have-a-check">Which project instructions have a check?</a></li>
 </ul>
             </nav>
@@ -573,8 +575,8 @@ to discard unexpected exceptions while trying other starts.
 <a class="reference external" href="https://github.com/xshi19/normix/commit/15a90ab34ac352a936c7258281bf8a08bbe35954">Joint import cleanup</a>
 and <a class="reference external" href="https://github.com/xshi19/normix/commit/7c5deac890c9d63db7e85137c9cde7753fbcffa7">GH exception repair in #173</a>.</p>
 </section>
-<section id="five-numerical-checks">
-<h2>Five numerical checks<a class="headerlink" href="#five-numerical-checks" title="Link to this heading">#</a></h2>
+<section id="numerical-checks">
+<h2>Numerical checks<a class="headerlink" href="#numerical-checks" title="Link to this heading">#</a></h2>
 <section id="bessel-functions-in-production">
 <h3>Bessel functions in production<a class="headerlink" href="#bessel-functions-in-production" title="Link to this heading">#</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">scipy.special.kv</span></code> returns a Bessel value and <code class="docutils literal notranslate"><span class="pre">kve</span></code> returns a scaled
@@ -691,6 +693,48 @@ Use <code class="docutils literal notranslate"><span class="pre">tests/contracts
 Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span> <span class="pre">tests/</span> <span class="pre">-m</span> <span class="pre">&quot;contract</span> <span class="pre">and</span> <span class="pre">boundary&quot;</span></code> for the focused checks.
 A strict expected failure that starts passing requires removal of its marker.</p>
 </section>
+<section id="reverse-only-differentiation">
+<h3>Reverse-only differentiation<a class="headerlink" href="#reverse-only-differentiation" title="Link to this heading">#</a></h3>
+<p>NF007 flags <code class="docutils literal notranslate"><span class="pre">jax.custom_vjp</span></code> in <code class="docutils literal notranslate"><span class="pre">normix/distributions/</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/utils/</span></code>,
+<code class="docutils literal notranslate"><span class="pre">normix/exponential_family.py</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/divergences.py</span></code>.
+It recognizes decorators, <code class="docutils literal notranslate"><span class="pre">functools.partial</span></code>, direct calls and imported aliases.
+A reverse-only rule blocks forward differentiation and can prevent Hessian evaluation.
+Prefer ordinary <a class="reference external" href="https://docs.jax.dev/en/latest/">JAX</a> operations or a transposable <code class="docutils literal notranslate"><span class="pre">custom_jvp</span></code>.
+Each <code class="docutils literal notranslate"><span class="pre">PERMITTED_CUSTOM_VJP</span></code> entry needs a decision identifier, the transformation limitation and a regression test.
+The check rejects duplicate uses and stale entries.</p>
+</section>
+</section>
+<section id="function-and-method-names">
+<h2>Function and method names<a class="headerlink" href="#function-and-method-names" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Scope</p></th>
+<th class="head"><p>Correction</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>NM001</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">normix/</span></code></p></td>
+<td><p>Drop the <code class="docutils literal notranslate"><span class="pre">_jax</span></code> suffix. JAX is the default. Use <code class="docutils literal notranslate"><span class="pre">_cpu</span></code> for a CPU variant.</p></td>
+</tr>
+<tr class="row-odd"><td><p>NM002</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">normix/</span></code></p></td>
+<td><p>Replace the <code class="docutils literal notranslate"><span class="pre">_impl</span></code> suffix with a name that describes the operation.</p></td>
+</tr>
+<tr class="row-even"><td><p>NM003</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">normix/distributions/</span></code></p></td>
+<td><p>Put distribution behavior on the class (F10). Local functions inside methods are allowed.</p></td>
+</tr>
+<tr class="row-odd"><td><p>NM004</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">normix/distributions/</span></code></p></td>
+<td><p>Spell out the operation or coordinates instead of using <code class="docutils literal notranslate"><span class="pre">_pab</span></code> or <code class="docutils literal notranslate"><span class="pre">eta_psi</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">LEGACY_NAMES</span></code> counts existing definitions by file, enclosing scope, rule and name.
+It can only shrink. Remove each matching entry when you rename or move a definition.</p>
 </section>
 <section id="which-project-instructions-have-a-check">
 <h2>Which project instructions have a check?<a class="headerlink" href="#which-project-instructions-have-a-check" title="Link to this heading">#</a></h2>
@@ -705,7 +749,7 @@ of judgment. “Partial” means that specific cases have a test.
 </thead>
 <tbody>
 <tr class="row-even"><td><p>Follow Python coding conventions</p></td>
-<td><p>Lint in pytest: F, E9, B and NPY check selected Python and <a class="reference external" href="https://numpy.org/doc/stable/">NumPy</a> errors. RUF100 checks suppression comments.</p></td>
+<td><p>NM001–NM004 check names and distribution function placement. F, E9, B and NPY check selected Python and <a class="reference external" href="https://numpy.org/doc/stable/">NumPy</a> errors. RUF100 checks suppression comments.</p></td>
 </tr>
 <tr class="row-odd"><td><p>Use the shared Bessel implementation</p></td>
 <td><p>Lint: TID251 in <code class="docutils literal notranslate"><span class="pre">normix/</span></code>. Pytest checks the production ban and the independent test-reference exception.</p></td>
@@ -714,7 +758,7 @@ of judgment. “Partial” means that specific cases have a test.
 <td><p>Pytest checks the scaled normal CDF expression. Numerical tests cover particular tail values.</p></td>
 </tr>
 <tr class="row-odd"><td><p>Preserve distribution boundaries</p></td>
-<td><p>NF001–NF006 check floor sites. The default suite includes the <code class="docutils literal notranslate"><span class="pre">boundary</span></code> tests for values, derivatives and backend agreement.</p></td>
+<td><p>NF001–NF006 check floor sites. NF007 checks reverse-only differentiation. The <code class="docutils literal notranslate"><span class="pre">boundary</span></code> tests check values, derivatives and backend agreement.</p></td>
 </tr>
 <tr class="row-even"><td><p>Use float64 for distribution calculations</p></td>
 <td><p>Pytest checks the order and value of the precision setting in standalone doctests.</p></td>
@@ -794,14 +838,16 @@ of judgment. “Partial” means that specific cases have a test.
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-a-ruff-finding">Reading a Ruff finding</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#five-numerical-checks">Five numerical checks</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#numerical-checks">Numerical checks</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#bessel-functions-in-production">Bessel functions in production</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#an-exponential-times-a-normal-probability">An exponential times a normal probability</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#precision-in-standalone-examples">Precision in standalone examples</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#derivatives-on-every-solver-attempt">Derivatives on every solver attempt</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#parameter-floors">Parameter floors</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#reverse-only-differentiation">Reverse-only differentiation</a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#function-and-method-names">Function and method names</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#which-project-instructions-have-a-check">Which project instructions have a check?</a></li>
 </ul>
   </nav></div>
