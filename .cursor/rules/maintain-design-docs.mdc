@@ -32,14 +32,15 @@ Design docs record **why** decisions were made, not just **what** was decided.
 - Link to tech notes for deep mathematical or algorithmic detail.
 
 **When to update:**
-- New design decision made → add row to `design.md` decision table; add
+- New design decision made → add a record under `dev-notes/decisions/` and regenerate
+  the `design.md` index (`dev-notes/skill-overlays/decision-records.md`); add
   rationale to the relevant topical file if non-trivial.
 - Significant subsystem redesign → write a fresh proposal under
   `dev-notes/plans/`. Once implemented, **archive** the proposal in
   `dev-notes/archive/design/` and fold the rationale into the relevant
   topical file. Promote user-facing rationale to `docs/design/` when appropriate.
-- Decision reversed or superseded → mark old decision in `design.md` and
-  add the new one.
+- Decision reversed or superseded → mark the old record and add the new one,
+  linked in both directions, then regenerate `design.md`.
 - Record alternatives in the existing topical rationale; link them from the governing row.
 - Record status, scope, reason, dated evidence, decision authority, and a reopening condition.
 - Distinguish owner rejection, supersession, and inconclusive experiments.

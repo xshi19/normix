@@ -1,19 +1,35 @@
-# NNNN. <Decision>
+---
+status: proposed            # proposed | accepted | rejected | deprecated | superseded by <ID>
+recorded: unknown           # date this record was written; keep unknown if unknown
+decided: unknown            # date of the decision itself; pending or unknown if not established
+authority: "<role>; <source and date, or: session-reported, no durable source>; <confirmed | unconfirmed>"
+reopen-when: "<condition, or none identified>"
+supersedes: []              # quoted ID strings this record replaces, whole or in part, e.g. ["0007"]
+superseded-by: []           # quoted ID strings that replace this record, whole or in part, e.g. ["0012"]
+---
 
-- Status / scope: <proposed; scope>
-- Recorded / decided: <dates; pending or unknown>
-- Authority: <role; source/date or session-reported; confirmation status>
-- Reopen when: <condition or none identified>
-- Related: <links; relationship and affected scope>
+# <Short title: the problem and the chosen option, or the rejected or inconclusive outcome>
 
-## Choice and reason
+## Context and Problem Statement
 
-<Choice, constraints, tradeoffs, consequences.>
+<Two or three sentences: the problem and its scope. Link related records, plans, or issues.>
 
-## Alternatives
+## Considered Options
 
-<Option; outcome; reason; dated evidence; reconsideration condition.>
+* <Option>
+* <Option>: <outcome: rejected | not selected | inconclusive | superseded>; <why>; evidence <date, source>; reconsider if <condition or never>
+* <Option>
 
-## Evidence and later history
+## Decision Outcome
 
-<Date; source/artifact; revision/conditions; claim/limits; dated addenda.>
+Chosen option: "<chosen option, or none (rejected / inconclusive)>", because <justification>.
+
+### Consequences
+
+* Good, because <...>
+* Bad, because <...>
+
+## Evidence and Later History
+
+* <Date>: <source or artifact>; <revision and conditions>; <claim and its limits>
+* <Later date>: addendum — <later evidence>

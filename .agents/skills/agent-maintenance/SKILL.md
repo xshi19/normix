@@ -28,7 +28,8 @@ system. Each trigger below tells you what to update and where.
 
 1. Add the distribution to `.cursor/rules/project-overview.mdc`.
 2. Update the module tree and the storage table in `dev-notes/ARCHITECTURE.md`.
-3. If you made a design decision, add a row in `dev-notes/design/design.md`.
+3. If you made a design decision, add a record under `dev-notes/decisions/` and regenerate
+   `dev-notes/design/design.md` (`dev-notes/skill-overlays/decision-records.md`).
 4. Add tests under `tests/`. Follow `.cursor/rules/testing-guidelines.mdc`.
 5. Add a page under `docs/distributions/`. Link it from `docs/distributions/index.md`.
 6. Add an `automodule` block in `docs/api/distributions.rst`.

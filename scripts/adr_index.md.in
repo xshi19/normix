@@ -1,0 +1,166 @@
+# normix Design
+
+> **What this file is.** Design philosophy + the canonical
+> decision table. Topical rationale lives in the sibling files listed
+> in `index.md`.
+>
+> **What this file is not.** A duplicate of `../ARCHITECTURE.md`.
+> The module hierarchy, distribution storage table, and constants
+> table are in ARCHITECTURE; design decisions and their *why* are
+> here.
+
+---
+
+## Philosophy
+
+Priority: **Elegance > Numerical efficiency & robustness > Mathematical
+clarity > Simplicity.**
+
+- **Elegance.** Reading and using normix should be enjoyable. Code,
+  mathematics, documentation, and agent instructions are all part of
+  this. Think in high-level abstractions — modules, base classes,
+  object hierarchies — and optimise for long-term maintainability.
+  When a new feature feels like it needs a quick-fix function, ask
+  whether the underlying design should be refactored instead.
+- **Numerical efficiency & robustness.** normix targets the same
+  standard as professional scientific-computing libraries: exploit
+  Cholesky structure, `assume_a` flags for triangular / PSD solves,
+  log-space arithmetic where magnitudes vary widely, cancellation-free
+  quadrature for `log_kv`, etc.
+- **Mathematical clarity.** Maintain a clean correspondence between
+  symbols and code variables ($\theta \leftrightarrow$ `theta`,
+  $\eta \leftrightarrow$ `eta`, $\psi \leftrightarrow$
+  `log_partition`). Avoid ad-hoc notation in docstrings or theory
+  docs.
+- **Simplicity.** All else equal, simpler is better. Removing
+  something for equal-or-better results is a simplification win.
+  But simplicity must not sacrifice the higher-priority concerns.
+  Routing a closed-form special case (NIG, VG, NInvG) through a
+  general-case implementation (GH) is **not** simpler — it is
+  mathematically more complex and numerically wasteful.
+
+`eqx.Module` is a frozen dataclass that is automatically a JAX pytree.
+Distributions are mathematical objects → immutable matches semantics;
+no batch norm, no running averages, no `_fitted` flags. Parameter
+updates go through `eqx.tree_at` or the `replace(**)` facade.
+
+---
+
+## Core Dependencies
+
+| Package | Role |
+|---|---|
+| `jax` | Array computation, autodiff, JIT, vmap |
+| `equinox` | Pytree-based modules (immutable, filterable) |
+| `jaxopt` | L-BFGS and BFGS for JAX solves with reparameterized bounds |
+| `numpy` | Array host; CPU triad / scipy interop |
+| `scipy` | CPU triad / numpy interop; `kve` is a Bessel *test* oracle |
+| `matplotlib` | optional (`plotting` extra; notebooks) |
+
+Module-level functions are forbidden. Distribution behaviour lives on
+the class as `@classmethod` or `@staticmethod`.
+
+---
+
+## Decision Table
+
+Generated from `dev-notes/decisions/` with `uv run --frozen python scripts/generate_adr_index.py`.
+
+> One row per design decision. Subsystem detail and rationale are
+> linked from the right column.
+
+### Foundational
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### Numerical boundaries
+
+Xiang Shi (owner) authorized BC1–BC6 on 2026-12-13 (session-reported, no durable source).
+The owner authorized BC7 on 2026-12-19 (session-reported, no durable source).
+Enforcement starts with the baseline. The repair PRs migrate existing implementations.
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### Moment and density-power domains
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+
+### Mixtures
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### EM and η-update rules
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### EM numerical robustness (VG inverse-moment / unbounded-likelihood)
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### Covariance regularisations (after each M-step)
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### Solvers and Bessel
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### Conventions
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### 2026-07 review Phase 0 (DEC-1 … DEC-5)
+
+> Decisions gating the [2026-07-12 review roadmap](../archive/plans/review_roadmap_2026-07-12.md)
+> (archived — Phases 0–8 complete). Row IDs keep the roadmap's DEC-n names.
+> Recorded 2026-07-20; implemented in Phases 3 (B1), 5 (E3), 6 (D1–D4), 8 (F1).
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### Joint exponential family
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+### Finance
+
+| # | Decision | Choice | Why / Detail |
+|---|---|---|---|
+{{rows}}
+
+---
+
+## Cross-References
+
+- Topical detail: `index.md` (TOC).
+- Architecture: `../ARCHITECTURE.md`.
+- How decisions get made: one-way-door designs run through
+  `.agents/skills/architect/` (independent review in Phase B) and
+  land here as new rows.
+- Implementation surface: `AGENTS.md` and `.cursor/rules/coding-conventions.mdc`.
+- Theory: `../../docs/theory/`.
+- Tech notes: `../tech_notes/`.
+- Historical / archived design proposals: `../archive/design/`.
+- Finance roadmap (Phases D–F done, archived): `../archive/plans/finance_architecture.md`.
