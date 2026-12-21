@@ -39,6 +39,8 @@ Resolve paths from the repository root and skill-local references from the skill
 | Change a boundary or floor | `.agents/skills/normix-boundaries/SKILL.md`, `dev-notes/design/exponential_family.md` § 4.3 |
 | Run, select, or profile tests | `.agents/skills/running-tests/SKILL.md` |
 | Add a distribution, module, constant, or design decision | `.agents/skills/agent-maintenance/SKILL.md` |
+| Record, change, or supersede a design decision | `.agents/skills/decision-records/SKILL.md`, `dev-notes/skill-overlays/decision-records.md` |
+| Triage review findings before fixing them | `.agents/skills/review-triage/SKILL.md`, `dev-notes/skill-overlays/review-triage.md` |
 | Fix a reproducible bug | `.agents/skills/tdd/SKILL.md` |
 | Change Bessel, GIG/GH solvers, EM, or custom JVPs | `.agents/skills/interrogate/SKILL.md` |
 | Change class boundaries, abstractions, backend selection, device placement, or transformation guarantees | `.agents/skills/architect/SKILL.md` |

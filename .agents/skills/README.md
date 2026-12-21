@@ -16,6 +16,8 @@ Source repository: https://github.com/xshi19/xshi-skills
 
 Commit: `e1442246b89b13eeee62a8e84fedcc0d41ede361`
 
+`decision-records` and `review-triage` are vendored from `684fa2fdea63211db24b4f146da54702ffc2eb04`.
+
 The upstream license is MIT.
 A later `install.sh` run leaves an existing non-symlink directory untouched.
 That run does not write this README.
@@ -27,6 +29,10 @@ That run does not write this README.
 ### Decision records
 
 - `decision-records`
+
+### Review
+
+- `review-triage`
 
 ### Science stack
 
