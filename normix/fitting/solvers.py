@@ -562,7 +562,7 @@ def _jax_newton_raw(
 
     eye = jnp.eye(phi0.shape[-1], dtype=phi0.dtype)
 
-    def _lm_step(phi, g, H, delta, f0, scale):
+    def _lm_step(phi, g, H, delta, f0):
         """Try eight full LM steps, then backtrack only the last direction."""
         mu0 = jnp.maximum(jnp.max(jnp.abs(g)), LOG_EPS)
 
@@ -574,7 +574,7 @@ def _jax_newton_raw(
             i, mu, delta_lm, done = state
             delta_lm = jnp.linalg.solve(H + mu * eye, g)
             slope_lm = jnp.dot(g, delta_lm)
-            done = _armijo_accept(obj(phi - delta_lm), f0, slope_lm, scale=scale) & (slope_lm > 0.0)
+            done = _armijo_accept(obj(phi - delta_lm), f0, slope_lm) & (slope_lm > 0.0)
             return i + 1, mu * 10.0, delta_lm, done
 
         _i, _mu, delta_lm, done = jax.lax.while_loop(
@@ -584,7 +584,7 @@ def _jax_newton_raw(
         alpha_lm = jax.lax.cond(
             done,
             lambda _: jnp.array(1.0, dtype=phi.dtype),
-            lambda _: _backtrack(obj, phi, delta_lm, f0, jnp.dot(g, delta_lm), scale=scale),
+            lambda _: _backtrack(obj, phi, delta_lm, f0, jnp.dot(g, delta_lm)),
             operand=None,
         )
         return phi - alpha_lm * delta_lm
@@ -604,8 +604,7 @@ def _jax_newton_raw(
             delta = jnp.linalg.solve(H_safe, g)
             f0 = obj(phi)
             slope = jnp.dot(g, delta)
-            scale = jnp.dot(jnp.abs(theta), jnp.abs(eta))
-            alpha = _backtrack(obj, phi, delta, f0, slope, scale=scale)
+            alpha = _backtrack(obj, phi, delta, f0, slope)
             if damp_phi:
                 phi_new = phi - alpha * delta
             else:
@@ -615,7 +614,7 @@ def _jax_newton_raw(
                 phi_new = jax.lax.cond(
                     full,
                     lambda _: phi - delta,
-                    lambda _: _lm_step(phi, g, H_safe, delta, f0, scale),
+                    lambda _: _lm_step(phi, g, H_safe, delta, f0),
                     operand=None,
                 )
             return step + jnp.int32(1), phi_new, jnp.bool_(False)
@@ -801,7 +800,8 @@ def _jax_quasi_newton(f, eta, theta0, bounds, max_steps, tol, method) -> Bregman
     result = solver.run(phi0)
     theta_opt = to_theta(result.params)
 
-    final_obj, g = jax.value_and_grad(lambda t: f(t) - jnp.dot(t, eta))(theta_opt)
+    g = jax.grad(lambda t: f(t) - jnp.dot(t, eta))(theta_opt)
+    final_obj = f(theta_opt) - jnp.dot(theta_opt, eta)
 
     # jaxopt state.error is ‖∇_φ obj‖, which is tiny on an exp bound
     # while g_θ is still O(1). Acceptance is the natural residual.
@@ -1009,19 +1009,17 @@ def _multistart_loop(
 # Shared backtracking line search
 # ---------------------------------------------------------------------------
 
-def _armijo_accept(trial, f0, decrease, c: float = 1e-4, *, scale=1.0):
-    r"""Allow eight machine epsilons at the scale of the objective terms.
+def _armijo_accept(trial, f0, decrease, c: float = 1e-4):
+    r"""Accept finite trials within :math:`8\varepsilon\max(|f_0|,1)` of Armijo.
 
-    The Bregman objective can be small after subtracting :math:`\theta^T\eta`
-    from the partition. Use :math:`|\theta|^T|\eta|` at the current iterate
-    to account for rounding before cancellation.
+    Several ulps allow for rounding in objective evaluation. The unit
+    scale floor also covers cancellation when the objective is near zero.
     """
-    magnitude = jnp.maximum(jnp.abs(f0), jnp.maximum(scale, 1.0))
-    tol_f = 8.0 * jnp.finfo(jnp.asarray(f0).dtype).eps * magnitude
+    tol_f = 8.0 * jnp.finfo(jnp.asarray(f0).dtype).eps * jnp.maximum(jnp.abs(f0), 1.0)
     return jnp.isfinite(trial) & (trial <= f0 - c * decrease + tol_f)
 
 
-def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4, *, scale=1.0):
+def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4):
     """Rounding-tolerant Armijo backtracking via ``lax.while_loop``.
 
     Accept finite trials according to :func:`_armijo_accept`.
@@ -1029,7 +1027,7 @@ def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4, *
     def cond(state):
         alpha, _ = state
         trial = obj(phi - alpha * delta)
-        insufficient = ~_armijo_accept(trial, f0, alpha * slope, c, scale=scale)
+        insufficient = ~_armijo_accept(trial, f0, alpha * slope, c)
         return insufficient & (alpha > 1e-10)
 
     def body(state):
