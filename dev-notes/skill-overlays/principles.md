@@ -17,7 +17,8 @@ The priorities and analytical-specialization requirement in `AGENTS.md` govern t
 | Backend and transformation contracts | [principle-explicit-backend-no-silent-placement](../../.agents/skills/principle-explicit-backend-no-silent-placement/SKILL.md) | [Benchmark evidence](#benchmark-evidence) |
 | Numerical measurements | [benchmarking](../../.agents/skills/benchmarking/SKILL.md) | [Benchmark evidence](#benchmark-evidence) |
 | Numerical review | [numerical-review](../../.agents/skills/numerical-review/SKILL.md) | [Validation](#validation-and-root-causes), [verification](#verification-and-refactoring) |
-| Design and migration decisions | [decision-records](../../.agents/skills/decision-records/SKILL.md) | [Project workflows](#project-workflows) |
+| Design and migration decisions | [decision-records](../../.agents/skills/decision-records/SKILL.md) | [decision-records attachment](decision-records.md), [Project workflows](#project-workflows) |
+| Review finding triage | [review-triage](../../.agents/skills/review-triage/SKILL.md) | [review-triage attachment](review-triage.md) |
 
 ## Data structures
 
@@ -68,8 +69,8 @@ For public APIs shipped on PyPI, retain one `DeprecationWarning` cycle before de
 
 ## Project workflows
 
-Record normix decisions in the [design.md table](../design/design.md) and topical sections of `dev-notes/design/`.
-Do not create `docs/decisions/`.
+Record each normix decision as one file under `dev-notes/decisions/`, following the [decision-records attachment](decision-records.md).
+[design.md](../design/design.md) is the generated index; topical rationale stays in `dev-notes/design/`. Do not create `docs/decisions/`.
 
 Route structural and execution-contract changes through [architect](../../.agents/skills/architect/SKILL.md).
 Propagate accepted design changes through types, docs, and decision rows.

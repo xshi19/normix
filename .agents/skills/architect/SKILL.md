@@ -96,8 +96,8 @@ footnotes.
 
 Follow the agent-maintenance skill's "Design Decision Made" trigger:
 
-1. New row in the `dev-notes/design/design.md` decision table, with a
-   Why/Detail link
+1. New record under `dev-notes/decisions/`, with a Why/Detail link, then
+   regenerate the `dev-notes/design/design.md` index
 2. Rationale in the relevant topical design doc — or a proposal under
    `dev-notes/plans/` for subsystem-scale work (archived to
    `dev-notes/archive/design/` once implemented)
