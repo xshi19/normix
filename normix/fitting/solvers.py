@@ -951,8 +951,10 @@ def _cpu_solve(
 
         H = hess_np(theta)
         eps = np.finfo(np.float64).eps
-        if not np.isfinite(H).all() or not np.allclose(H, H.T, rtol=8.0 * eps, atol=0.0):
+        atol = 8.0 * eps * np.max(np.abs(H))
+        if not np.isfinite(H).all() or not np.allclose(H, H.T, rtol=8.0 * eps, atol=atol):
             return None
+        H = 0.5 * (H + H.T)
         try:
             trial = theta - cho_solve(cho_factor(H), g)
         except np.linalg.LinAlgError:

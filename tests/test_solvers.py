@@ -366,6 +366,16 @@ class TestCpuNewtonPolish:
         assert r.kkt_residual == pytest.approx(residual, abs=1e-16)
         assert _REASON_NAMES[int(r.reason)] == reason
 
+    def test_accepts_hessian_roundoff(self):
+        hessian = np.array([[1.0, 1e-16], [-1e-16, 1.0]])
+        r = solve_bregman(
+            quadratic_f, np.zeros(2), np.array([1e-6, 0.0]), backend="cpu", method="newton",
+            grad_fn=_cpu_quad_grad, hess_fn=lambda t: hessian,
+        )
+        assert r.num_steps == 4
+        assert r.kkt_residual == 0.0
+        assert _REASON_NAMES[int(r.reason)] == "converged"
+
     @pytest.mark.parametrize("hessian", [
         np.diag([1.0, 0.0]), np.diag([1.0, np.nan]),
         np.diag([1.0, -1.0]), np.array([[1.0, 0.25], [0.0, 1.0]]),
