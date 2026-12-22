@@ -10,6 +10,7 @@ from scipy.special import digamma, gammaln, kve, polygamma
 from normix import (
     GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture,
     Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
+    JointNormalInverseGamma, JointVarianceGamma,
 )
 from normix.utils.constants import D_FLOOR
 from tests.contracts.boundary import (
@@ -196,6 +197,38 @@ def test_gig_exact_faces():
                                    rtol=1e-12, atol=2e-15)
     for p in (-1., 1.):
         np.testing.assert_allclose(_face(p), _face_reference(p), rtol=1e-12, atol=2e-15)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("law", [Gamma(1., 1.), InverseGamma(.5, 1.)])
+def test_gig_face_entropy(law):
+    gig = law.to_gig()
+    actual = [gig.entropy(), gig.varentropy(), gig.renyi(1.)]
+    assert np.isfinite(actual).all()
+    entropy = law.entropy()
+    np.testing.assert_allclose(actual, [entropy, law.varentropy(), entropy], rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_face_entropy_inward_slope():
+    def entropy(a):
+        return GIG(-2., a, 2.).entropy()
+
+    np.testing.assert_allclose(jax.grad(entropy)(0.), -1., rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family,shape", [(JointVarianceGamma, 1.), (JointNormalInverseGamma, .5)])
+def test_joint_gh_face_entropy(family, shape):
+    joint = family.from_classical(mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1),
+                                  alpha=shape, beta=shape)
+    gh = joint.to_joint_generalized_hyperbolic()
+    actual = [gh.entropy(), gh.varentropy()]
+    assert np.isfinite(actual).all()
+    np.testing.assert_allclose(actual, [joint.entropy(), joint.varentropy()], rtol=1e-12)
 
 
 @pytest.mark.contract
@@ -491,6 +524,15 @@ def test_gig_half_order_inward_limit():
     for derivative, expected in ((slope, -(2 * rates)**-.5), (jax.jacfwd(slope), (2 * rates)**-1.5)):
         actual = jax.jit(jax.vmap(derivative))(rates)
         np.testing.assert_allclose(actual, np.column_stack((expected, expected)), rtol=1e-11)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_nonfinite_moment_order():
+    assert jnp.isnan(GIG(2., 1., 1.).raw_moment(float("nan")))
+    orders = jnp.array([0., 1., jnp.nan, jnp.inf, -jnp.inf])
+    actual = InverseGamma(1., 1.).to_gig().raw_moments(orders)
+    np.testing.assert_array_equal(actual, [1., np.inf, np.nan, np.nan, np.nan])
 
 
 @pytest.mark.contract

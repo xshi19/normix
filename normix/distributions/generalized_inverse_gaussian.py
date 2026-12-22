@@ -399,6 +399,21 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     def natural_params(self) -> jax.Array:
         return jnp.array([self.p - 1.0, -self.b / 2.0, -self.a / 2.0])
 
+    @staticmethod
+    def _powered_rate(rate, q, p_q):
+        """Hold the multiplier fixed at a zero rate only when the inward partition slope diverges."""
+        pole = (rate == 0.) & (jnp.abs(p_q) <= 1.)
+        return jnp.where(pole, 1., q) * rate
+
+    def log_density_power(self, alpha: jax.Array) -> jax.Array:
+        """Compute the log density-power integral along the GIG face or interior."""
+        q = jnp.asarray(alpha, dtype=jnp.float64)
+        theta = self.natural_params()
+        order = q * theta[0]
+        rates = self._powered_rate(theta[1:], q, order + 1.)
+        powered = jnp.array([order, *rates])
+        return self._log_partition_from_theta(powered) - q * self._log_partition_from_theta(theta)
+
     def log_partition(self) -> jax.Array:
         r"""Evaluate :math:`\psi` without rounding through natural coordinates.
 
@@ -629,12 +644,13 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         r"""Vectorised :meth:`raw_moment` over orders with one shared prior."""
         ks = jnp.asarray(ks, dtype=jnp.float64)
         interior, gamma, inverse = self._domain(self.p, self.a, self.b, jnp)
-        exists = interior | (gamma & (ks > -self.p)) | (inverse & (ks < -self.p))
+        valid = jnp.isfinite(ks) & (interior | gamma | inverse)
+        exists = valid & (~gamma | (ks > -self.p)) & (~inverse | (ks < -self.p))
         order = jnp.where(exists, ks, 0.)
         ratio = self._log_partition_diff(self.p, self.a, self.b, order, 0., 0.)
         overflow = ratio > np.log(np.finfo(float).max)
         value = jnp.exp(jnp.where(overflow, 0., ratio))
-        return jnp.where(exists & ~overflow, value, jnp.where(interior | gamma | inverse, jnp.inf, jnp.nan))
+        return jnp.where(exists & ~overflow, value, jnp.where(valid, jnp.inf, jnp.nan))
 
     def var(self) -> jax.Array:
         r"""Return :math:`H_{33}=\mathrm{Var}(X)` using the centered covariance.

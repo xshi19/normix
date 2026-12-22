@@ -141,7 +141,9 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         q_safe = jnp.where(in_domain, q, 1.0)
         p_safe = jnp.where(in_domain, p_q, self.p)
         theta = self.subordinator().natural_params()
-        powered = jnp.array([p_safe - 1.0, -q_safe * self.b / 2.0, -q_safe * self.a / 2.0])
+        a = GIG._powered_rate(self.a, q_safe, p_safe)
+        b = GIG._powered_rate(self.b, q_safe, p_safe)
+        powered = jnp.array([p_safe - 1.0, -b / 2.0, -a / 2.0])
         normal = ((1.0 - q_safe) / 2.0
                   * (self.d * jnp.log(2.0 * jnp.pi) + self.log_det_sigma())
                   - self.d / 2.0 * jnp.log(q_safe))
