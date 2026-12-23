@@ -533,10 +533,11 @@
 <span class="sd">        - \Delta\theta^\top \eta_{\mathrm{fin}}</span>
 <span class="sd">        + m\,A,</span>
 <span class="sd">        \qquad</span>
-<span class="sd">        A = \max(-\Delta\theta^\top v,\, 0)</span>
+<span class="sd">        A = -\Delta\theta^\top v</span>
 
-<span class="sd">    The product :math:`m A` is masked when :math:`A = 0` so that an infinite</span>
-<span class="sd">    moment with a zero chord coefficient stays finite (no :math:`0\cdot\infty`).</span>
+<span class="sd">    At :math:`A = 0`, retain the coefficient derivative for finite</span>
+<span class="sd">    nonzero moments. Mask infinite moments and zero residuals whose</span>
+<span class="sd">    rate derivative may diverge.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -549,9 +550,10 @@
 <span class="sd">        ``ExponentialFamily._divergence_eta``).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">dtheta</span> <span class="o">=</span> <span class="n">theta_q</span> <span class="o">-</span> <span class="n">theta_p</span>
-    <span class="n">A</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="o">-</span><span class="n">jnp</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">dtheta</span><span class="p">,</span> <span class="n">v</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">coefficient</span> <span class="o">=</span> <span class="o">-</span><span class="n">jnp</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">dtheta</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span>
+    <span class="n">active</span> <span class="o">=</span> <span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">m</span> <span class="o">!=</span> <span class="mf">0.</span><span class="p">))</span> <span class="o">|</span> <span class="p">(</span><span class="n">coefficient</span> <span class="o">&gt;</span> <span class="mf">0.</span><span class="p">)</span>
     <span class="n">finite</span> <span class="o">=</span> <span class="n">psi</span><span class="p">(</span><span class="n">theta_q</span><span class="p">)</span> <span class="o">-</span> <span class="n">psi</span><span class="p">(</span><span class="n">theta_p</span><span class="p">)</span> <span class="o">-</span> <span class="n">jnp</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">dtheta</span><span class="p">,</span> <span class="n">eta_fin</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">finite</span> <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">A</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">m</span> <span class="o">*</span> <span class="n">A</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">zeros</span><span class="p">((),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">finite</span><span class="o">.</span><span class="n">dtype</span><span class="p">))</span></div>
+    <span class="k">return</span> <span class="n">finite</span> <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">active</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="mf">0.</span><span class="p">)</span> <span class="o">*</span> <span class="n">coefficient</span></div>
 
 
 

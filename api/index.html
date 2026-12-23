@@ -1072,9 +1072,10 @@ operands into their divergence gauge before calling Tier 1.</p>
 - \Delta\theta^\top \eta_{\mathrm{fin}}
 + m\,A,
 \qquad
-A = \max(-\Delta\theta^\top v,\, 0)\]</div>
-<p>The product <span class="math notranslate nohighlight">\(m A\)</span> is masked when <span class="math notranslate nohighlight">\(A = 0\)</span> so that an infinite
-moment with a zero chord coefficient stays finite (no <span class="math notranslate nohighlight">\(0\cdot\infty\)</span>).</p>
+A = -\Delta\theta^\top v\]</div>
+<p>At <span class="math notranslate nohighlight">\(A = 0\)</span>, retain the coefficient derivative for finite
+nonzero moments. Mask infinite moments and zero residuals whose
+rate derivative may diverge.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

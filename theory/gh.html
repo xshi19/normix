@@ -602,17 +602,15 @@ in the literature are in the GH note.</p>
 <div class="math notranslate nohighlight" id="equation-gh-mean-cov">
 <span class="eqno">(4)<a class="headerlink" href="#equation-gh-mean-cov" title="Link to this equation">#</a></span>\[\begin{split}E[X] &amp;= \mu + \gamma\,E[Y], \\
 \mathrm{Cov}[X] &amp;= E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top.\end{split}\]</div>
-<p>These identities use the moments of <span class="math notranslate nohighlight">\(Y\)</span> that they display. When
-<span class="math notranslate nohighlight">\(\gamma_i = 0\)</span>, the drift terms vanish, so <span class="math notranslate nohighlight">\(E[X_i] = \mu_i\)</span> as soon as
-<span class="math notranslate nohighlight">\(E[\sqrt{Y}] &lt; \infty\)</span>, and <span class="math notranslate nohighlight">\(\mathrm{Cov}[X] = E[Y]\,\Sigma\)</span> needs only
-<span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>. For an inverse-gamma subordinator (the Student-<span class="math notranslate nohighlight">\(t\)</span>
-case <span class="math notranslate nohighlight">\(\nu = 2\alpha\)</span>) that is <span class="math notranslate nohighlight">\(\alpha &gt; 1/2\)</span> for the mean and
-<span class="math notranslate nohighlight">\(\alpha &gt; 1\)</span> for the covariance. When <span class="math notranslate nohighlight">\(\gamma_i \ne 0\)</span> the mean needs
-<span class="math notranslate nohighlight">\(E[Y]\)</span> and the covariance needs <span class="math notranslate nohighlight">\(\mathrm{Var}[Y]\)</span>. Cauchy
-(<span class="math notranslate nohighlight">\(\alpha = 1/2\)</span>, <span class="math notranslate nohighlight">\(\gamma = 0\)</span>) has no mean: the integral is <span class="math notranslate nohighlight">\(+\infty\)</span>,
-not <span class="math notranslate nohighlight">\(\mu\)</span>. A gamma subordinator has every positive moment, so
-variance-gamma does not inherit the inverse-gamma table. A zero
-coordinate of <span class="math notranslate nohighlight">\(\gamma\)</span> is not multiplied by an infinite moment of <span class="math notranslate nohighlight">\(Y\)</span>.</p>
+<p>When <span class="math notranslate nohighlight">\(\gamma_i = 0\)</span>, the mean <span class="math notranslate nohighlight">\(E[X_i] = \mu_i\)</span> exists if and only if
+<span class="math notranslate nohighlight">\(E[\sqrt{Y}] &lt; \infty\)</span>. When <span class="math notranslate nohighlight">\(\gamma_i \ne 0\)</span>, the mean requires
+<span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>. Every covariance entry requires <span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>.
+The term <span class="math notranslate nohighlight">\(\gamma_i\gamma_j\,\mathrm{Var}[Y]\)</span> requires finite variance
+only when <span class="math notranslate nohighlight">\(\gamma_i\gamma_j \ne 0\)</span>.</p>
+<p>For inverse-gamma mixing with shape <span class="math notranslate nohighlight">\(\alpha\)</span>, the symmetric Student-<span class="math notranslate nohighlight">\(t\)</span>
+law has <span class="math notranslate nohighlight">\(\nu=2\alpha\)</span> degrees of freedom. Its mean requires <span class="math notranslate nohighlight">\(\nu&gt;1\)</span>
+and its covariance requires <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>. In particular, the Cauchy law
+has no mean. A gamma subordinator has every positive moment.</p>
 <p>Conditioning on <span class="math notranslate nohighlight">\(Y\)</span> gives the third and fourth central moments. The
 expansion is in the GH note. For coordinate <span class="math notranslate nohighlight">\(i\)</span>, with
 <span class="math notranslate nohighlight">\(m_k = E[Y^k]\)</span> from <a class="reference internal" href="gig.html#equation-gig-moments">(2)</a> or from the boundary law,</p>
@@ -622,16 +620,23 @@ expansion is in the GH note. For coordinate <span class="math notranslate nohigh
   + 6\,\gamma_i^2\,\Sigma_{ii}\,E[(Y-m_1)^2 Y]
   + 3\,\Sigma_{ii}^2\,E[Y^2].\end{split}\]</div>
 <p>Skewness is <span class="math notranslate nohighlight">\(\mu_3/\sigma^3\)</span> and excess kurtosis is
-<span class="math notranslate nohighlight">\(\mu_4/\sigma^4 - 3\)</span>. When <span class="math notranslate nohighlight">\(\gamma = 0\)</span> the skewness is <span class="math notranslate nohighlight">\(0\)</span> and the
-excess kurtosis is <span class="math notranslate nohighlight">\(3\,E[Y^2]/E[Y]^2 - 3\)</span>, which equals <span class="math notranslate nohighlight">\(3/\alpha\)</span> for
-variance-gamma and <span class="math notranslate nohighlight">\(3/(\alpha-2)\)</span> for normal-inverse gamma
-(<span class="math notranslate nohighlight">\(\alpha &gt; 2\)</span>). The <span class="math notranslate nohighlight">\(t_3\)</span> law (normal-inverse gamma, <span class="math notranslate nohighlight">\(\gamma = 0\)</span>,
-<span class="math notranslate nohighlight">\(\alpha = 1.5\)</span>) has no fourth moment, so the excess kurtosis is
-<span class="math notranslate nohighlight">\(+\infty\)</span>. When <span class="math notranslate nohighlight">\(\gamma \ne 0\)</span>, the term <span class="math notranslate nohighlight">\(\gamma_i^4\mu_4(Y)\)</span> requires
-<span class="math notranslate nohighlight">\(E[Y^4] &lt; \infty\)</span> (inverse-gamma shape <span class="math notranslate nohighlight">\(\alpha &gt; 4\)</span>).</p>
+<span class="math notranslate nohighlight">\(\mu_4/\sigma^4 - 3\)</span>. For <span class="math notranslate nohighlight">\(\gamma_i = 0\)</span>, independence gives
+<span class="math notranslate nohighlight">\(E[|X_i-\mu_i|^3]=E[Y^{3/2}]\,E[|Z_i|^3]\)</span>. Skewness is therefore
+zero exactly when <span class="math notranslate nohighlight">\(E[Y^{3/2}] &lt; \infty\)</span>. Excess kurtosis requires
+<span class="math notranslate nohighlight">\(E[Y^2] &lt; \infty\)</span> and equals <span class="math notranslate nohighlight">\(3\,E[Y^2]/E[Y]^2 - 3\)</span>. This gives
+<span class="math notranslate nohighlight">\(3/\alpha\)</span> for variance-gamma and <span class="math notranslate nohighlight">\(3/(\alpha-2)\)</span> for normal-inverse
+gamma (<span class="math notranslate nohighlight">\(\alpha &gt; 2\)</span>). The <span class="math notranslate nohighlight">\(t_3\)</span> law has neither moment.</p>
+<p>For <span class="math notranslate nohighlight">\(\gamma_i \ne 0\)</span>, skewness requires <span class="math notranslate nohighlight">\(E[Y^3] &lt; \infty\)</span> and excess
+kurtosis requires <span class="math notranslate nohighlight">\(E[Y^4] &lt; \infty\)</span>. Under inverse-gamma mixing these
+conditions are <span class="math notranslate nohighlight">\(\alpha &gt; 3\)</span> and <span class="math notranslate nohighlight">\(\alpha &gt; 4\)</span>, respectively.
+If a moment exists only at <span class="math notranslate nohighlight">\(\gamma_i=0\)</span>, its derivative with respect
+to drift does not exist. For example, when <span class="math notranslate nohighlight">\(2&lt;\alpha\le 3\)</span>, skewness
+is zero at zero drift and diverges for every nonzero drift. Autodiff
+returns zero for the drift derivative of the symmetric branch.</p>
 <p><a class="reference internal" href="../api/mixtures.html#normix.mixtures.marginal.NormalMixture.skewness" title="normix.mixtures.marginal.NormalMixture.skewness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">skewness()</span></code></a> and
 <a class="reference internal" href="../api/mixtures.html#normix.mixtures.marginal.NormalMixture.kurtosis" title="normix.mixtures.marginal.NormalMixture.kurtosis"><code class="xref py py-meth docutils literal notranslate"><span class="pre">kurtosis()</span></code></a> return these
-values, component-wise for <span class="math notranslate nohighlight">\(d &gt; 1\)</span>.</p>
+values component-wise. Each moment method returns <span class="math notranslate nohighlight">\(+\infty\)</span> for an
+entry whose required moment diverges.</p>
 </section>
 <section id="exponential-family">
 <h2>Exponential family<a class="headerlink" href="#exponential-family" title="Link to this heading">#</a></h2>

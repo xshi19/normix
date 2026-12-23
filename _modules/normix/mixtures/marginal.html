@@ -497,73 +497,50 @@
     <span class="n">E_Y</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
     <span class="n">Var_Y</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">var</span><span class="p">()</span>
     <span class="n">gg</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">gamma</span><span class="p">,</span> <span class="n">gamma</span><span class="p">)</span>
-    <span class="n">scale</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">E_Y</span><span class="p">),</span> <span class="n">E_Y</span> <span class="o">*</span> <span class="n">Sigma</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">Sigma</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">),</span>
-    <span class="p">)</span>
+    <span class="n">finite_mean</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">E_Y</span><span class="p">)</span>
+    <span class="n">finite_var</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">Var_Y</span><span class="p">)</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite_mean</span><span class="p">,</span> <span class="n">E_Y</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">*</span> <span class="n">Sigma</span>
     <span class="c1"># γγᵀ is quadratic: at γ=0 the true derivative is 0. Zero-safe the</span>
     <span class="c1"># product only when Var(Y) diverges.</span>
-    <span class="n">drift</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">Var_Y</span><span class="p">),</span>
-        <span class="n">Var_Y</span> <span class="o">*</span> <span class="n">gg</span><span class="p">,</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">gg</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">gg</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">gg</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">)),</span>
-    <span class="p">)</span>
-    <span class="k">return</span> <span class="n">scale</span> <span class="o">+</span> <span class="n">drift</span>
+    <span class="n">drift</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite_var</span><span class="p">,</span> <span class="n">Var_Y</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">*</span> <span class="n">gg</span>
+    <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite_mean</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">finite_var</span> <span class="o">|</span> <span class="p">(</span><span class="n">gg</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">)),</span> <span class="n">scale</span> <span class="o">+</span> <span class="n">drift</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_normal_mixture_skew_kurt</span><span class="p">(</span>
     <span class="n">gamma</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
     <span class="n">sigma_diag</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
-    <span class="n">m1</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
-    <span class="n">m2</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
-    <span class="n">m3</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
-    <span class="n">m4</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span>
+    <span class="n">subordinator</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">]:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Component-wise skewness and excess kurtosis of a normal variance-mean mixture.</span>
 
 <span class="sd">    For each coordinate :math:`X_i = \mu_i + \gamma_i Y + \sqrt{Y}\,Z_i` with</span>
 <span class="sd">    :math:`Z_i\sim\mathcal{N}(0,\Sigma_{ii})` independent of the subordinator</span>
 <span class="sd">    :math:`Y`, condition on :math:`Y` and take Gaussian central moments.</span>
-<span class="sd">    ``m_k`` are the raw moments :math:`E[Y^k]`. Products with a zero</span>
-<span class="sd">    :math:`\gamma_i` are not formed, so :math:`0\cdot\infty` cannot appear.</span>
-<span class="sd">    Excess kurtosis is :math:`+\infty` unless :math:`E[Y^2]&lt;\infty` (symmetric</span>
-<span class="sd">    case) or :math:`E[Y^4]&lt;\infty` (:math:`\gamma_i\neq 0`).</span>
+<span class="sd">    For :math:`\gamma_i=0`, skewness and excess kurtosis require finite</span>
+<span class="sd">    :math:`E[Y^{3/2}]` and :math:`E[Y^2]`, respectively. For :math:`\gamma_i\ne0`,</span>
+<span class="sd">    they require finite :math:`E[Y^3]` and :math:`E[Y^4]`.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-    <span class="n">var_y</span> <span class="o">=</span> <span class="n">m2</span> <span class="o">-</span> <span class="n">m1</span> <span class="o">**</span> <span class="mi">2</span>
+    <span class="n">moments</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">raw_moments</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]))</span>
+    <span class="n">finite</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">moments</span><span class="p">)</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">has_three_halves</span><span class="p">,</span> <span class="n">has_two</span><span class="p">,</span> <span class="n">has_three</span><span class="p">,</span> <span class="n">has_four</span> <span class="o">=</span> <span class="n">finite</span>
+    <span class="n">symmetric</span> <span class="o">=</span> <span class="n">gamma</span> <span class="o">==</span> <span class="mf">0.0</span>
+
+    <span class="n">m1</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">m2</span><span class="p">,</span> <span class="n">m3</span><span class="p">,</span> <span class="n">m4</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite</span><span class="p">,</span> <span class="n">moments</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">var_y</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">has_two</span><span class="p">,</span> <span class="n">m2</span> <span class="o">-</span> <span class="n">m1</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
     <span class="n">mu3_y</span> <span class="o">=</span> <span class="n">m3</span> <span class="o">-</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">m1</span> <span class="o">*</span> <span class="n">m2</span> <span class="o">+</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">m1</span> <span class="o">**</span> <span class="mi">3</span>
     <span class="n">mu4_y</span> <span class="o">=</span> <span class="n">m4</span> <span class="o">-</span> <span class="mf">4.0</span> <span class="o">*</span> <span class="n">m1</span> <span class="o">*</span> <span class="n">m3</span> <span class="o">+</span> <span class="mf">6.0</span> <span class="o">*</span> <span class="n">m1</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">m2</span> <span class="o">-</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">m1</span> <span class="o">**</span> <span class="mi">4</span>
     <span class="n">e_c2_y</span> <span class="o">=</span> <span class="n">m3</span> <span class="o">-</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">m1</span> <span class="o">*</span> <span class="n">m2</span> <span class="o">+</span> <span class="n">m1</span> <span class="o">**</span> <span class="mi">3</span>  <span class="c1"># E[(Y - m1)^2 Y]</span>
 
     <span class="n">g</span> <span class="o">=</span> <span class="n">gamma</span>
     <span class="n">s2</span> <span class="o">=</span> <span class="n">sigma_diag</span>
-    <span class="n">g_zero</span> <span class="o">=</span> <span class="n">g</span> <span class="o">==</span> <span class="mf">0.0</span>
-    <span class="n">var_x</span> <span class="o">=</span> <span class="n">m1</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">+</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">var_y</span><span class="p">),</span>
-        <span class="n">var_y</span> <span class="o">*</span> <span class="n">g</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">g_zero</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">),</span>
-    <span class="p">)</span>
-    <span class="c1"># Odd in γ: keep the algebra when Var(Y) is finite so autodiff at γ=0</span>
-    <span class="c1"># is 3 Σ_ii Var(Y), not a masked 0.</span>
-    <span class="n">mu3_x</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">var_y</span><span class="p">),</span>
-        <span class="n">g</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">mu3_y</span> <span class="o">+</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">g</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">*</span> <span class="n">var_y</span><span class="p">,</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">g_zero</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">),</span>
-    <span class="p">)</span>
-    <span class="n">mu4_x</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">m2</span><span class="p">),</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">g_zero</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">g</span> <span class="o">**</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">mu4_y</span> <span class="o">+</span> <span class="mf">6.0</span> <span class="o">*</span> <span class="n">g</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">*</span> <span class="n">e_c2_y</span><span class="p">)</span>
-        <span class="o">+</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">m2</span><span class="p">,</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span>
-    <span class="p">)</span>
-    <span class="n">std_x</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">var_x</span><span class="p">)</span>
-    <span class="n">skew_val</span> <span class="o">=</span> <span class="n">mu3_x</span> <span class="o">/</span> <span class="p">(</span><span class="n">std_x</span> <span class="o">**</span> <span class="mi">3</span><span class="p">)</span>
-    <span class="n">kurt_val</span> <span class="o">=</span> <span class="n">mu4_x</span> <span class="o">/</span> <span class="p">(</span><span class="n">var_x</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="o">-</span> <span class="mf">3.0</span>
-    <span class="n">skew</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">m3</span><span class="p">),</span>
-        <span class="n">skew_val</span><span class="p">,</span>
-        <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">g_zero</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">),</span>
-    <span class="p">)</span>
-    <span class="n">kurt_exists</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">g_zero</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">m2</span><span class="p">),</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">m4</span><span class="p">))</span>
-    <span class="n">kurt</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">kurt_exists</span><span class="p">,</span> <span class="n">kurt_val</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
+    <span class="n">var_x</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">has_three</span><span class="p">,</span> <span class="n">m1</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">+</span> <span class="n">var_y</span> <span class="o">*</span> <span class="n">g</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+    <span class="n">mu3_x</span> <span class="o">=</span> <span class="n">g</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">mu3_y</span> <span class="o">+</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">g</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">*</span> <span class="n">var_y</span>
+    <span class="n">mu4_x</span> <span class="o">=</span> <span class="n">g</span> <span class="o">**</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">mu4_y</span> <span class="o">+</span> <span class="mf">6.0</span> <span class="o">*</span> <span class="n">g</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">*</span> <span class="n">e_c2_y</span> <span class="o">+</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">s2</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">m2</span>
+    <span class="n">symmetric_kurt</span> <span class="o">=</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">m2</span> <span class="o">/</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">has_two</span><span class="p">,</span> <span class="n">m1</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">-</span> <span class="mf">3.0</span>
+    <span class="n">skew</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">has_three</span><span class="p">,</span> <span class="n">mu3_x</span> <span class="o">/</span> <span class="n">var_x</span> <span class="o">**</span> <span class="mf">1.5</span><span class="p">,</span>
+                     <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">symmetric</span> <span class="o">&amp;</span> <span class="n">has_three_halves</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">))</span>
+    <span class="n">kurt</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">has_four</span><span class="p">,</span> <span class="n">mu4_x</span> <span class="o">/</span> <span class="n">var_x</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">-</span> <span class="mf">3.0</span><span class="p">,</span>
+                     <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">symmetric</span> <span class="o">&amp;</span> <span class="n">has_two</span><span class="p">,</span> <span class="n">symmetric_kurt</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">skew</span><span class="p">,</span> <span class="n">kurt</span>
 
 
@@ -618,7 +595,7 @@
 <span class="sd">        :math:`\psi_{\mathrm{post}}`.</span>
 
 <span class="sd">        ``JointNormalMixture._compute_posterior_expectations``</span>
-<span class="sd">        evaluates :math:`\psi_{\mathrm{post}}` from GIG</span>
+<span class="sd">        evaluates :math:`\psi_{\mathrm{post}}` from the boundary law or the interior GIG</span>
 <span class="sd">        :math:`\log 2 + \log K_p(\sqrt{ab}) + \tfrac{p}{2}\log(b/a)`</span>
 <span class="sd">        (base measure :math:`h\equiv 1`). InverseGaussian stores</span>
 <span class="sd">        :math:`\tfrac12\log(2\pi)` in its base measure, so the</span>
@@ -1071,25 +1048,18 @@
         <span class="k">return</span> <span class="n">_normal_mixture_cov</span><span class="p">(</span><span class="n">j</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="n">j</span><span class="o">.</span><span class="n">sigma</span><span class="p">(),</span> <span class="n">j</span><span class="o">.</span><span class="n">subordinator</span><span class="p">())</span></div>
 
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_y_raw_moments_1_to_4</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Subordinator raw moments :math:`(E[Y], E[Y^2], E[Y^3], E[Y^4])`.&quot;&quot;&quot;</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">subordinator</span><span class="p">()</span><span class="o">.</span><span class="n">raw_moments</span><span class="p">(</span>
-            <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">]))</span>
-
 <div class="viewcode-block" id="NormalMixture.skewness">
 <a class="viewcode-back" href="../../../api/mixtures.html#normix.mixtures.marginal.NormalMixture.skewness">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">skewness</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Component-wise skewness :math:`\gamma_1 = \mu_3 / \sigma^3` of :math:`X`.</span>
 
-<span class="sd">        Closed form from the normal variance-mean mixture representation and</span>
-<span class="sd">        subordinator raw moments; see :doc:`/theory/gh`. Shape ``(d,)``.</span>
-<span class="sd">        Requires a finite third moment of the subordinator when</span>
-<span class="sd">        :math:`\gamma \ne 0`. Symmetric coordinates return 0.</span>
+<span class="sd">        For :math:`\gamma_i=0`, skewness is zero if :math:`E[Y^{3/2}]&lt;\infty`.</span>
+<span class="sd">        For :math:`\gamma_i\ne0`, it requires :math:`E[Y^3]&lt;\infty`.</span>
+<span class="sd">        Each entry of the ``(d,)`` result is :math:`+\infty` if the required</span>
+<span class="sd">        moment diverges. See :doc:`/theory/gh`.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="n">m1</span><span class="p">,</span> <span class="n">m2</span><span class="p">,</span> <span class="n">m3</span><span class="p">,</span> <span class="n">m4</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_y_raw_moments_1_to_4</span><span class="p">()</span>
         <span class="n">sigma_diag</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">L_Sigma</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">skew</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_normal_mixture_skew_kurt</span><span class="p">(</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="n">sigma_diag</span><span class="p">,</span> <span class="n">m1</span><span class="p">,</span> <span class="n">m2</span><span class="p">,</span> <span class="n">m3</span><span class="p">,</span> <span class="n">m4</span><span class="p">)</span>
+        <span class="n">skew</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_normal_mixture_skew_kurt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="n">sigma_diag</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">subordinator</span><span class="p">())</span>
         <span class="k">return</span> <span class="n">skew</span></div>
 
 
@@ -1098,16 +1068,13 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">kurtosis</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Component-wise excess kurtosis :math:`\gamma_2 = \mu_4/\sigma^4 - 3` of :math:`X`.</span>
 
-<span class="sd">        Closed form from the normal variance-mean mixture representation and</span>
-<span class="sd">        subordinator raw moments; see :doc:`/theory/gh`. Shape ``(d,)``.</span>
-<span class="sd">        Symmetric coordinates need :math:`E[Y^2]&lt;\infty` (NInvG:</span>
-<span class="sd">        :math:`\alpha&gt;2`); a nonzero :math:`\gamma_i` needs :math:`E[Y^4]`.</span>
-<span class="sd">        Otherwise :math:`+\infty` (e.g. :math:`t_3`).</span>
+<span class="sd">        For :math:`\gamma_i=0`, excess kurtosis requires :math:`E[Y^2]&lt;\infty`</span>
+<span class="sd">        (:math:`\alpha&gt;2` for inverse-gamma mixing). For :math:`\gamma_i\ne0`,</span>
+<span class="sd">        it requires :math:`E[Y^4]&lt;\infty`. Each entry of the ``(d,)`` result is</span>
+<span class="sd">        :math:`+\infty` if the required moment diverges. See :doc:`/theory/gh`.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="n">m1</span><span class="p">,</span> <span class="n">m2</span><span class="p">,</span> <span class="n">m3</span><span class="p">,</span> <span class="n">m4</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_y_raw_moments_1_to_4</span><span class="p">()</span>
         <span class="n">sigma_diag</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">L_Sigma</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">_</span><span class="p">,</span> <span class="n">kurt</span> <span class="o">=</span> <span class="n">_normal_mixture_skew_kurt</span><span class="p">(</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="n">sigma_diag</span><span class="p">,</span> <span class="n">m1</span><span class="p">,</span> <span class="n">m2</span><span class="p">,</span> <span class="n">m3</span><span class="p">,</span> <span class="n">m4</span><span class="p">)</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">kurt</span> <span class="o">=</span> <span class="n">_normal_mixture_skew_kurt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="n">sigma_diag</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">subordinator</span><span class="p">())</span>
         <span class="k">return</span> <span class="n">kurt</span></div>
 
 
@@ -1193,7 +1160,6 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">_e_step_subordinator_cpu</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">X</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;CPU path: quad forms in JAX (vmapped) + GIG Bessel via scipy.&quot;&quot;&quot;</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">normix.distributions.generalized_inverse_gaussian</span><span class="w"> </span><span class="kn">import</span> <span class="n">GIG</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">TINY</span>
 
         <span class="n">j</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_joint</span>
         <span class="n">X</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jnp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
@@ -1206,9 +1172,7 @@
 
         <span class="n">p_post</span><span class="p">,</span> <span class="n">a_post</span><span class="p">,</span> <span class="n">b_post</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">_floored_posterior_gig_params</span><span class="p">(</span><span class="n">z2_all</span><span class="p">,</span> <span class="n">w2_all</span><span class="p">)</span>
 
-        <span class="n">eta</span><span class="p">,</span> <span class="n">log_k</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">_expectation_params_batch_cpu</span><span class="p">(</span><span class="n">p_post</span><span class="p">,</span> <span class="n">a_post</span><span class="p">,</span> <span class="n">b_post</span><span class="p">)</span>
-        <span class="n">psi_post</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">_psi_from_log_k</span><span class="p">(</span>
-            <span class="n">log_k</span><span class="p">,</span> <span class="n">p_post</span><span class="p">,</span> <span class="n">a_post</span><span class="p">,</span> <span class="n">b_post</span><span class="p">,</span> <span class="n">floor</span><span class="o">=</span><span class="n">TINY</span><span class="p">,</span> <span class="n">xp</span><span class="o">=</span><span class="n">jnp</span><span class="p">)</span>
+        <span class="n">eta</span><span class="p">,</span> <span class="n">psi_post</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">_expectation_params_batch_cpu</span><span class="p">(</span><span class="n">p_post</span><span class="p">,</span> <span class="n">a_post</span><span class="p">,</span> <span class="n">b_post</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="p">{</span>
             <span class="o">**</span><span class="n">_unpack_gig_eta</span><span class="p">(</span><span class="n">eta</span><span class="p">),</span>
@@ -1311,7 +1275,7 @@
 
 <span class="sd">        Updates :math:`\mu, \gamma, \Sigma`; subordinator unchanged.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="n">mu_new</span><span class="p">,</span> <span class="n">gamma_new</span><span class="p">,</span> <span class="n">L_new</span> <span class="o">=</span> <span class="n">JointNormalMixture</span><span class="o">.</span><span class="n">_mstep_normal_params</span><span class="p">(</span><span class="n">eta</span><span class="p">)</span>
+        <span class="n">mu_new</span><span class="p">,</span> <span class="n">gamma_new</span><span class="p">,</span> <span class="n">L_new</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_joint</span><span class="o">.</span><span class="n">_mstep_normal_params</span><span class="p">(</span><span class="n">eta</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_replace_normal_params</span><span class="p">(</span><span class="n">mu_new</span><span class="p">,</span> <span class="n">gamma_new</span><span class="p">,</span> <span class="n">L_new</span><span class="p">)</span></div>
 
 

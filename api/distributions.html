@@ -555,6 +555,7 @@
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.b"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.b</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.to_gig"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.to_gig()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.natural_params"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.natural_params()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_density_power"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_density_power()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_partition"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_partition()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.sufficient_statistics"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.sufficient_statistics()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_base_measure"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_base_measure()</span></code></a></li>
@@ -1808,21 +1809,27 @@ closed form and does not dispatch on it.</p></li>
 \sqrt{\eta_2\eta_3},\; \sqrt{\eta_2\eta_3}\bigr)\]</div>
 <p>Solve for <span class="math notranslate nohighlight">\(\tilde{\theta}\)</span> at <span class="math notranslate nohighlight">\(\tilde{\eta}\)</span>, then unscale.
 The rates <span class="math notranslate nohighlight">\(\tilde{a} = a/s\)</span> and <span class="math notranslate nohighlight">\(\tilde{b} = bs\)</span> can differ.</p>
-<p><strong>Log-Partition Triad Overrides:</strong></p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">_log_partition_from_theta</span></code> : JAX, uses <code class="docutils literal notranslate"><span class="pre">log_kv(backend='jax')</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">_grad_log_partition</span></code>       : affine image of one <code class="docutils literal notranslate"><span class="pre">log_kv_moments</span></code> call</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">_hessian_log_partition</span></code>    : <span class="math notranslate nohighlight">\(H = D\,\mathrm{cov}\,D\)</span> from the same bundle</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">_log_partition_cpu</span></code>        : numpy + <code class="docutils literal notranslate"><span class="pre">log_kv(backend='cpu')</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">_grad_log_partition_cpu</span></code> : same affine image, NumPy backend</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">_hessian_log_partition_cpu</span></code>: same covariance, NumPy backend</p></li>
-</ul>
+<p><strong>Log-partition triad</strong></p>
+<p>JAX and NumPy use the same centered Bessel quadrature in the interior.
+On a face they use Gamma statistics, with a signed permutation for
+the inverse law. The JAX rules differentiate the partition and its
+gradient in natural coordinates. Inward limits can be signed infinities
+when the corresponding moment diverges.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.distributions.generalized_inverse_gaussian.</span></span><span class="sig-name descname"><span class="pre">GeneralizedInverseGaussian</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="index.html#normix.exponential_family.ExponentialFamily" title="normix.exponential_family.ExponentialFamily"><code class="xref py py-class docutils literal notranslate"><span class="pre">ExponentialFamily</span></code></a></p>
 <p>Generalized Inverse Gaussian distribution.</p>
-<p>Stored: <span class="math notranslate nohighlight">\(p\)</span> (shape, any real), <span class="math notranslate nohighlight">\(a &gt; 0\)</span>, <span class="math notranslate nohighlight">\(b &gt; 0\)</span>.</p>
+<p>The shape <span class="math notranslate nohighlight">\(p\)</span> is real for <span class="math notranslate nohighlight">\(a,b&gt;0\)</span>. The boundary
+<span class="math notranslate nohighlight">\(a=0&lt;b\)</span> requires <span class="math notranslate nohighlight">\(p&lt;0\)</span>, and <span class="math notranslate nohighlight">\(b=0&lt;a\)</span> requires <span class="math notranslate nohighlight">\(p&gt;0\)</span>.</p>
+<p>At a zero rate, derivatives in that rate are inward limits. The
+partition gradient, Fisher matrix and its derivative require moments
+through orders one, two and three, respectively. On the Gamma face
+the inverse moment of order <span class="math notranslate nohighlight">\(k\)</span> exists for <span class="math notranslate nohighlight">\(k&lt;p\)</span>. On the
+inverse-Gamma face the positive moment exists for <span class="math notranslate nohighlight">\(k&lt;-p\)</span>.
+Finite projections can still be differentiated at a moment pole.
+A divergent component has no finite linearization. Dense higher
+derivatives that mix divergent directions can contain NaNs.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1878,14 +1885,25 @@ the shared prior-to-posterior conjugacy map in the EM E-step (see
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_density_power">
+<span class="sig-name descname"><span class="pre">log_density_power</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.log_density_power"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_density_power" title="Link to this definition">#</a></dt>
+<dd><p>Compute the log density-power integral along the GIG face or interior.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>alpha</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_partition">
 <span class="sig-name descname"><span class="pre">log_partition</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.log_partition"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_partition" title="Link to this definition">#</a></dt>
-<dd><p><span class="math notranslate nohighlight">\(\psi(\theta)\)</span> at current parameters.</p>
-<p>A module-level <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.jit.html#jax.jit" title="(in JAX)"><code class="xref py py-func docutils literal notranslate"><span class="pre">jax.jit()</span></code></a> of <code class="docutils literal notranslate"><span class="pre">_log_partition_from_theta</span></code>
-(see <code class="docutils literal notranslate"><span class="pre">_gig_log_partition_jit</span></code>). Without it, a scalar call runs
-the eager 192-point <a class="reference internal" href="utils.html#normix.utils.bessel.log_kv" title="normix.utils.bessel.log_kv"><code class="xref py py-func docutils literal notranslate"><span class="pre">log_kv()</span></code></a> quadrature
-— about a second per E-step when conjugacy asks for prior
-<span class="math notranslate nohighlight">\(\psi\)</span> via <code class="docutils literal notranslate"><span class="pre">subordinator().to_gig().log_partition()</span></code>.</p>
+<dd><p>Evaluate <span class="math notranslate nohighlight">\(\psi\)</span> without rounding through natural coordinates.</p>
+<p>The E-step shares the compiled partition and moment evaluation.
+Only an exactly zero rate selects a Gamma or inverse-Gamma law.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
@@ -1924,10 +1942,11 @@ the eager 192-point <a class="reference internal" href="utils.html#normix.utils.
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.expectation_params_batch">
 <span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">expectation_params_batch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">p</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jax'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.expectation_params_batch"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.expectation_params_batch" title="Link to this definition">#</a></dt>
-<dd><p>Vectorized η for arrays of (p, a, b), each shape (N,).
-Returns (N, 3) array where columns are [E_log_X, E_inv_X, E_X].</p>
-<p>backend=’jax’ : vmap over scalar JAX grad
-backend=’cpu’ : one batched <code class="docutils literal notranslate"><span class="pre">log_kv_moments</span></code> call (NumPy kernel)</p>
+<dd><p>Return batched <span class="math notranslate nohighlight">\((E[\log X],E[1/X],E[X])\)</span> in the last axis.</p>
+<p>Inputs broadcast to a common shape. For a batch of length
+<span class="math notranslate nohighlight">\(N\)</span> the result has shape <span class="math notranslate nohighlight">\((N,3)\)</span>. Both backends use
+closed forms on the faces and one batched Bessel quadrature in
+the interior.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>backend</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>)</p>
@@ -1941,7 +1960,7 @@ backend=’cpu’ : one batched <code class="docutils literal notranslate"><span
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mean">
 <span class="sig-name descname"><span class="pre">mean</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.mean"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mean" title="Link to this definition">#</a></dt>
-<dd><p><span class="math notranslate nohighlight">\(E[X] = \eta_3\)</span> from expectation parameters.</p>
+<dd><p>Return <span class="math notranslate nohighlight">\(E[X]=\eta_3\)</span>, or <span class="math notranslate nohighlight">\(+\infty\)</span> if the mean diverges.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
@@ -1977,9 +1996,10 @@ the limitations of a fixed rule near a conditional-CDF step.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment">
 <span class="sig-name descname"><span class="pre">raw_moment</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">k</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.raw_moment"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment" title="Link to this definition">#</a></dt>
-<dd><p>Raw moment <span class="math notranslate nohighlight">\(E[X^k] = (b/a)^{k/2}\,K_{p+k}(\sqrt{ab})/K_p(\sqrt{ab})\)</span>.</p>
-<p>Requires <span class="math notranslate nohighlight">\(a, b &gt; 0\)</span>. For the Gamma / InverseGamma boundary
-embeddings use those classes’ own <a class="reference internal" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment"><code class="xref py py-meth docutils literal notranslate"><span class="pre">raw_moment()</span></code></a> instead.</p>
+<dd><p>Return <span class="math notranslate nohighlight">\(E[X^k]\)</span>, or <span class="math notranslate nohighlight">\(+\infty\)</span> if the moment diverges.</p>
+<p>For <span class="math notranslate nohighlight">\(a,b&gt;0\)</span>, <span class="math notranslate nohighlight">\(E[X^k] = (b/a)^{k/2}\,K_{p+k}(\sqrt{ab})/K_p(\sqrt{ab})\)</span>.
+At <span class="math notranslate nohighlight">\(a=0\)</span> the inverse-gamma law requires <span class="math notranslate nohighlight">\(k&lt;-p\)</span>.
+At <span class="math notranslate nohighlight">\(b=0\)</span> the gamma law requires <span class="math notranslate nohighlight">\(k&gt;-p\)</span>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>k</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
@@ -1993,7 +2013,7 @@ embeddings use those classes’ own <a class="reference internal" href="#normix.
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moments">
 <span class="sig-name descname"><span class="pre">raw_moments</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ks</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.raw_moments"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moments" title="Link to this definition">#</a></dt>
-<dd><p>Vectorised <a class="reference internal" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment"><code class="xref py py-meth docutils literal notranslate"><span class="pre">raw_moment()</span></code></a> over orders <code class="docutils literal notranslate"><span class="pre">ks</span></code> (shared <span class="math notranslate nohighlight">\(K_p\)</span>).</p>
+<dd><p>Vectorised <a class="reference internal" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment"><code class="xref py py-meth docutils literal notranslate"><span class="pre">raw_moment()</span></code></a> over orders with one shared prior.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>ks</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
@@ -2007,10 +2027,11 @@ embeddings use those classes’ own <a class="reference internal" href="#normix.
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.var">
 <span class="sig-name descname"><span class="pre">var</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.var"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.var" title="Link to this definition">#</a></dt>
-<dd><p><span class="math notranslate nohighlight">\(\mathrm{Var}[X] = E[X^2] - E[X]^2\)</span> via three Bessel evaluations.</p>
-<p>Uses the moment formula
-<span class="math notranslate nohighlight">\(E[X^r] = (b/a)^{r/2}\,K_{p+r}(\sqrt{ab})/K_p(\sqrt{ab})\)</span>
-rather than the full 11-Bessel Fisher Hessian entry <code class="docutils literal notranslate"><span class="pre">[2,</span> <span class="pre">2]</span></code>.</p>
+<dd><p>Return <span class="math notranslate nohighlight">\(H_{33}=\mathrm{Var}(X)\)</span> using the centered covariance.</p>
+<p>At <span class="math notranslate nohighlight">\(a=0\)</span> the variance is <span class="math notranslate nohighlight">\(+\infty\)</span> for <span class="math notranslate nohighlight">\(p\ge -2\)</span>.
+The inward slope needs the third cumulant for <span class="math notranslate nohighlight">\(p&lt;-3\)</span>.
+On the Gamma face the slope is zero above shape one and
+<span class="math notranslate nohighlight">\(1/a\)</span> at shape one.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
@@ -2042,7 +2063,7 @@ mode <span class="math notranslate nohighlight">\(2(p-1)/a\)</span>; at <span cl
 <p>Trapezoidal CDF on a <span class="math notranslate nohighlight">\(w = \log x\)</span> grid built from
 <code class="xref py py-meth docutils literal notranslate"><span class="pre">log_prob()</span></code>; seeded at <span class="math notranslate nohighlight">\(\log\)</span> <a class="reference internal" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mode" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mode"><code class="xref py py-meth docutils literal notranslate"><span class="pre">mode()</span></code></a>.  In the
 small-<span class="math notranslate nohighlight">\(z\)</span> Gamma / InverseGamma regimes (see
-<code class="docutils literal notranslate"><span class="pre">_gig_degeneracy_flags</span></code>) delegates to the limiting CDF.</p>
+<code class="docutils literal notranslate"><span class="pre">_cdf_or_ppf</span></code>) delegates to the limiting CDF.</p>
 <p>JIT-compatible: the degeneracy test uses <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.lax.cond.html#jax.lax.cond" title="(in JAX)"><code class="xref py py-func docutils literal notranslate"><span class="pre">jax.lax.cond()</span></code></a>
 (no host <code class="docutils literal notranslate"><span class="pre">float()</span></code> casts).</p>
 <dl class="field-list simple">
@@ -4382,8 +4403,9 @@ through <code class="docutils literal notranslate"><span class="pre">log_kv</spa
 <dt class="sig sig-object py" id="normix.distributions.normal_inverse_gaussian.NormalInverseGaussian.log_prob">
 <span class="sig-name descname"><span class="pre">log_prob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/normal_inverse_gaussian.html#NormalInverseGaussian.log_prob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.normal_inverse_gaussian.NormalInverseGaussian.log_prob" title="Link to this definition">#</a></dt>
 <dd><p>Marginal NIG log-density.</p>
-<p>Uses <span class="math notranslate nohighlight">\(K_{-1/2}(z) = \sqrt{\pi/(2z)}\,e^{-z}\)</span> for the normalisation,
-leaving only one <span class="math notranslate nohighlight">\(\log K_\nu\)</span> call at order <span class="math notranslate nohighlight">\(\nu = -1/2 - d/2\)</span>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">GIG._mixture_log_partition_diff</span></code> computes the change in the
+mixing log-partition from the inverse Gaussian prior at
+<span class="math notranslate nohighlight">\(p=-1/2\)</span> to the posterior at <span class="math notranslate nohighlight">\(p=-(d+1)/2\)</span>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>x</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
@@ -5148,6 +5170,7 @@ That fit is not traceable.</p>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.b"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.b</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.to_gig"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.to_gig()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.natural_params"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.natural_params()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_density_power"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_density_power()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_partition"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_partition()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.sufficient_statistics"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.sufficient_statistics()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_base_measure"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_base_measure()</span></code></a></li>

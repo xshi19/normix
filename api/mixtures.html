@@ -835,7 +835,9 @@ Gamma / InverseGamma / InverseGaussian; numerical for GIG).</p>
 <p class="rubric">Notes</p>
 <p>Necessary conditions for a <a class="reference internal" href="fitting.html#normix.fitting.eta.NormalMixtureEta" title="normix.fitting.eta.NormalMixtureEta"><code class="xref py py-class docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code></a>.
 The normal block needs finite moments, <span class="math notranslate nohighlight">\(E[Y] &gt; 0\)</span>, <span class="math notranslate nohighlight">\(E[1/Y] &gt; 0\)</span>, and
-<span class="math notranslate nohighlight">\(E[Y] E[1/Y] \ge 1\)</span>.
+<span class="math notranslate nohighlight">\(E[Y] E[1/Y] \ge 1\)</span>. For normal-inverse-gamma only,
+<span class="math notranslate nohighlight">\(E[Y]=+\infty\)</span> forces <span class="math notranslate nohighlight">\(\gamma=0\)</span> and the remaining
+moments must be finite.
 A material violation raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a> for concrete inputs
 and raises via <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> under tracing. The tolerance on
 <span class="math notranslate nohighlight">\(1-E[Y]E[1/Y]\)</span> is <span class="math notranslate nohighlight">\(8\epsilon\max(1,E[Y]E[1/Y])\)</span>.
@@ -1228,10 +1230,10 @@ nothing even if <span class="math notranslate nohighlight">\(\mathrm{Var}[Y]\)</
 <dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.skewness">
 <span class="sig-name descname"><span class="pre">skewness</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.skewness"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.skewness" title="Link to this definition">#</a></dt>
 <dd><p>Component-wise skewness <span class="math notranslate nohighlight">\(\gamma_1 = \mu_3 / \sigma^3\)</span> of <span class="math notranslate nohighlight">\(X\)</span>.</p>
-<p>Closed form from the normal variance-mean mixture representation and
-subordinator raw moments; see <a class="reference internal" href="../theory/gh.html"><span class="doc">The Generalized Hyperbolic Distribution</span></a>. Shape <code class="docutils literal notranslate"><span class="pre">(d,)</span></code>.
-Requires a finite third moment of the subordinator when
-<span class="math notranslate nohighlight">\(\gamma \ne 0\)</span>. Symmetric coordinates return 0.</p>
+<p>For <span class="math notranslate nohighlight">\(\gamma_i=0\)</span>, skewness is zero if <span class="math notranslate nohighlight">\(E[Y^{3/2}]&lt;\infty\)</span>.
+For <span class="math notranslate nohighlight">\(\gamma_i\ne0\)</span>, it requires <span class="math notranslate nohighlight">\(E[Y^3]&lt;\infty\)</span>.
+Each entry of the <code class="docutils literal notranslate"><span class="pre">(d,)</span></code> result is <span class="math notranslate nohighlight">\(+\infty\)</span> if the required
+moment diverges. See <a class="reference internal" href="../theory/gh.html"><span class="doc">The Generalized Hyperbolic Distribution</span></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
@@ -1243,11 +1245,10 @@ Requires a finite third moment of the subordinator when
 <dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.kurtosis">
 <span class="sig-name descname"><span class="pre">kurtosis</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.kurtosis"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.kurtosis" title="Link to this definition">#</a></dt>
 <dd><p>Component-wise excess kurtosis <span class="math notranslate nohighlight">\(\gamma_2 = \mu_4/\sigma^4 - 3\)</span> of <span class="math notranslate nohighlight">\(X\)</span>.</p>
-<p>Closed form from the normal variance-mean mixture representation and
-subordinator raw moments; see <a class="reference internal" href="../theory/gh.html"><span class="doc">The Generalized Hyperbolic Distribution</span></a>. Shape <code class="docutils literal notranslate"><span class="pre">(d,)</span></code>.
-Symmetric coordinates need <span class="math notranslate nohighlight">\(E[Y^2]&lt;\infty\)</span> (NInvG:
-<span class="math notranslate nohighlight">\(\alpha&gt;2\)</span>); a nonzero <span class="math notranslate nohighlight">\(\gamma_i\)</span> needs <span class="math notranslate nohighlight">\(E[Y^4]\)</span>.
-Otherwise <span class="math notranslate nohighlight">\(+\infty\)</span> (e.g. <span class="math notranslate nohighlight">\(t_3\)</span>).</p>
+<p>For <span class="math notranslate nohighlight">\(\gamma_i=0\)</span>, excess kurtosis requires <span class="math notranslate nohighlight">\(E[Y^2]&lt;\infty\)</span>
+(<span class="math notranslate nohighlight">\(\alpha&gt;2\)</span> for inverse-gamma mixing). For <span class="math notranslate nohighlight">\(\gamma_i\ne0\)</span>,
+it requires <span class="math notranslate nohighlight">\(E[Y^4]&lt;\infty\)</span>. Each entry of the <code class="docutils literal notranslate"><span class="pre">(d,)</span></code> result is
+<span class="math notranslate nohighlight">\(+\infty\)</span> if the required moment diverges. See <a class="reference internal" href="../theory/gh.html"><span class="doc">The Generalized Hyperbolic Distribution</span></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
@@ -1788,7 +1789,11 @@ Stopping uses the Aitken remaining gap of <span class="math notranslate nohighli
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.mixtures.factor.FactorNormalMixture.skewness">
 <span class="sig-name descname"><span class="pre">skewness</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/factor.html#FactorNormalMixture.skewness"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.factor.FactorNormalMixture.skewness" title="Link to this definition">#</a></dt>
-<dd><p>Component-wise skewness of <span class="math notranslate nohighlight">\(X\)</span> (see <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.skewness" title="normix.mixtures.marginal.NormalMixture.skewness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">skewness()</span></code></a>).</p>
+<dd><p>Component-wise skewness of <span class="math notranslate nohighlight">\(X\)</span>.</p>
+<p>For <span class="math notranslate nohighlight">\(\gamma_i=0\)</span>, skewness is zero if <span class="math notranslate nohighlight">\(E[Y^{3/2}]&lt;\infty\)</span>.
+For <span class="math notranslate nohighlight">\(\gamma_i\ne0\)</span>, it requires <span class="math notranslate nohighlight">\(E[Y^3]&lt;\infty\)</span>.
+A divergent moment gives <span class="math notranslate nohighlight">\(+\infty\)</span>.
+See <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.skewness" title="normix.mixtures.marginal.NormalMixture.skewness"><code class="xref py py-meth docutils literal notranslate"><span class="pre">skewness()</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
@@ -1799,7 +1804,11 @@ Stopping uses the Aitken remaining gap of <span class="math notranslate nohighli
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.mixtures.factor.FactorNormalMixture.kurtosis">
 <span class="sig-name descname"><span class="pre">kurtosis</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/factor.html#FactorNormalMixture.kurtosis"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.factor.FactorNormalMixture.kurtosis" title="Link to this definition">#</a></dt>
-<dd><p>Component-wise excess kurtosis of <span class="math notranslate nohighlight">\(X\)</span> (see <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.kurtosis" title="normix.mixtures.marginal.NormalMixture.kurtosis"><code class="xref py py-meth docutils literal notranslate"><span class="pre">kurtosis()</span></code></a>).</p>
+<dd><p>Component-wise excess kurtosis of <span class="math notranslate nohighlight">\(X\)</span>.</p>
+<p>For <span class="math notranslate nohighlight">\(\gamma_i=0\)</span>, excess kurtosis requires <span class="math notranslate nohighlight">\(E[Y^2]&lt;\infty\)</span>.
+For <span class="math notranslate nohighlight">\(\gamma_i\ne0\)</span>, it requires <span class="math notranslate nohighlight">\(E[Y^4]&lt;\infty\)</span>.
+A divergent moment gives <span class="math notranslate nohighlight">\(+\infty\)</span>.
+See <a class="reference internal" href="#normix.mixtures.marginal.NormalMixture.kurtosis" title="normix.mixtures.marginal.NormalMixture.kurtosis"><code class="xref py py-meth docutils literal notranslate"><span class="pre">kurtosis()</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
@@ -1879,6 +1888,8 @@ may override to inject a warm-start.</p>
 <p>The moments must be finite, with positive <span class="math notranslate nohighlight">\(E[Y], E[1/Y]\)</span>
 satisfying <span class="math notranslate nohighlight">\(E[Y]E[1/Y] \ge 1\)</span> up to roundoff. The factor
 Schur block must be nonsingular and positive definite up to roundoff.
+For normal-inverse-gamma with <span class="math notranslate nohighlight">\(E[Y]=+\infty\)</span>, the update
+fixes <span class="math notranslate nohighlight">\(\gamma=0\)</span> and solves the reduced normal equations.
 Infeasible statistics raise <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a> for concrete inputs
 and raise via <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> under tracing.</p>
 <dl class="field-list simple">

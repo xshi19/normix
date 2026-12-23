@@ -575,7 +575,10 @@ with the penalty in <a class="reference internal" href="shrinkage.html"><span cl
 </section>
 <section id="generalized-hyperbolic-mixtures">
 <h2>Generalized hyperbolic mixtures<a class="headerlink" href="#generalized-hyperbolic-mixtures" title="Link to this heading">#</a></h2>
-<p>The conditional moments on a batch are <a class="reference internal" href="em_algorithm.html#equation-gig-moment-cond">(1)</a>.
+<p>The conditional moments on a batch follow <a class="reference internal" href="em_algorithm.html#equation-gig-moment-cond">(1)</a> in the
+interior and <a class="reference internal" href="gig.html#gig-boundary-expectations"><span class="std std-ref">Boundary expectations</span></a> on the boundaries.
+A zero weight in an affine update omits the corresponding moment,
+even when that moment is infinite.
 The six blocks are the averages <a class="reference internal" href="em_algorithm.html#equation-e-step">(2)</a>, computed on the batch
 rather than on the full sample, and stored in that order.
 The running state uses the same order. The parameter update is

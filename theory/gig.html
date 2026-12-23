@@ -477,7 +477,10 @@
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#parameters">Parameters</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#density">Density</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#moments">Moments</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#boundary-expectations">Boundary expectations</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#likelihood">Likelihood</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hellinger-distance">Hellinger distance</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#boundary-laws">Boundary laws</a></li>
@@ -550,16 +553,23 @@ Bessel ratio.</p>
 <a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mean" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.mean"><code class="xref py py-meth docutils literal notranslate"><span class="pre">mean()</span></code></a>
 and
 <a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.var" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.var"><code class="xref py py-meth docutils literal notranslate"><span class="pre">var()</span></code></a>
-use this formula, with <span class="math notranslate nohighlight">\(\mathrm{Var}[X] = E[X^2] - E[X]^2\)</span>.
+use this formula in the interior, with <span class="math notranslate nohighlight">\(\mathrm{Var}[X] = E[X^2] - E[X]^2\)</span>.
 <a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moment"><code class="xref py py-meth docutils literal notranslate"><span class="pre">raw_moment()</span></code></a>
-returns the same ratio and requires <span class="math notranslate nohighlight">\(a, b &gt; 0\)</span>.</p>
-<p>At a boundary the moment domain changes.</p>
-<ul class="simple">
-<li><p>Gamma, <span class="math notranslate nohighlight">\(p &gt; 0\)</span> and <span class="math notranslate nohighlight">\(b \to 0\)</span>: <span class="math notranslate nohighlight">\(E[X^r] &lt; \infty\)</span> if and only if
-<span class="math notranslate nohighlight">\(r &gt; -p\)</span>.</p></li>
-<li><p>Inverse gamma, <span class="math notranslate nohighlight">\(p &lt; 0\)</span> and <span class="math notranslate nohighlight">\(a \to 0\)</span>: <span class="math notranslate nohighlight">\(E[X^r] &lt; \infty\)</span> if and only
-if <span class="math notranslate nohighlight">\(r &lt; -p\)</span>.</p></li>
-</ul>
+and <a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moments" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.raw_moments"><code class="xref py py-meth docutils literal notranslate"><span class="pre">raw_moments()</span></code></a>
+use the same ratio in the interior. On the boundaries they use the
+gamma and inverse-gamma moments</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}E[X^r] =
+\begin{cases}
+(2/a)^r\,\Gamma(p+r)/\Gamma(p) &amp; b=0,\ a&gt;0,\ p&gt;0,\ r&gt;-p, \\
+(b/2)^r\,\Gamma(-p-r)/\Gamma(-p) &amp; a=0,\ b&gt;0,\ p&lt;0,\ r&lt;-p.
+\end{cases}\end{split}\]</div>
+<p>For all other orders on these boundaries the moment is <span class="math notranslate nohighlight">\(+\infty\)</span>.
+On each boundary, <code class="docutils literal notranslate"><span class="pre">mean()</span></code> and <code class="docutils literal notranslate"><span class="pre">var()</span></code> evaluate the closed forms directly.
+For <span class="math notranslate nohighlight">\(b=0\)</span>, the mean is <span class="math notranslate nohighlight">\(2p/a\)</span> and the variance is <span class="math notranslate nohighlight">\(4p/a^2\)</span>.
+For <span class="math notranslate nohighlight">\(a=0\)</span>, the mean is <span class="math notranslate nohighlight">\(b/[2(-p-1)]\)</span> when <span class="math notranslate nohighlight">\(p&lt;-1\)</span>, and the variance is
+<span class="math notranslate nohighlight">\(b^2/[4(-p-1)^2(-p-2)]\)</span> when <span class="math notranslate nohighlight">\(p&lt;-2\)</span>. Each returns <span class="math notranslate nohighlight">\(+\infty\)</span> when its
+condition fails.</p>
 <p>The tail expansion that produces these domains is in the GIG note.</p>
 </section>
 <section id="exponential-family">
@@ -581,7 +591,7 @@ h(x) = \mathbf{1}_{x &gt; 0}.\end{split}\]</div>
 <p>with <span class="math notranslate nohighlight">\(p\)</span>, <span class="math notranslate nohighlight">\(a\)</span>, and <span class="math notranslate nohighlight">\(b\)</span> as above. This display is the interior formula.
 On a gamma or inverse-gamma boundary, <span class="math notranslate nohighlight">\(\psi\)</span> is the log-partition of that
 boundary law. The expectation parameter
-<span class="math notranslate nohighlight">\(\eta = \nabla\psi(\theta) = E[t(X)]\)</span> is</p>
+<span class="math notranslate nohighlight">\(\eta = \nabla\psi(\theta) = E[t(X)]\)</span> in the interior is</p>
 <div class="math notranslate nohighlight" id="equation-gig-expectation-params">
 <span class="eqno">(5)<a class="headerlink" href="#equation-gig-expectation-params" title="Link to this equation">#</a></span>\[\begin{split}\eta_1 &amp;= E[\log X] = \frac{\partial \psi}{\partial \theta_1}
 = \frac12\log\frac{b}{a}
@@ -592,6 +602,34 @@ boundary law. The expectation parameter
 <span class="math notranslate nohighlight">\(\partial\psi/\partial\theta_1\)</span> is derived in the GIG note.
 <a class="reference internal" href="../api/index.html#normix.exponential_family.ExponentialFamily.expectation_params" title="normix.exponential_family.ExponentialFamily.expectation_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">expectation_params()</span></code></a>
 returns <span class="math notranslate nohighlight">\((\eta_1, \eta_2, \eta_3)\)</span> in that order.</p>
+<section id="boundary-expectations">
+<span id="gig-boundary-expectations"></span><h3>Boundary expectations<a class="headerlink" href="#boundary-expectations" title="Link to this heading">#</a></h3>
+<p>For <span class="math notranslate nohighlight">\(Z\sim\mathrm{Gamma}(h,r)\)</span> with shape <span class="math notranslate nohighlight">\(h&gt;0\)</span> and rate <span class="math notranslate nohighlight">\(r&gt;0\)</span>, let
+<span class="math notranslate nohighlight">\(\psi_0\)</span> denote the digamma function. Then</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\ell = E[\log Z] = \psi_0(h)-\log r,\qquad
+m = E[Z] = h/r,\qquad
+u = E[Z^{-1}] =
+\begin{cases}
+r/(h-1) &amp; h&gt;1, \\
++\infty &amp; h\le 1.
+\end{cases}\end{split}\]</div>
+<p>For <span class="math notranslate nohighlight">\(b=0\)</span>, take <span class="math notranslate nohighlight">\((h,r)=(p,a/2)\)</span>. Then <span class="math notranslate nohighlight">\(X=Z\)</span> and <span class="math notranslate nohighlight">\(\eta=(\ell,u,m)\)</span>.
+For <span class="math notranslate nohighlight">\(a=0\)</span>, take <span class="math notranslate nohighlight">\((h,r)=(-p,b/2)\)</span>. Then <span class="math notranslate nohighlight">\(X=1/Z\)</span> and <span class="math notranslate nohighlight">\(\eta=(-\ell,m,u)\)</span>.
+Both laws have GIG log-partition <span class="math notranslate nohighlight">\(\log\Gamma(h)-h\log r\)</span>.
+These formulas apply to scalar and batched expectation parameters on both
+backends. Outside the parameter domain, every entry of <span class="math notranslate nohighlight">\(\eta\)</span> is NaN.</p>
+<p>The derivative of a raw moment with respect to the zero rate is one-sided.
+Write <span class="math notranslate nohighlight">\(X^k=Z^q\)</span> and let <span class="math notranslate nohighlight">\(c\)</span> denote that rate. For <span class="math notranslate nohighlight">\(b=0\)</span>, take <span class="math notranslate nohighlight">\((q,c)=(k,b)\)</span>.
+For <span class="math notranslate nohighlight">\(a=0\)</span>, take <span class="math notranslate nohighlight">\((q,c)=(-k,a)\)</span>. In both cases, increasing <span class="math notranslate nohighlight">\(c\)</span> multiplies
+the unnormalized density by <span class="math notranslate nohighlight">\(\exp[-c/(2Z)]\)</span>. For <span class="math notranslate nohighlight">\(h&gt;1\)</span> and <span class="math notranslate nohighlight">\(h+q&gt;1\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[\left.\frac{\partial E[X^k]}{\partial c}\right|_{c=0^+}
+= -\frac12\operatorname{Cov}(Z^q,Z^{-1})
+= \frac{r q\,E[Z^q]}{2(h-1)(h+q-1)}.\]</div>
+<p>The zeroth moment is constant. For a finite moment with <span class="math notranslate nohighlight">\(q\ne0\)</span>, the
+derivative diverges with the sign of <span class="math notranslate nohighlight">\(q\)</span> if either condition fails.</p>
+</section>
 </section>
 <section id="likelihood">
 <h2>Likelihood<a class="headerlink" href="#likelihood" title="Link to this heading">#</a></h2>
@@ -703,7 +741,10 @@ maps <span class="math notranslate nohighlight">\((\alpha, \beta)\)</span> to <s
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#parameters">Parameters</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#density">Density</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#moments">Moments</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#boundary-expectations">Boundary expectations</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#likelihood">Likelihood</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hellinger-distance">Hellinger distance</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#boundary-laws">Boundary laws</a></li>

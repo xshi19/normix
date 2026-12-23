@@ -525,7 +525,7 @@ joint family, as in <a class="reference internal" href="gh.html"><span class="do
 <section id="conditional-distribution">
 <h2>Conditional distribution<a class="headerlink" href="#conditional-distribution" title="Link to this heading">#</a></h2>
 <p>Let <span class="math notranslate nohighlight">\(X\)</span> follow <a class="reference internal" href="gh.html#equation-gh-def">(1)</a>, with <span class="math notranslate nohighlight">\(Y \sim \mathrm{GIG}(p, a, b)\)</span> and
-<span class="math notranslate nohighlight">\(\Sigma\)</span> positive definite. For <span class="math notranslate nohighlight">\(a &gt; 0\)</span> and <span class="math notranslate nohighlight">\(b &gt; 0\)</span>,</p>
+<span class="math notranslate nohighlight">\(\Sigma\)</span> positive definite. Whenever the posterior is proper,</p>
 <div class="math notranslate nohighlight">
 \[Y \mid X = x \sim \mathrm{GIG}\!\left(
 p - \frac{d}{2},\;
@@ -539,6 +539,7 @@ density is in the
 </section>
 <section id="conditional-moments">
 <h2>Conditional moments<a class="headerlink" href="#conditional-moments" title="Link to this heading">#</a></h2>
+<p>For positive posterior rates,</p>
 <div class="math notranslate nohighlight" id="equation-gig-moment-cond">
 <span class="eqno">(1)<a class="headerlink" href="#equation-gig-moment-cond" title="Link to this equation">#</a></span>\[E[Y^\alpha \mid X = x]
 = \left(
@@ -553,9 +554,9 @@ at the posterior parameters. The log moment is the derivative at
 \[E[\log Y \mid X = x]
 = \tfrac12\log(B/A)
 + \left.\partial_\nu\log K_\nu(\sqrt{AB})\right|_{\nu = p - d/2}.\]</div>
-<p>On a variance-gamma, normal-inverse-Gaussian, or normal-inverse-gamma
-model the same ratio is evaluated at the posterior parameters in the
-sections below.</p>
+<p>When <span class="math notranslate nohighlight">\(A=0\)</span> or <span class="math notranslate nohighlight">\(B=0\)</span>, use the <a class="reference internal" href="gig.html#gig-boundary-expectations"><span class="std std-ref">Boundary expectations</span></a>
+at <span class="math notranslate nohighlight">\((p-d/2,A,B)\)</span>. The variance-gamma
+E-step keeps <span class="math notranslate nohighlight">\(B\)</span> positive as described below.</p>
 </section>
 <section id="e-step">
 <h2>E-step<a class="headerlink" href="#e-step" title="Link to this heading">#</a></h2>
@@ -570,7 +571,7 @@ averages below, stored on
 \hat s_4^{(k)} &amp;= \frac1n\sum_{j=1}^n x_j, \\
 \hat s_5^{(k)} &amp;= \frac1n\sum_{j=1}^n x_j\, E[Y^{-1}\mid X = x_j], \\
 \hat s_6^{(k)} &amp;= \frac1n\sum_{j=1}^n x_j x_j^\top E[Y^{-1}\mid X = x_j].\end{split}\]</div>
-<p>The conditional moments are <a class="reference internal" href="#equation-gig-moment-cond">(1)</a>. The joint sufficient
+<p>The conditional moments follow the formulas above. The joint sufficient
 statistic in <a class="reference internal" href="gh.html#equation-gh-expectation">(8)</a> is ordered
 <span class="math notranslate nohighlight">\((\log Y,\, Y^{-1},\, Y,\, X,\, XY^{-1},\, XX^\top Y^{-1})\)</span>.
 The EM note uses that order for <span class="math notranslate nohighlight">\(\widehat\eta\)</span>.
@@ -744,7 +745,7 @@ in <a class="reference internal" href="../design/em_framework.html"><span class=
 </section>
 <section id="special-mixing-families">
 <h2>Special mixing families<a class="headerlink" href="#special-mixing-families" title="Link to this heading">#</a></h2>
-<p>The normal block remains <a class="reference internal" href="#equation-m-step">(3)</a>. Only the mixing update changes.
+<p>For finite moments the normal block remains <a class="reference internal" href="#equation-m-step">(3)</a>. Only the mixing update changes.
 The three boundary fits are summarized in the
 <a class="reference external" href="https://xshi19.github.io/math/normix-theory/normix-em-algorithm/#special-mixing-families">EM note</a>.
 The docstrings of
@@ -778,7 +779,9 @@ The posterior used by the E-step is</p>
 \alpha - \tfrac{d}{2},\;
 2\beta + \gamma^\top\Sigma^{-1}\gamma,\;
 q(x)\right).\]</div>
-<p>The case <span class="math notranslate nohighlight">\(q(x) = 0\)</span> is discussed in the
+<p>For a prior with <span class="math notranslate nohighlight">\(b=0\)</span> only, the E-step applies a positive lower bound
+to <span class="math notranslate nohighlight">\(q(x)\)</span> in the posterior. This keeps the inverse moment finite at the
+mode. The case <span class="math notranslate nohighlight">\(q(x) = 0\)</span> is discussed in the
 <a class="reference external" href="https://xshi19.github.io/math/normix-theory/normix-em-algorithm/#gamma-mixing-variance-gamma">EM note</a>.</p>
 </section>
 <section id="normal-inverse-gaussian">
@@ -820,6 +823,23 @@ The posterior used by the E-step is</p>
 -\alpha - \tfrac{d}{2},\;
 \gamma^\top\Sigma^{-1}\gamma,\;
 2\beta + q(x)\right).\]</div>
+<p>When <span class="math notranslate nohighlight">\(\gamma=0\)</span>, put <span class="math notranslate nohighlight">\(h=\alpha+d/2\)</span> and <span class="math notranslate nohighlight">\(r=\beta+q(x)/2\)</span>.
+The posterior is inverse gamma, so</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}E[Y^{-1}\mid x] = h/r,\qquad E[\log Y\mid x]=\log r-\psi_0(h),\qquad
+E[Y\mid x] =
+\begin{cases}
+r/(h-1) &amp; h&gt;1, \\
++\infty &amp; h\le 1.
+\end{cases}\end{split}\]</div>
+<p>If <span class="math notranslate nohighlight">\(\hat s_2^{(k)}=+\infty\)</span>, any nonzero skew gives an infinite
+quadratic penalty in the normal block. The normal-inverse-gamma M-step
+therefore sets <span class="math notranslate nohighlight">\(\gamma_{k+1}=0\)</span> and uses the location and scatter
+equations in <a class="reference internal" href="#student-t-ecm"><span class="std std-ref">Student-t</span></a>. The inverse-gamma update above uses
+only <span class="math notranslate nohighlight">\(\hat s_1^{(k)}\)</span> and <span class="math notranslate nohighlight">\(\hat s_3^{(k)}\)</span>.
+A nonzero current skew gives <span class="math notranslate nohighlight">\(A&gt;0\)</span> and finite posterior moments.
+The unrestricted GH M-step requires all three mixing moments to be
+finite and rejects a divergent target.</p>
 <p>The scalar solve is in the
 <a class="reference external" href="https://xshi19.github.io/math/normix-theory/normix-em-algorithm/#inverse-gamma-mixing">EM note</a>.</p>
 <div class="pst-scrollable-table-container"><table class="table">
