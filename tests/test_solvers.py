@@ -23,7 +23,7 @@ from normix.fitting.solvers import (
     solve_bregman,
     solve_bregman_multistart,
 )
-from normix.utils.constants import THETA_FLOOR
+from normix.utils.constants import KKT_NEAR_GAP, THETA_FLOOR
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -310,6 +310,104 @@ def test_cpu_bfgs_and_newton_honour_bounds():
         assert bool(np.asarray(r.converged)), method
 
 
+@pytest.mark.contract
+class TestCpuNewtonPolish:
+    @pytest.fixture(autouse=True)
+    def stalled_trust_exact(self, monkeypatch):
+        from scipy.optimize import OptimizeResult
+
+        def minimize(fun, x0, *, method, jac, **kwargs):
+            assert method == "trust-exact"
+            return OptimizeResult(x=x0, fun=fun(x0), jac=jac(x0), status=2, nit=3)
+
+        monkeypatch.setattr("scipy.optimize.minimize", minimize)
+
+    @pytest.mark.parametrize("offset", [0.0, 2.0**40])
+    def test_recovers_strict_root(self, offset):
+        theta = np.array([2.0])
+        eta = theta + 2.0**-20
+
+        def objective(t):
+            return offset + 0.5 * np.dot(t, t)
+
+        r = solve_bregman(
+            objective, eta, theta, backend="cpu", method="newton",
+            bounds=(np.zeros(1), np.full(1, np.inf)), max_steps=4,
+            grad_fn=_cpu_quad_grad, hess_fn=_cpu_quad_hess,
+        )
+        np.testing.assert_array_equal(r.theta, eta)
+        assert r.fun == offset - 0.5 * np.dot(eta, eta)
+        if offset:
+            assert r.fun == objective(theta) - np.dot(theta, eta)
+        assert r.grad_norm == r.kkt_residual == 0.0
+        assert r.num_steps == 4
+        assert r.converged
+        assert _REASON_NAMES[int(r.reason)] == "converged"
+
+    @pytest.mark.parametrize("start, residual, budget, reason", [
+        pytest.param(1.0, 1e-12, 4, "converged", id="strict"),
+        pytest.param(KKT_NEAR_GAP / 2, 1e-6, 4, "atol", id="near-bound"),
+        pytest.param(5e-7, 1e-6, 4, "atol", id="would-cross-bound"),
+        pytest.param(1.0, 1e-6, 3, "atol", id="exhausted"),
+        pytest.param(1.0, 1e-3, 4, "max_steps", id="outside-atol"),
+    ])
+    def test_skips_polish(self, start, residual, budget, reason):
+        def unexpected_hessian(theta):
+            pytest.fail("Ineligible candidate entered the Newton polish")
+
+        theta = np.array([start])
+        r = solve_bregman(
+            quadratic_f, theta - residual, theta, backend="cpu", method="newton",
+            bounds=(np.zeros(1), np.full(1, np.inf)), max_steps=budget,
+            grad_fn=_cpu_quad_grad, hess_fn=unexpected_hessian,
+        )
+        np.testing.assert_allclose(r.theta, theta, rtol=1e-15, atol=0.0)
+        assert r.num_steps == 3
+        assert r.kkt_residual == pytest.approx(residual, abs=1e-16)
+        assert _REASON_NAMES[int(r.reason)] == reason
+
+    def test_accepts_hessian_roundoff(self):
+        hessian = np.array([[1.0, 1e-16], [-1e-16, 1.0]])
+        r = solve_bregman(
+            quadratic_f, np.zeros(2), np.array([1e-6, 0.0]), backend="cpu", method="newton",
+            grad_fn=_cpu_quad_grad, hess_fn=lambda t: hessian,
+        )
+        assert r.num_steps == 4
+        assert r.kkt_residual == 0.0
+        assert _REASON_NAMES[int(r.reason)] == "converged"
+
+    @pytest.mark.parametrize("hessian", [
+        np.diag([1.0, 0.0]), np.diag([1.0, np.nan]),
+        np.diag([1.0, -1.0]), np.array([[1.0, 0.25], [0.0, 1.0]]),
+    ], ids=["singular", "nonfinite", "indefinite", "asymmetric"])
+    def test_rejects_invalid_hessian(self, hessian):
+        theta = np.array([1e-6, 0.0])
+        r = solve_bregman(
+            quadratic_f, np.zeros(2), theta, backend="cpu", method="newton",
+            grad_fn=_cpu_quad_grad, hess_fn=lambda t: hessian,
+        )
+        np.testing.assert_array_equal(r.theta, theta)
+        assert r.fun == 0.5 * np.dot(theta, theta)
+        assert r.grad_norm == r.kkt_residual == 1e-6
+        assert r.num_steps == 3
+        assert r.converged
+        assert _REASON_NAMES[int(r.reason)] == "atol"
+
+    def test_rejects_infeasible_trial_before_evaluation(self):
+        def objective(t):
+            assert t[0] >= 0.0
+            return 0.5e-6 * np.dot(t, t)
+
+        r = solve_bregman(
+            objective, np.array([-1e-6]), np.ones(1), backend="cpu", method="newton",
+            bounds=(np.zeros(1), np.full(1, np.inf)),
+            grad_fn=lambda t: 1e-6 * t, hess_fn=lambda t: 1e-6 * np.eye(1),
+        )
+        np.testing.assert_array_equal(r.theta, [1.0])
+        assert r.num_steps == 3
+        assert r.kkt_residual == 2e-6
+
+
 def test_damped_hessian_scales_with_trace():
     """Ridge is λ tr(H)/n, not an absolute 1e-6."""
     from normix.fitting.solvers import _damped_hessian
@@ -320,6 +418,31 @@ def test_damped_hessian_scales_with_trace():
     ridge = HESSIAN_DAMPING * 1e-8
     np.testing.assert_allclose(np.diag(Hs), 1e-8 + ridge)
     assert ridge < 1e-12
+
+
+@pytest.mark.contract
+def test_jax_newton_accepts_full_step_under_cancellation():
+    eta = jnp.array([100001.0])
+    r = solve_bregman(
+        lambda t: quadratic_f(t) + quadratic_f(eta),
+        eta, eta + 2e-6, method="newton", max_steps=1, tol=1e-10,
+        grad_fn=lambda t: t, hess_fn=lambda t: jnp.eye(1),
+    )
+    assert r.kkt_residual < 1e-10
+
+
+@pytest.mark.contract
+def test_armijo_cancellation_scale():
+    assert solvers._armijo_accept(1.0 + 1e-7, 1.0, 0.0, scale=1e8)
+    assert not solvers._armijo_accept(1.0 + 1e-5, 1.0, 0.0, scale=1e8)
+    assert not solvers._armijo_accept(1.0, np.inf, 0.0, scale=1e8)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("scale", [np.inf, np.nan])
+def test_armijo_nonfinite_scale(scale):
+    assert not solvers._armijo_accept(1.01, 1.0, 0.0, scale=scale)
+    assert solvers._armijo_accept(0.99, 1.0, 0.0, scale=scale)
 
 
 @pytest.mark.contract
@@ -594,13 +717,13 @@ class TestSolveBregmanGIG:
         )
         self._check(r)
 
-    def test_jax_newton_concentrated_recovers_p(self):
+    @pytest.mark.parametrize("z", [100.0, 100.0 + 109 * np.spacing(100.0)])
+    def test_jax_newton_concentrated_recovers_p(self, z):
         """Relative ridge is on H_θ, so a=b=100 still recovers p.
 
         Damping H_φ used tr(H_φ)~O(z) and walked p the wrong way.
         """
         from normix import GIG
-        z = 100.0
         gig = GIG(p=0.5, a=z, b=z)
         eta = gig.expectation_params()
         theta_true = gig.natural_params()
@@ -615,6 +738,8 @@ class TestSolveBregmanGIG:
         gig2 = GIG.from_natural(r.theta)
         np.testing.assert_allclose(float(gig2.p), 0.5, rtol=1e-3)
         assert bool(r.converged)
+
+    def test_jax_lbfgs_at_solution(self):
         from normix import GIG
         r = solve_bregman(
             GIG._log_partition_from_theta, self.eta, self.theta_true,

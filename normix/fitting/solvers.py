@@ -562,7 +562,7 @@ def _jax_newton_raw(
 
     eye = jnp.eye(phi0.shape[-1], dtype=phi0.dtype)
 
-    def _lm_step(phi, g, H, delta, f0):
+    def _lm_step(phi, g, H, delta, f0, scale):
         """Try eight full LM steps, then backtrack only the last direction."""
         mu0 = jnp.maximum(jnp.max(jnp.abs(g)), LOG_EPS)
 
@@ -574,7 +574,9 @@ def _jax_newton_raw(
             i, mu, delta_lm, done = state
             delta_lm = jnp.linalg.solve(H + mu * eye, g)
             slope_lm = jnp.dot(g, delta_lm)
-            done = _armijo_accept(obj(phi - delta_lm), f0, slope_lm) & (slope_lm > 0.0)
+            done = _armijo_accept(
+                obj(phi - delta_lm), f0, slope_lm, scale=scale,
+            ) & (slope_lm > 0.0)
             return i + 1, mu * 10.0, delta_lm, done
 
         _i, _mu, delta_lm, done = jax.lax.while_loop(
@@ -584,7 +586,7 @@ def _jax_newton_raw(
         alpha_lm = jax.lax.cond(
             done,
             lambda _: jnp.array(1.0, dtype=phi.dtype),
-            lambda _: _backtrack(obj, phi, delta_lm, f0, jnp.dot(g, delta_lm)),
+            lambda _: _backtrack(obj, phi, delta_lm, f0, jnp.dot(g, delta_lm), scale=scale),
             operand=None,
         )
         return phi - alpha_lm * delta_lm
@@ -603,8 +605,9 @@ def _jax_newton_raw(
             H_safe = _damped_hessian(H) if damp_phi else H
             delta = jnp.linalg.solve(H_safe, g)
             f0 = obj(phi)
+            scale = jnp.dot(jnp.abs(theta), jnp.abs(eta))
             slope = jnp.dot(g, delta)
-            alpha = _backtrack(obj, phi, delta, f0, slope)
+            alpha = _backtrack(obj, phi, delta, f0, slope, scale=scale)
             if damp_phi:
                 phi_new = phi - alpha * delta
             else:
@@ -614,7 +617,7 @@ def _jax_newton_raw(
                 phi_new = jax.lax.cond(
                     full,
                     lambda _: phi - delta,
-                    lambda _: _lm_step(phi, g, H_safe, delta, f0),
+                    lambda _: _lm_step(phi, g, H_safe, delta, f0, scale),
                     operand=None,
                 )
             return step + jnp.int32(1), phi_new, jnp.bool_(False)
@@ -932,14 +935,61 @@ def _cpu_solve(
         else:
             kwargs["hess"] = hess_np
 
+    def polish(theta, fun, g):
+        """Try one Newton step where the natural and free residuals coincide."""
+        from scipy.linalg import cho_factor, cho_solve
+
+        if not np.isfinite(theta).all() or not np.isfinite(fun):
+            return None
+        residual = np.max(np.abs(g))
+        if not tol < residual <= BREGMAN_INVERT_ATOL:
+            return None
+        if bounds is not None:
+            lo, hi = np.asarray(bounds, dtype=np.float64)
+            if not (np.all(theta > lo + KKT_NEAR_GAP) and np.all(theta < hi - KKT_NEAR_GAP)):
+                return None
+
+        H = hess_np(theta)
+        eps = np.finfo(np.float64).eps
+        atol = 8.0 * eps * np.max(np.abs(H))
+        if not np.isfinite(H).all() or not np.allclose(H, H.T, rtol=8.0 * eps, atol=atol):
+            return None
+        H = 0.5 * (H + H.T)
+        try:
+            trial = theta - cho_solve(cho_factor(H), g)
+        except np.linalg.LinAlgError:
+            return None
+        if not np.isfinite(trial).all():
+            return None
+        if bounds is not None and not (np.all(trial >= lo) and np.all(trial <= hi)):
+            return None
+
+        fun_trial = fun_np(trial)
+        scale = float(np.dot(np.abs(theta), np.abs(eta_np)))
+        tol_f = 8.0 * eps * max(abs(fun), scale, 1.0)
+        if not np.isfinite(fun_trial) or not np.isfinite(scale) or fun_trial > fun + tol_f:
+            return None
+        g_trial = jac_np(trial)
+        if np.max(np.abs(g_trial)) < residual:
+            return trial, fun_trial, g_trial
+        return None
+
     result = minimize(objective, x0, method=scipy_method, **kwargs)
-    if use_reparam:
-        theta_np, _d1, _d2 = _at(result.x)
-        theta_opt = jnp.asarray(theta_np, dtype=jnp.float64)
+    theta_np = _at(result.x)[0] if use_reparam else result.x
+    fun = float(result.fun)
+    num_steps = int(result.nit)
+    can_polish = method == "newton" and result.status == 2 and num_steps < max_steps
+    if use_reparam or can_polish or result.jac is None:
         jac_val = jac_np(theta_np)
     else:
-        theta_opt = jnp.asarray(result.x, dtype=jnp.float64)
-        jac_val = result.jac if result.jac is not None else jac_np(result.x)
+        jac_val = result.jac
+    if can_polish:
+        polished = polish(theta_np, fun, jac_val)
+        if polished is not None:
+            theta_np, fun, jac_val = polished
+            num_steps += 1
+
+    theta_opt = jnp.asarray(theta_np, dtype=jnp.float64)
     g = jnp.asarray(jac_val, dtype=jnp.float64)
     # scipy success is not the natural residual: trust-exact status 2
     # stops just above gtol, and L-BFGS-B can report success with a
@@ -948,9 +998,9 @@ def _cpu_solve(
     near = _kkt_residual(g, theta_opt, bounds, gap=KKT_NEAR_GAP)
     return BregmanResult(
         theta=theta_opt,
-        fun=float(result.fun),
+        fun=fun,
         grad_norm=float(np.max(np.abs(jac_val))),
-        num_steps=int(result.nit),
+        num_steps=num_steps,
         converged=_inversion_converged(g, theta_opt, bounds, tol),
         kkt_residual=kkt,
         reason=_stop_reason(kkt, near, tol),
@@ -1009,17 +1059,19 @@ def _multistart_loop(
 # Shared backtracking line search
 # ---------------------------------------------------------------------------
 
-def _armijo_accept(trial, f0, decrease, c: float = 1e-4):
-    r"""Accept finite trials within :math:`8\varepsilon\max(|f_0|,1)` of Armijo.
+def _armijo_accept(trial, f0, decrease, c: float = 1e-4, *, scale=1.0):
+    r"""Allow :math:`8\varepsilon\max(|f_0|,s,1)` of rounding error in Armijo.
 
-    Several ulps allow for rounding in objective evaluation. The unit
-    scale floor also covers cancellation when the objective is near zero.
+    The scale :math:`s=\sum_i|\theta_i\eta_i|` accounts for cancellation
+    in the objective. A nonfinite scale falls back to one.
     """
-    tol_f = 8.0 * jnp.finfo(jnp.asarray(f0).dtype).eps * jnp.maximum(jnp.abs(f0), 1.0)
-    return jnp.isfinite(trial) & (trial <= f0 - c * decrease + tol_f)
+    safe_scale = jnp.where(jnp.isfinite(scale), jnp.abs(scale), 1.0)
+    magnitude = jnp.maximum(jnp.abs(f0), jnp.maximum(safe_scale, 1.0))
+    tol_f = 8.0 * jnp.finfo(jnp.asarray(f0).dtype).eps * magnitude
+    return jnp.isfinite(trial) & jnp.isfinite(f0) & (trial <= f0 - c * decrease + tol_f)
 
 
-def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4):
+def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4, *, scale=1.0):
     """Rounding-tolerant Armijo backtracking via ``lax.while_loop``.
 
     Accept finite trials according to :func:`_armijo_accept`.
@@ -1027,7 +1079,7 @@ def _backtrack(obj, phi, delta, f0, slope, beta: float = 0.5, c: float = 1e-4):
     def cond(state):
         alpha, _ = state
         trial = obj(phi - alpha * delta)
-        insufficient = ~_armijo_accept(trial, f0, alpha * slope, c)
+        insufficient = ~_armijo_accept(trial, f0, alpha * slope, c, scale=scale)
         return insufficient & (alpha > 1e-10)
 
     def body(state):

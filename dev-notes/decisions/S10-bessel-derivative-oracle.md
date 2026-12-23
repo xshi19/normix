@@ -9,7 +9,7 @@ decided: "unknown"
 authority: "unknown"
 reopen-when: "none identified"
 supersedes: []
-superseded-by: []
+superseded-by: ["S13"]
 ---
 
 # S10 — Bessel derivative oracle
@@ -17,6 +17,8 @@ superseded-by: []
 ## Context and Problem Statement
 
 Regime switches can corrupt second derivatives used by Newton iteration. How should the Bessel kernel supply consistent values and derivatives to the solver?
+
+On 2026-12-21, [S13](S13-cpu-newton-polish-and-armijo-scale.md) replaced only the Armijo rounding allowance. All other clauses remain in force.
 
 ## Considered Options
 
