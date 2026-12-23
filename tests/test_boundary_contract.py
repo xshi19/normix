@@ -12,7 +12,7 @@ from normix import (
     Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
     JointNormalInverseGamma, JointVarianceGamma,
 )
-from normix.utils.constants import D_FLOOR
+from normix.utils.constants import D_FLOOR, GIG_CLAMP_HI, GIG_CLAMP_LO
 from tests.contracts.boundary import (
     APPROACH_GRID, BoundaryADCase, BoundaryCase, assert_boundary_rate_limit, check_boundary,
     check_boundary_autodiff,
@@ -340,8 +340,6 @@ def test_gig_off_domain(backend):
 
 @pytest.mark.contract
 @pytest.mark.boundary
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="PR 3 / B3: GH determinant regularization clips the exact Gamma face")
 def test_gh_face_rescaling():
     """Identity rescaling must preserve the face, determinant and marginal density."""
     model = GeneralizedHyperbolic.from_classical(
@@ -354,8 +352,32 @@ def test_gh_face_rescaling():
 
 @pytest.mark.contract
 @pytest.mark.boundary
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="PR 3 / B3: the factor constructor reclamps a positive rescaled diagonal")
+@pytest.mark.parametrize("family,dispersion", [
+    (GeneralizedHyperbolic, dict(sigma=jnp.array([[4.]]))),
+    (FactorGeneralizedHyperbolic, dict(F=jnp.ones((1, 1)), D=jnp.array([3.]))),
+])
+@pytest.mark.parametrize("p,a,b", [
+    (2., 2., 0.), (-2., 0., 2.),
+    (2., 2. * GIG_CLAMP_LO, 0.), (-2., 0., GIG_CLAMP_HI / 2.),
+])
+def test_gh_exact_face_regularization(family, dispersion, p, a, b):
+    """Only the determinant target is attainable on an exact face."""
+    model = family.from_classical(mu=jnp.array([1.]), gamma=jnp.array([.5]),
+                                  p=p, a=a, b=b, **dispersion)
+    assert eqx.tree_equal(model.regularize_a_eq_b(), model)
+    assert eqx.tree_equal(jax.jit(family.regularize_a_eq_b)(model), model)
+
+    result = model.regularize_det_sigma_one()
+    np.testing.assert_allclose([result.a, result.b], [a / 4., b * 4.], rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(result.log_det_sigma(), 0., rtol=0., atol=1e-14)
+    x = jnp.array([2.])
+    expected = model.log_prob(x)
+    assert np.isfinite(expected)
+    np.testing.assert_allclose(result.log_prob(x), expected, rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 def test_factor_rescaling():
     """The scaled positive diagonal can lie below the factor M-step bound."""
     model = FactorGeneralizedHyperbolic.from_classical(
