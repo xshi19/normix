@@ -117,6 +117,11 @@ s_1 \mu \mu^\top + s_2 \gamma \gamma^\top
 (p, a, b) &= \arg\max_{p, a, b} L_{GIG}(p, a, b | s_1, s_2, s_3).
 ```
 
+For inverse-gamma mixing with $s_2=+\infty$, any nonzero skew
+gives an infinite penalty. Setting $\gamma=0$ reduces the location
+equation to $q_1\mu=q_4$. The updates for $F$ and $D$ then omit
+all terms containing $\gamma$.
+
 ## Conditional Expectations for the E-Step
 
 Integrating {eq}`fa-joint` over $z$, the joint distribution of
@@ -130,7 +135,8 @@ b + (x - \mu)^\top (F F^\top + D)^{-1} (x - \mu)\right),
 ```
 
 and the conditional moments $E[Y^\alpha | X, u]$ and
-$E[\log Y | X, u]$ are computed using {eq}`gig-moment-cond`.
+$E[\log Y | X, u]$ follow {eq}`gig-moment-cond` in the interior and
+{ref}`gig-boundary-expectations` on the boundaries.
 
 The conditional distribution of $(X, Z)$ given $Y$ is Gaussian:
 
@@ -187,6 +193,9 @@ s_{10}^{(k)} &= I - \beta_k F_k
 - \gamma_k (s_4^{(k)} - \mu_k)^\top
 + \gamma_k \gamma_k^\top s_2^{(k)}\big) \beta_k^\top.
 ```
+
+When $\gamma_k=0$, the terms containing $s_2^{(k)}$ vanish from
+$s_9^{(k)}$ and $s_{10}^{(k)}$ even if $s_2^{(k)}=+\infty$.
 
 The M-step then applies {eq}`fa-mstep` and {eq}`fa-aux` with
 $s = (s_1^{(k)}, \ldots, s_{10}^{(k)})$.

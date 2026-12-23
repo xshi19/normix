@@ -101,7 +101,10 @@ The Bregman regret identity for the note's index is derived in the
 
 ## Generalized hyperbolic mixtures
 
-The conditional moments on a batch are {eq}`gig-moment-cond`.
+The conditional moments on a batch follow {eq}`gig-moment-cond` in the
+interior and {ref}`gig-boundary-expectations` on the boundaries.
+A zero weight in an affine update omits the corresponding moment,
+even when that moment is infinite.
 The six blocks are the averages {eq}`e-step`, computed on the batch
 rather than on the full sample, and stored in that order.
 The running state uses the same order. The parameter update is

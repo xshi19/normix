@@ -15,7 +15,7 @@ from typing import Tuple
 import jax
 import jax.numpy as jnp
 
-from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
+from normix.distributions.generalized_inverse_gaussian import GIG
 from normix.exponential_family import ExponentialFamily
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
@@ -161,14 +161,15 @@ class NormalInverseGaussian(NormalMixture):
         r"""
         Marginal NIG log-density.
 
-        Uses :math:`K_{-1/2}(z) = \sqrt{\pi/(2z)}\,e^{-z}` for the normalisation,
-        leaving only one :math:`\log K_\nu` call at order :math:`\nu = -1/2 - d/2`.
+        ``GIG._mixture_log_partition_diff`` computes the change in the
+        mixing log-partition from the inverse Gaussian prior at
+        :math:`p=-1/2` to the posterior at :math:`p=-(d+1)/2`.
         """
         j = self._joint
         a = j.lam / j.mu_ig ** 2
         _, _, q, w2, zw = j._quad_forms(x)
         log_h = -0.5 * (j.d * jnp.log(2.0 * jnp.pi) + j.log_det_sigma()) + zw
-        return log_h + _log_gig_partition_ratio(-0.5, a, j.lam, j.d, q, w2)
+        return log_h + GIG._mixture_log_partition_diff(-0.5, a, j.lam, j.d, q, w2)
 
     def _subordinator_expectations(self) -> Tuple[jax.Array, jax.Array, jax.Array]:
         r"""Prior IG moments: closed-form :math:`E[Y], E[1/Y]`; Bessel for :math:`E[\log Y]`."""
@@ -310,7 +311,7 @@ class FactorNormalInverseGaussian(FactorNormalMixture):
         a = self.lam / self.mu_ig ** 2
         q, w2, zw = self._quad_forms(x)
         log_h = -0.5 * (self.d * jnp.log(2.0 * jnp.pi) + self._log_det_sigma()) + zw
-        return log_h + _log_gig_partition_ratio(-0.5, a, self.lam, self.d, q, w2)
+        return log_h + GIG._mixture_log_partition_diff(-0.5, a, self.lam, self.d, q, w2)
 
     def _subordinator_expectations(self):
         r"""Prior IG moments: closed-form :math:`E[Y], E[1/Y]`; Bessel for :math:`E[\log Y]`."""

@@ -25,7 +25,7 @@ $\eta = \nabla\psi(\theta)$.
 ## Conditional distribution
 
 Let $X$ follow {eq}`gh-def`, with $Y \sim \mathrm{GIG}(p, a, b)$ and
-$\Sigma$ positive definite. For $a > 0$ and $b > 0$,
+$\Sigma$ positive definite. Whenever the posterior is proper,
 
 ```{math}
 Y \mid X = x \sim \mathrm{GIG}\!\left(
@@ -41,6 +41,8 @@ density is in the
 [EM note](https://xshi19.github.io/math/normix-theory/normix-em-algorithm/#conditional-distribution-of-the-mixing-variable).
 
 ## Conditional moments
+
+For positive posterior rates,
 
 ```{math}
 :label: gig-moment-cond
@@ -63,9 +65,9 @@ E[\log Y \mid X = x]
 + \left.\partial_\nu\log K_\nu(\sqrt{AB})\right|_{\nu = p - d/2}.
 ```
 
-On a variance-gamma, normal-inverse-Gaussian, or normal-inverse-gamma
-model the same ratio is evaluated at the posterior parameters in the
-sections below.
+When $A=0$ or $B=0$, use the {ref}`gig-boundary-expectations`
+at $(p-d/2,A,B)$. The variance-gamma
+E-step keeps $B$ positive as described below.
 
 ## E-step
 
@@ -85,7 +87,7 @@ averages below, stored on
 \hat s_6^{(k)} &= \frac1n\sum_{j=1}^n x_j x_j^\top E[Y^{-1}\mid X = x_j].
 ```
 
-The conditional moments are {eq}`gig-moment-cond`. The joint sufficient
+The conditional moments follow the formulas above. The joint sufficient
 statistic in {eq}`gh-expectation` is ordered
 $(\log Y,\, Y^{-1},\, Y,\, X,\, XY^{-1},\, XX^\top Y^{-1})$.
 The EM note uses that order for $\widehat\eta$.
@@ -288,7 +290,7 @@ in {doc}`../design/em_framework`.
 
 ## Special mixing families
 
-The normal block remains {eq}`m-step`. Only the mixing update changes.
+For finite moments the normal block remains {eq}`m-step`. Only the mixing update changes.
 The three boundary fits are summarized in the
 [EM note](https://xshi19.github.io/math/normix-theory/normix-em-algorithm/#special-mixing-families).
 The docstrings of
@@ -334,7 +336,9 @@ Y \mid X = x \sim \mathrm{GIG}\!\left(
 q(x)\right).
 ```
 
-The case $q(x) = 0$ is discussed in the
+For a prior with $b=0$ only, the E-step applies a positive lower bound
+to $q(x)$ in the posterior. This keeps the inverse moment finite at the
+mode. The case $q(x) = 0$ is discussed in the
 [EM note](https://xshi19.github.io/math/normix-theory/normix-em-algorithm/#gamma-mixing-variance-gamma).
 
 ### Normal-inverse Gaussian
@@ -390,6 +394,27 @@ Y \mid X = x \sim \mathrm{GIG}\!\left(
 \gamma^\top\Sigma^{-1}\gamma,\;
 2\beta + q(x)\right).
 ```
+
+When $\gamma=0$, put $h=\alpha+d/2$ and $r=\beta+q(x)/2$.
+The posterior is inverse gamma, so
+
+```{math}
+E[Y^{-1}\mid x] = h/r,\qquad E[\log Y\mid x]=\log r-\psi_0(h),\qquad
+E[Y\mid x] =
+\begin{cases}
+r/(h-1) & h>1, \\
++\infty & h\le 1.
+\end{cases}
+```
+
+If $\hat s_2^{(k)}=+\infty$, any nonzero skew gives an infinite
+quadratic penalty in the normal block. The normal-inverse-gamma M-step
+therefore sets $\gamma_{k+1}=0$ and uses the location and scatter
+equations in {ref}`student-t-ecm`. The inverse-gamma update above uses
+only $\hat s_1^{(k)}$ and $\hat s_3^{(k)}$.
+A nonzero current skew gives $A>0$ and finite posterior moments.
+The unrestricted GH M-step requires all three mixing moments to be
+finite and rejects a divergent target.
 
 The scalar solve is in the
 [EM note](https://xshi19.github.io/math/normix-theory/normix-em-algorithm/#inverse-gamma-mixing).

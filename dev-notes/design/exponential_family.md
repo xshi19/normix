@@ -346,10 +346,16 @@ A `custom_vjp` requires an explicit reverse-only API decision and regression tes
 **BC7.4. Linearity.** A custom JVP must be linear in its tangent inputs so JAX can transpose it.
 Select branches using primals or static symbolic zeros only. Never branch on numerical tangent or cotangent values.
 
-**BC7.5. Singular derivatives.** Distinguish finite derivatives, signed divergent inward limits and undefined derivatives.
-Preserve finite coordinates and restricted derivatives even beside divergent moments.
-Document where a transformation lacks a finite linearization. Give analytical directional limits for divergent derivatives and preserve their signs.
-Never replace a divergent derivative by zero. BC1 still governs invalid laws.
+**BC7.5. Singular derivatives.** [BC8](../decisions/BC8-divergent-pole-autodiff-scope.md) narrows the scope at divergent poles as of 2026-12-21.
+Distinguish finite derivatives, signed divergent inward limits and undefined derivatives.
+Where no finite linearization exists, document that limitation and preserve finite coordinates, defined restricted derivatives and analytic inward limits.
+Never silently replace a promised divergent one-sided derivative with zero.
+General AD consistency excludes full dense Jacobians, Hessians and higher-order tensors containing divergent components.
+BC1 still governs invalid laws.
+
+At GIG $(p,a,b)=(1.5,2,0)$, the mixed partition derivatives are finite even though the inward second derivative in $b$ diverges.
+Check the mixed derivatives directly and compare the explicit Fisher entries with their analytic limits.
+Encoding divergent Hessians with split slopes and an artificial linear solve made the result depend on multiplication order during transposition.
 
 **BC7.6. Higher orders.** Each derivative rule must itself support differentiation through the promised order.
 For finite natural-coordinate derivatives, verify $\nabla\psi=\eta$ and $D\eta=\nabla^2\psi=\operatorname{Cov}(T)$ for the sufficient statistic $T$.

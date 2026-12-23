@@ -33,7 +33,7 @@ import jax.numpy as jnp
 
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
 
-from normix.distributions.generalized_inverse_gaussian import _log_gig_partition_ratio
+from normix.distributions.generalized_inverse_gaussian import GIG
 from normix.exponential_family import ExponentialFamily
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
@@ -45,40 +45,6 @@ if TYPE_CHECKING:
     from normix.distributions.normal_inverse_gamma import JointNormalInverseGamma, NormalInverseGamma
     from normix.distributions.normal_inverse_gaussian import JointNormalInverseGaussian, NormalInverseGaussian
     from normix.distributions.variance_gamma import JointVarianceGamma, VarianceGamma
-
-
-def _gig_or_previous(gig_new, current):
-    """Keep ``current`` only when the solve is finite and outside the clamp.
-
-    A non-finite solve is returned as-is so EM can set ``solver_failed``
-    instead of silently continuing with the previous subordinator.
-    """
-    finite = jnp.isfinite(gig_new.p) & jnp.isfinite(gig_new.a) & jnp.isfinite(gig_new.b)
-    out_of_range = (
-        (jnp.abs(gig_new.p) > GIG_P_MAX)
-        | (gig_new.a < GIG_CLAMP_LO) | (gig_new.a > GIG_CLAMP_HI)
-        | (gig_new.b < GIG_CLAMP_LO) | (gig_new.b > GIG_CLAMP_HI)
-    )
-    return jax.tree.map(
-        lambda new, old: jnp.where(finite & out_of_range, old, new),
-        gig_new, current,
-    )
-
-
-def _cpu_gig_or_previous(gig_new, current):
-    """Host twin of :func:`_gig_or_previous`."""
-    p_new = float(gig_new.p)
-    a_new = float(gig_new.a)
-    b_new = float(gig_new.b)
-    finite = math.isfinite(p_new) and math.isfinite(a_new) and math.isfinite(b_new)
-    out_of_range = (
-        abs(p_new) > GIG_P_MAX
-        or a_new > GIG_CLAMP_HI or b_new > GIG_CLAMP_HI
-        or a_new < GIG_CLAMP_LO or b_new < GIG_CLAMP_LO
-    )
-    if finite and out_of_range:
-        return current
-    return gig_new
 
 
 # ============================================================================
@@ -111,7 +77,6 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
     # ------------------------------------------------------------------
 
     def subordinator(self) -> ExponentialFamily:
-        from normix.distributions.generalized_inverse_gaussian import GIG
         return GIG(p=self.p, a=self.a, b=self.b)
 
     def to_joint_generalized_hyperbolic(self, *, boundary_eps: float = 0.0):
@@ -152,7 +117,6 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         Recovers :math:`p, a, b, \mu, \gamma, \Sigma` from :math:`\theta`.
         Dimension :math:`d` is inferred from :math:`|\theta| = 3 + 2d + d^2`.
         """
-        from normix.distributions.generalized_inverse_gaussian import GIG
 
         j = JointGeneralizedHyperbolic.from_natural(theta)
         gig_theta = jnp.array([j.p - 1.0, -j.b / 2.0, -j.a / 2.0])
@@ -169,7 +133,6 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         :math:`+\infty` outside the domain, including nonpositive orders.
         Supports differentiation, ``jit``, and ``vmap``.
         """
-        from normix.distributions.generalized_inverse_gaussian import GIG
 
         q = jnp.asarray(alpha, dtype=jnp.float64)
         p_q = q * (self.p - 1.0) + (1.0 - q) * self.d / 2.0 + 1.0
@@ -178,7 +141,9 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         q_safe = jnp.where(in_domain, q, 1.0)
         p_safe = jnp.where(in_domain, p_q, self.p)
         theta = self.subordinator().natural_params()
-        powered = jnp.array([p_safe - 1.0, -q_safe * self.b / 2.0, -q_safe * self.a / 2.0])
+        a = GIG._powered_rate(self.a, q_safe, p_safe)
+        b = GIG._powered_rate(self.b, q_safe, p_safe)
+        powered = jnp.array([p_safe - 1.0, -b / 2.0, -a / 2.0])
         normal = ((1.0 - q_safe) / 2.0
                   * (self.d * jnp.log(2.0 * jnp.pi) + self.log_det_sigma())
                   - self.d / 2.0 * jnp.log(q_safe))
@@ -223,7 +188,6 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         :class:`~normix.fitting.solvers.SolverDidNotConverge` and
         ``ValueError`` propagate to the caller.
         """
-        from normix.distributions.generalized_inverse_gaussian import GIG
 
         options = {key: kwargs[key] for key in ('backend', 'method', 'maxiter') if key in kwargs}
         return GIG.from_expectation(
@@ -273,14 +237,48 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
             mu_ig=ig.mu, lam=ig.lam,
         )
 
+    @staticmethod
+    def _gig_or_previous(gig_new, current):
+        """Keep ``current`` only when the solve is finite and outside the clamp.
 
-def _update_gig(current, eta, **kwargs):
-    """Warm-start the GIG solve and apply the GH parameter bounds."""
-    kwargs['theta0'] = current.natural_params()
-    fitted = JointGeneralizedHyperbolic._subordinator_from_eta(eta, **kwargs)
-    if kwargs.get('backend') == 'cpu':
-        return _cpu_gig_or_previous(fitted, current)
-    return _gig_or_previous(fitted, current)
+        A non-finite solve is returned as-is so EM can set ``solver_failed``
+        instead of silently continuing with the previous subordinator.
+        """
+        finite = jnp.isfinite(gig_new.p) & jnp.isfinite(gig_new.a) & jnp.isfinite(gig_new.b)
+        out_of_range = (
+            (jnp.abs(gig_new.p) > GIG_P_MAX)
+            | (gig_new.a < GIG_CLAMP_LO) | (gig_new.a > GIG_CLAMP_HI)
+            | (gig_new.b < GIG_CLAMP_LO) | (gig_new.b > GIG_CLAMP_HI)
+        )
+        return jax.tree.map(
+            lambda new, old: jnp.where(finite & out_of_range, old, new),
+            gig_new, current,
+        )
+
+    @staticmethod
+    def _gig_or_previous_cpu(gig_new, current):
+        """Host twin of :meth:`_gig_or_previous`."""
+        p_new = float(gig_new.p)
+        a_new = float(gig_new.a)
+        b_new = float(gig_new.b)
+        finite = math.isfinite(p_new) and math.isfinite(a_new) and math.isfinite(b_new)
+        out_of_range = (
+            abs(p_new) > GIG_P_MAX
+            or a_new > GIG_CLAMP_HI or b_new > GIG_CLAMP_HI
+            or a_new < GIG_CLAMP_LO or b_new < GIG_CLAMP_LO
+        )
+        if finite and out_of_range:
+            return current
+        return gig_new
+
+    @staticmethod
+    def _update_gig(current, eta, **kwargs):
+        """Warm-start the GIG solve and apply the GH parameter bounds."""
+        kwargs['theta0'] = current.natural_params()
+        fitted = JointGeneralizedHyperbolic._subordinator_from_eta(eta, **kwargs)
+        if kwargs.get('backend') == 'cpu':
+            return JointGeneralizedHyperbolic._gig_or_previous_cpu(fitted, current)
+        return JointGeneralizedHyperbolic._gig_or_previous(fitted, current)
 
 
 # ============================================================================
@@ -332,7 +330,7 @@ class GeneralizedHyperbolic(NormalMixture):
         j = self._joint
         _, _, q, w2, zw = j._quad_forms(x)
         log_h = -0.5 * (j.d * jnp.log(2.0 * jnp.pi) + j.log_det_sigma()) + zw
-        return log_h + _log_gig_partition_ratio(j.p, j.a, j.b, j.d, q, w2)
+        return log_h + GIG._mixture_log_partition_diff(j.p, j.a, j.b, j.d, q, w2)
 
     # ------------------------------------------------------------------
     # M-step subordinator (GIG requires backend/method/maxiter)
@@ -390,7 +388,7 @@ class GeneralizedHyperbolic(NormalMixture):
         A non-finite JAX solve stays non-finite so EM can set
         ``solver_failed``.
         """
-        gig_new = _update_gig(self.subordinator(), eta, **kwargs)
+        gig_new = JointGeneralizedHyperbolic._update_gig(self.subordinator(), eta, **kwargs)
         joint_new = JointGeneralizedHyperbolic._from_normal_and_subordinator(
             self.mu, self.gamma, self.L_Sigma, gig_new)
         return GeneralizedHyperbolic(joint_new)
@@ -575,7 +573,6 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
     """
 
     def __init__(self, mu, gamma, F, D, *, p, a, b):
-        from normix.distributions.generalized_inverse_gaussian import GIG
         mu, gamma, F, D = FactorNormalMixture._check_init_args(mu, gamma, F, D)
         sub = GIG(
             p=jnp.asarray(p, dtype=jnp.float64),
@@ -610,7 +607,7 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
         x = jnp.asarray(x, dtype=jnp.float64)
         q, w2, zw = self._quad_forms(x)
         log_h = -0.5 * (self.d * jnp.log(2.0 * jnp.pi) + self._log_det_sigma()) + zw
-        return log_h + _log_gig_partition_ratio(self.p, self.a, self.b, self.d, q, w2)
+        return log_h + GIG._mixture_log_partition_diff(self.p, self.a, self.b, self.d, q, w2)
 
     def _subordinator_expectations(self):
         eta = self._subordinator.expectation_params()
@@ -639,7 +636,7 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
         A non-finite JAX solve stays non-finite so EM can set
         ``solver_failed``.
         """
-        gig_new = _update_gig(self.subordinator(), eta, **kwargs)
+        gig_new = JointGeneralizedHyperbolic._update_gig(self.subordinator(), eta, **kwargs)
         return self._with_subordinator(gig_new)
 
     def _build_rescaled(self, mu, gamma_new, F_new, D_new, scale):
