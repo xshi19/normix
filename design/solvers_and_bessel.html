@@ -592,9 +592,9 @@ takes <span class="math notranslate nohighlight">\(\psi\)</span> as a generic <c
 </tbody>
 </table>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">backend='cpu'</span></code> passes <code class="docutils literal notranslate"><span class="pre">bounds</span></code> directly to
+<p>CPU L-BFGS-B passes <code class="docutils literal notranslate"><span class="pre">bounds</span></code> directly to
 <a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize.html"><code class="docutils literal notranslate"><span class="pre">scipy.optimize.minimize</span></code></a>
-(native L-BFGS-B box constraints).
+for native box constraints. CPU BFGS and <code class="docutils literal notranslate"><span class="pre">trust-exact</span></code> use the transforms above.
 <a class="reference external" href="https://jaxopt.github.io/stable/_autosummary/jaxopt.LBFGSB.html"><code class="docutils literal notranslate"><span class="pre">jaxopt.LBFGSB</span></code></a>
 also supports bounds natively. Other JAX backends reparameterise.</p>
 </section>
@@ -659,8 +659,12 @@ is Newton on the convex <span class="math notranslate nohighlight">\(\theta\)</s
 <span class="math notranslate nohighlight">\(H_\phi=O(\theta^2)\)</span> and the undamped step <span class="math notranslate nohighlight">\(O(1/\theta)\)</span>, which overflows
 <span class="math notranslate nohighlight">\(\exp\)</span>. The same long step, taken at a tiny Armijo length, walks that
 GIG warm start into the bound.</p>
-<p>Armijo accepts a finite trial within <span class="math notranslate nohighlight">\(8\varepsilon\max(|f_0|,1)\)</span> of
-the sufficient decrease. If the unit step fails, the solver multiplies <span class="math notranslate nohighlight">\(\mu=\lVert
+<p>The current objective <span class="math notranslate nohighlight">\(f_0=f(\theta)-\theta\cdot\eta\)</span> can be small even
+when both terms are large. For finite current and trial objectives,
+Armijo allows <span class="math notranslate nohighlight">\(8\varepsilon\max(|f_0|,s,1)\)</span> above the sufficient decrease
+threshold, where <span class="math notranslate nohighlight">\(\varepsilon\)</span> is machine epsilon and
+<span class="math notranslate nohighlight">\(s=\sum_i|\theta_i||\eta_i|\)</span>. If the sum is nonfinite, the solver uses <span class="math notranslate nohighlight">\(s=1\)</span>.</p>
+<p>If the unit step fails, the solver multiplies <span class="math notranslate nohighlight">\(\mu=\lVert
 g_\phi\rVert_\infty\)</span> by ten for at most eight full-step trials.
 If every full step fails, the solver backtracks only the last
 direction. A fixed <span class="math notranslate nohighlight">\(\lambda I\)</span> on <span class="math notranslate nohighlight">\(H_\phi\)</span>, or this shift on every
@@ -736,6 +740,11 @@ Pass <code class="docutils literal notranslate"><span class="pre">m_step_kwargs=
 On the CPU, SciPy’s trust-exact solver tests the gradient in transformed coordinates.
 Both backends accept a strict solve or a free residual below <code class="docutils literal notranslate"><span class="pre">BREGMAN_INVERT_ATOL</span></code> (<span class="math notranslate nohighlight">\(10^{-5}\)</span>).
 The latter check drops a coordinate within <code class="docutils literal notranslate"><span class="pre">KKT_NEAR_GAP</span></code> (<span class="math notranslate nohighlight">\(10^{-2}\)</span>) of a bound if the descent direction points outside the domain.</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">trust-exact</span></code> returns status 2 with iterations left, the CPU solver may try one Newton step in natural coordinates.
+The candidate must lie more than <code class="docutils literal notranslate"><span class="pre">KKT_NEAR_GAP</span></code> from every bound, with a free residual above <code class="docutils literal notranslate"><span class="pre">tol</span></code> and at most <code class="docutils literal notranslate"><span class="pre">BREGMAN_INVERT_ATOL</span></code>.
+The Hessian must be symmetric positive definite.
+The solver counts the step only if the trial is finite, respects the bounds, and reduces the natural residual.
+The objective may rise by at most the rounding allowance in § 1.2.</p>
 <p><code class="docutils literal notranslate"><span class="pre">grad_norm</span></code> still includes the bound multiplier.
 The free residual in natural coordinates determines acceptance even when the optimizer reports a different status.</p>
 <p>If the solve fails, eager calls raise <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code>.

@@ -42,9 +42,9 @@ solve_bregman(f, eta, theta0, *, backend, method, bounds,
 | $(\ell, h)$ | $\phi = \mathrm{logit}((\theta-\ell)/(h-\ell))$ | $\theta = \ell + (h-\ell)\sigma(\phi)$ |
 | $(-\infty, +\infty)$ | $\phi = \theta$ | $\theta = \phi$ |
 
-`backend='cpu'` passes `bounds` directly to
+CPU L-BFGS-B passes `bounds` directly to
 [`scipy.optimize.minimize`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize.html)
-(native L-BFGS-B box constraints).
+for native box constraints. CPU BFGS and `trust-exact` use the transforms above.
 [`jaxopt.LBFGSB`](https://jaxopt.github.io/stable/_autosummary/jaxopt.LBFGSB.html)
 also supports bounds natively. Other JAX backends reparameterise.
 
@@ -93,8 +93,13 @@ $H_\phi=O(\theta^2)$ and the undamped step $O(1/\theta)$, which overflows
 $\exp$. The same long step, taken at a tiny Armijo length, walks that
 GIG warm start into the bound.
 
-Armijo accepts a finite trial within $8\varepsilon\max(|f_0|,1)$ of
-the sufficient decrease. If the unit step fails, the solver multiplies $\mu=\lVert
+The current objective $f_0=f(\theta)-\theta\cdot\eta$ can be small even
+when both terms are large. For finite current and trial objectives,
+Armijo allows $8\varepsilon\max(|f_0|,s,1)$ above the sufficient decrease
+threshold, where $\varepsilon$ is machine epsilon and
+$s=\sum_i|\theta_i||\eta_i|$. If the sum is nonfinite, the solver uses $s=1$.
+
+If the unit step fails, the solver multiplies $\mu=\lVert
 g_\phi\rVert_\infty$ by ten for at most eight full-step trials.
 If every full step fails, the solver backtracks only the last
 direction. A fixed $\lambda I$ on $H_\phi$, or this shift on every
@@ -177,6 +182,12 @@ JAX Newton stops at `tol` on the free residual with the strict `THETA_FLOOR` gap
 On the CPU, SciPy's trust-exact solver tests the gradient in transformed coordinates.
 Both backends accept a strict solve or a free residual below `BREGMAN_INVERT_ATOL` ($10^{-5}$).
 The latter check drops a coordinate within `KKT_NEAR_GAP` ($10^{-2}$) of a bound if the descent direction points outside the domain.
+
+If `trust-exact` returns status 2 with iterations left, the CPU solver may try one Newton step in natural coordinates.
+The candidate must lie more than `KKT_NEAR_GAP` from every bound, with a free residual above `tol` and at most `BREGMAN_INVERT_ATOL`.
+The Hessian must be symmetric positive definite.
+The solver counts the step only if the trial is finite, respects the bounds, and reduces the natural residual.
+The objective may rise by at most the rounding allowance in § 1.2.
 
 `grad_norm` still includes the bound multiplier.
 The free residual in natural coordinates determines acceptance even when the optimizer reports a different status.
