@@ -4810,9 +4810,9 @@ A non-finite JAX solve stays non-finite so EM can set
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.regularize_a_eq_b">
 <span class="sig-name descname"><span class="pre">regularize_a_eq_b</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#GeneralizedHyperbolic.regularize_a_eq_b"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.regularize_a_eq_b" title="Link to this definition">#</a></dt>
-<dd><p>Rescale so <span class="math notranslate nohighlight">\(a = b = \sqrt{ab}\)</span> (orbit invariant).</p>
-<p>Picks <span class="math notranslate nohighlight">\(s = \sqrt{a/b}\)</span>. Idempotent: applying twice
-leaves the model unchanged.</p>
+<dd><p>Rescale positive rates to <span class="math notranslate nohighlight">\(a = b = \sqrt{ab}\)</span>.</p>
+<p>Use <span class="math notranslate nohighlight">\(s = \sqrt{a/b}\)</span> in the interior. Leave the model
+unchanged on either exact face. The operation is idempotent.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic"><em>GeneralizedHyperbolic</em></a></p>
@@ -4996,9 +4996,9 @@ A non-finite JAX solve stays non-finite so EM can set
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.regularize_a_eq_b">
 <span class="sig-name descname"><span class="pre">regularize_a_eq_b</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#FactorGeneralizedHyperbolic.regularize_a_eq_b"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic.regularize_a_eq_b" title="Link to this definition">#</a></dt>
-<dd><p>Rescale so <span class="math notranslate nohighlight">\(a = b = \sqrt{ab}\)</span> (orbit invariant).</p>
-<p>Mirrors <a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.regularize_a_eq_b" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.regularize_a_eq_b"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GeneralizedHyperbolic.regularize_a_eq_b()</span></code></a>. Picks
-<span class="math notranslate nohighlight">\(s = \sqrt{a/b}\)</span>.</p>
+<dd><p>Rescale positive rates to <span class="math notranslate nohighlight">\(a = b = \sqrt{ab}\)</span>.</p>
+<p>Use <span class="math notranslate nohighlight">\(s = \sqrt{a/b}\)</span> in the interior and leave either exact
+face unchanged, as in <a class="reference internal" href="#normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.regularize_a_eq_b" title="normix.distributions.generalized_hyperbolic.GeneralizedHyperbolic.regularize_a_eq_b"><code class="xref py py-meth docutils literal notranslate"><span class="pre">GeneralizedHyperbolic.regularize_a_eq_b()</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic" title="normix.distributions.generalized_hyperbolic.FactorGeneralizedHyperbolic"><em>FactorGeneralizedHyperbolic</em></a></p>
