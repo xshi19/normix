@@ -10,10 +10,13 @@ TINY: float = 1e-300
 
 # ── GIG-specific constants ─────────────────────────────────────────────
 
-#: √(ab) cap on the O(z²) remainder of the small-z GIG Gamma / InverseGamma
-#: log-partition. The limit is used iff z < this AND ``|p|`` log(2/z) exceeds
-#: BESSEL_QUAD_LOG_DROP; the form is by sign(p). Off-Θ returns +∞.
+#: Double the Bessel quadrature node count for GIG statistics below this
+#: value of √(ab). Only exact zero rates select a boundary law.
 GIG_DEGEN_THRESHOLD: float = 1e-10
+
+#: PINV knots for GIG. Linear interpolation must resolve the Gamma and
+#: inverse-gamma limits to relative error below 1e-8 at shape two.
+GIG_PINV_NODES: int = 131072
 
 # ── Optimisation constants ─────────────────────────────────────────────
 

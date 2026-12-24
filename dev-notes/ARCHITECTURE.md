@@ -241,14 +241,13 @@ Generic PINV (Polynomial-Interpolation-based Numerical Inversion) in `utils/rvs.
 - `QuantileTable(u_grid, x_grid)` — frozen pytree with `cdf` / `ppf` / `rvs`; returned by `quantile_table()` on PINV-backed distributions (`Univariate*` mixin, GIG, InverseGaussian) so repeated quantile workloads amortise the build (DEC-5 / E3).
 - `rvs_pinv(key, u_grid, x_grid, n)` — samples via `jnp.interp`. Fully vectorised, GPU-friendly.
 
-Distributions on $(0,\infty)$ supply `log_kernel(w) = log_prob(exp(w)) + w` and seed the table at `jnp.log(self.mode())` (GIG seeds PINV at the shared `_gig_log_mode(p-1,a,b)`). Closed-form `mode()` methods live on `Gamma`, `InverseGamma`, `InverseGaussian`, and `GIG`. Per-call `cdf`/`ppf` rebuild the table; hold `quantile_table()` for amortisation. GIG degenerate Gamma/InvGamma limits bypass the table (B4).
+GIG uses the mode of $\log X$ for both PINV and Devroye TDR. The public mode of $X$ can be zero on the Gamma face. Exact faces use Gamma or inverse-gamma CDFs, quantiles and samples. Invalid laws return NaNs.
 
-GIG-specific sampling lives inline in `distributions/generalized_inverse_gaussian.py`:
+- `_gig_rvs_devroye(key, p, a, b, n)` uses $e^{-1}$ tangents and redraws unaccepted columns with `lax.while_loop`. Exhausted columns return NaN.
+- `GIG.rvs(method='pinv')`, `cdf` and `ppf` use the centered log density for all $a,b>0$. Hold `quantile_table()` to reuse the grid.
+- `GIG.rvs(method='scipy')` uses SciPy on the CPU, with a log-coordinate envelope at extreme concentrations.
 
-- `_gig_rvs_devroye(key, p, a, b, n)` — Devroye TDR on $w = \log x$ in $(p,z,s)$ coordinates for $a,b>0$ ($e^{-1}$ tangents; `lax.while_loop` redraws unaccepted columns, exhausted columns NaN). Exact $a=0$/$b=0$ samples Gamma / InverseGamma.
-- `GIG.rvs(method='pinv')` — routes through `quantile_table().rvs`.
-
-Neither method evaluates the Bessel normalising constant. See `tech_notes/gig_rvs.md`.
+The JAX samplers need no Bessel normalizer. See [GIG sampling](tech_notes/gig_rvs.md).
 
 ## Conditional scenario quadrature
 
@@ -269,7 +268,8 @@ from there. Never define magic numbers locally in distribution files.
 |---|---|---|
 | `LOG_EPS` | `1e-30` | Floor for JAX log-space clamping |
 | `TINY` | `1e-300` | Floor for numpy-side log |
-| `GIG_DEGEN_THRESHOLD` | `1e-10` | √(ab) cap for the GIG small-z Gamma/InvGamma limit (with \|p\| log(2/z) > BESSEL_QUAD_LOG_DROP) |
+| `GIG_DEGEN_THRESHOLD` | `1e-10` | Double the quadrature nodes for GIG statistics below this $\sqrt{ab}$ |
+| `GIG_PINV_NODES` | `131072` | Knots for GIG CDF, PPF and inverse sampling |
 | `HESSIAN_DAMPING` | `1e-6` | Relative Tikhonov coefficient: Newton uses $H+\lambda(\mathrm{tr}\,H/n)I$ |
 | `THETA_FLOOR` | `-1e-8` | Floor for GIG θ₂, θ₃ warm-start |
 | `GIG_THETA_PERTURB` | `1e-4` | Near-zero perturbation for θ₂, θ₃ in GIG multi-start |
