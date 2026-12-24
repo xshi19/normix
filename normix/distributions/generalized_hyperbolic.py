@@ -200,6 +200,13 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         return cls(mu=mu, gamma=gamma, L_Sigma=L_Sigma,
                    p=subordinator.p, a=subordinator.a, b=subordinator.b)
 
+    @staticmethod
+    def _a_eq_b_scale(p: jax.Array, a: jax.Array, b: jax.Array) -> jax.Array:
+        """Use unit scale on either face, where no finite positive scale equalizes the rates."""
+        _, gamma, inverse = GIG._domain(p, a, b, jnp)
+        on_face = gamma | inverse
+        return jnp.sqrt(jnp.where(on_face, 1.0, a) / jnp.where(on_face, 1.0, b))
+
     # ------------------------------------------------------------------
     # KL projection onto special-case sub-families (subordinator only)
     # ------------------------------------------------------------------
@@ -394,23 +401,19 @@ class GeneralizedHyperbolic(NormalMixture):
         return GeneralizedHyperbolic(joint_new)
 
     def _build_rescaled(self, mu, gamma_new, L_new, scale) -> "GeneralizedHyperbolic":
-        j = self._joint
-        a_new = jnp.clip(j.a / scale, GIG_CLAMP_LO, GIG_CLAMP_HI)
-        b_new = jnp.clip(j.b * scale, GIG_CLAMP_LO, GIG_CLAMP_HI)
         joint_new = JointGeneralizedHyperbolic(
             mu=mu, gamma=gamma_new, L_Sigma=L_new,
-            p=j.p, a=a_new, b=b_new,
+            p=self.p, a=self.a / scale, b=self.b * scale,
         )
         return GeneralizedHyperbolic(joint_new)
 
     def regularize_a_eq_b(self) -> "GeneralizedHyperbolic":
-        r"""Rescale so :math:`a = b = \sqrt{ab}` (orbit invariant).
+        r"""Rescale positive rates to :math:`a = b = \sqrt{ab}`.
 
-        Picks :math:`s = \sqrt{a/b}`. Idempotent: applying twice
-        leaves the model unchanged.
+        Use :math:`s = \sqrt{a/b}` in the interior. Leave the model
+        unchanged on either exact face. The operation is idempotent.
         """
-        j = self._joint
-        scale = jnp.sqrt(j.a / j.b)
+        scale = JointGeneralizedHyperbolic._a_eq_b_scale(self.p, self.a, self.b)
         return self._rescale(scale)
 
     # ------------------------------------------------------------------
@@ -641,20 +644,16 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
 
     def _build_rescaled(self, mu, gamma_new, F_new, D_new, scale):
         # Σ → Σ/s pairs with Y → s·Y. GIG(p, a, b): s·Y ~ GIG(p, a/s, b·s).
-        a_new = jnp.clip(self.a / scale, GIG_CLAMP_LO, GIG_CLAMP_HI)
-        b_new = jnp.clip(self.b * scale, GIG_CLAMP_LO, GIG_CLAMP_HI)
-        return FactorGeneralizedHyperbolic(
-            mu=mu, gamma=gamma_new, F=F_new, D=D_new,
-            p=self.p, a=a_new, b=b_new,
-        )
+        gig = GIG(p=self.p, a=self.a / scale, b=self.b * scale)
+        return self._replace_factor_params(mu, gamma_new, F_new, D_new)._with_subordinator(gig)
 
     def regularize_a_eq_b(self) -> "FactorGeneralizedHyperbolic":
-        r"""Rescale so :math:`a = b = \sqrt{ab}` (orbit invariant).
+        r"""Rescale positive rates to :math:`a = b = \sqrt{ab}`.
 
-        Mirrors :meth:`GeneralizedHyperbolic.regularize_a_eq_b`. Picks
-        :math:`s = \sqrt{a/b}`.
+        Use :math:`s = \sqrt{a/b}` in the interior and leave either exact
+        face unchanged, as in :meth:`GeneralizedHyperbolic.regularize_a_eq_b`.
         """
-        scale = jnp.sqrt(self.a / self.b)
+        scale = JointGeneralizedHyperbolic._a_eq_b_scale(self.p, self.a, self.b)
         return self._rescale(scale)
 
     @classmethod
