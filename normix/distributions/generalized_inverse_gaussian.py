@@ -969,6 +969,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             * ``'scipy'`` — CPU sampling with ``scipy.stats.geninvgauss``
               or SciPy's ratio of uniforms in log coordinates for extreme rates.
 
+        Notes
+        -----
         All methods use the corresponding Gamma or inverse-gamma law on
         an exact face and return NaNs for invalid parameters.
         """
