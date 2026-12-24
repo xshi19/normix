@@ -35,12 +35,10 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from normix.utils.quadrature import DiscreteMeasure
+from normix.exponential_family import ExponentialFamily, _check_backend, _check_expectation_domain
 from normix.utils.constants import SCENARIO_QUAD_NODES
-from normix.exponential_family import ExponentialFamily, _check_backend
-from normix.utils.constants import LOG_EPS
+from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
-
 
 
 class InverseGaussian(ExponentialFamily):
@@ -62,16 +60,43 @@ class InverseGaussian(ExponentialFamily):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _log_partition_from_theta(theta: jax.Array) -> jax.Array:
-        a = -2.0 * theta[0]   # λ/μ²
-        b = -2.0 * theta[1]   # λ
-        b = jnp.maximum(b, LOG_EPS)
-        sqrt_ab = jnp.sqrt(jnp.maximum(a * b, 0.0))
-        return -0.5 * jnp.log(b) - sqrt_ab
+    def _rates(theta: jax.Array):
+        """Use positive dummy rates only outside the natural domain."""
+        a, b = -2.0 * theta[0], -2.0 * theta[1]
+        valid = (a > 0) & (b > 0) & jnp.isfinite(a) & jnp.isfinite(b)
+        return valid, jnp.where(valid, a, 1.), jnp.where(valid, b, 1.)
+
+    @classmethod
+    def _log_partition_from_theta(cls, theta: jax.Array) -> jax.Array:
+        valid, a, b = cls._rates(theta)
+        psi = -0.5 * jnp.log(b) - jnp.sqrt(a) * jnp.sqrt(b)
+        return jnp.where(valid, psi, jnp.where(jnp.all(jnp.isfinite(theta)), jnp.inf, jnp.nan))
+
+    def _valid(self) -> jax.Array:
+        return (self.mu > 0) & (self.lam > 0) & jnp.isfinite(self.mu) & jnp.isfinite(self.lam)
+
+    def _over_mu(self, value: jax.Array) -> jax.Array:
+        r"""Split the division so the quotient rule never squares :math:`\mu`."""
+        root = jnp.sqrt(self.mu)
+        return value / root / root
+
+    def log_partition(self) -> jax.Array:
+        r"""Evaluate :math:`\psi` before halving :math:`\lambda` can underflow."""
+        psi = -0.5 * jnp.log(self.lam) - self._over_mu(self.lam)
+        finite = jnp.isfinite(self.mu) & jnp.isfinite(self.lam)
+        return jnp.where(self._valid(), psi, jnp.where(finite, jnp.inf, jnp.nan))
+
+    def log_prob(self, x: jax.Array) -> jax.Array:
+        r"""Center the quadratic at :math:`\mu` to retain the log density near the mean."""
+        x = jnp.asarray(x, dtype=jnp.float64)
+        on = (x > 0) & jnp.isfinite(x)
+        y = jnp.where(on, x, self.mu)
+        z = self._over_mu(y - self.mu) * (jnp.sqrt(self.lam) / jnp.sqrt(y))
+        density = self.log_base_measure(y) + 0.5 * jnp.log(self.lam) - 0.5 * z * z
+        return jnp.where(self._valid(), jnp.where(on, density, -jnp.inf), jnp.nan)
 
     def natural_params(self) -> jax.Array:
-        # θ₁ = -λ/(2μ²), θ₂ = -λ/2
-        return jnp.array([-self.lam / (2.0 * self.mu**2), -self.lam / 2.0])
+        return jnp.array([-0.5 * (self.lam / self.mu) / self.mu, -0.5 * self.lam])
 
     @staticmethod
     def sufficient_statistics(x: jax.Array) -> jax.Array:
@@ -94,13 +119,15 @@ class InverseGaussian(ExponentialFamily):
     @classmethod
     def _grad_log_partition(cls, theta: jax.Array) -> jax.Array:
         r""":math:`\nabla\psi(\theta) = [E[X],\; E[1/X]] = [\sqrt{b/a},\; 1/b + \sqrt{a/b}]`. Analytical."""
-        a = -2.0 * theta[0]   # λ/μ²
-        b = jnp.maximum(-2.0 * theta[1], LOG_EPS)   # λ
-        sqrt_ab = jnp.sqrt(jnp.maximum(a * b, 0.0))
-        return jnp.array([
-            sqrt_ab / jnp.maximum(a, LOG_EPS),       # E[X] = μ = √(b/a)
-            1.0 / b + jnp.sqrt(jnp.maximum(a / b, 0.0)),  # E[1/X] = 1/λ + 1/μ
-        ])
+        valid, a, b = cls._rates(theta)
+        x, y = jnp.sqrt(a), jnp.sqrt(b)
+        return jnp.where(valid, jnp.array([y / x, 1.0 / b + x / y]), jnp.nan)
+
+    def expectation_params(self, backend: str = "jax") -> jax.Array:
+        r"""Return :math:`(E[X], E[1/X])` from the stored mean and shape."""
+        _check_backend(backend)
+        eta = jnp.array([self.mu, 1.0 / self.mu + 1.0 / self.lam])
+        return jnp.where(self._valid(), eta, jnp.nan)
 
     @classmethod
     def _hessian_log_partition(cls, theta: jax.Array) -> jax.Array:
@@ -117,13 +144,19 @@ class InverseGaussian(ExponentialFamily):
                 -\mu/\lambda  & 2/\lambda^2 + 1/(\mu\lambda)
             \end{pmatrix}
         """
-        a = jnp.maximum(-2.0 * theta[0], LOG_EPS)   # λ/μ²
-        b = jnp.maximum(-2.0 * theta[1], LOG_EPS)   # λ
-        sqrt_ab = jnp.sqrt(a * b)
-        H00 = jnp.sqrt(b / a) / a                             # μ³/λ
-        H01 = -1.0 / jnp.maximum(sqrt_ab, LOG_EPS)           # -μ/λ
-        H11 = 2.0 / b**2 + jnp.sqrt(a) / b**1.5             # 2/λ² + 1/(μλ)
-        return jnp.array([[H00, H01], [H01, H11]])
+        valid, a, b = cls._rates(theta)
+        x, y = jnp.sqrt(a), jnp.sqrt(b)
+        H00 = (y / x) / a
+        H01 = -1.0 / (x * y)
+        H11 = (2.0 / b + x / y) / b
+        return jnp.where(valid, jnp.array([[H00, H01], [H01, H11]]), jnp.nan)
+
+    def fisher_information(self, backend: str = "jax") -> jax.Array:
+        r"""Return the covariance of :math:`(X, 1/X)` from the stored mean and shape."""
+        _check_backend(backend)
+        cov = -self.mu / self.lam
+        var_inv = (2.0 / self.lam + 1.0 / self.mu) / self.lam
+        return jnp.where(self._valid(), jnp.array([[self.var(), cov], [cov, var_inv]]), jnp.nan)
 
     # ------------------------------------------------------------------
     # Moments and sampling
@@ -151,7 +184,7 @@ class InverseGaussian(ExponentialFamily):
         return self.mu
 
     def var(self) -> jax.Array:
-        return self.mu**3 / self.lam
+        return (self.mu / self.lam) * self.mu * self.mu
 
     def quadrature(self, n_nodes: int = SCENARIO_QUAD_NODES) -> DiscreteMeasure:
         r"""Probability quadrature in :math:`\log Y`; see :meth:`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.quadrature`."""
@@ -168,12 +201,15 @@ class InverseGaussian(ExponentialFamily):
     def mode(self) -> jax.Array:
         r"""Mode :math:`\mu\bigl(\sqrt{1 + 9\mu^2/(4\lambda^2)} - 3\mu/(2\lambda)\bigr)`.
 
-        Closed-form maximiser of the IG density on :math:`(0, \infty)`.
+        Rationalize the difference and scale by the larger parameter.
         """
-        return self.mu * (
-            jnp.sqrt(1.0 + 9.0 * self.mu ** 2 / (4.0 * self.lam ** 2))
-            - 3.0 * self.mu / (2.0 * self.lam)
-        )
+        small = self.lam <= self.mu
+        numerator = jnp.where(small, self.lam, self.mu)
+        scale = jnp.sqrt(jnp.where(small, self.mu, self.lam))
+        ratio = numerator / scale / scale
+        x = 1.5 * jnp.where(small, 1., ratio)
+        y = jnp.where(small, ratio, 1.)
+        return numerator / (jnp.hypot(x, y) + x)
 
     def cdf(self, x: jax.Array) -> jax.Array:
         r"""CDF of the Inverse Gaussian distribution (log-space stable).
@@ -249,10 +285,12 @@ class InverseGaussian(ExponentialFamily):
     @classmethod
     def from_natural(cls, theta: jax.Array) -> "InverseGaussian":
         theta = jnp.asarray(theta, dtype=jnp.float64)
-        # λ = -2θ₂, μ = √(θ₂/θ₁) = √(-2θ₂ / (-2θ₁)) = √(λ/a)
-        lam = -2.0 * theta[1]
-        mu = jnp.sqrt(theta[1] / theta[0])   # both negative, ratio positive
-        return cls(mu=mu, lam=lam)
+        message = "InverseGaussian.from_natural requires two finite positive rates and a finite positive mean"
+        if theta.shape != (2,):
+            raise ValueError(message)
+        valid, a, b = cls._rates(theta)
+        law = cls(mu=jnp.sqrt(b) / jnp.sqrt(a), lam=b)
+        return _check_expectation_domain(law, valid & law._valid(), message)
 
     def to_gig(self, *, boundary_eps: float = 0.0):
         r"""Exact embedding into the GIG family.
@@ -267,7 +305,7 @@ class InverseGaussian(ExponentialFamily):
         from normix.distributions.generalized_inverse_gaussian import GIG
         return GIG(
             p=jnp.full_like(self.mu, -0.5),
-            a=self.lam / self.mu ** 2,
+            a=self.lam / self.mu / self.mu,
             b=self.lam,
         )
 
@@ -317,13 +355,34 @@ class InverseGaussian(ExponentialFamily):
         Raises
         ------
         ValueError
-            ``backend`` is not ``'jax'`` or ``'cpu'``.
+            The backend is unknown or the moments are infeasible. Finite
+            moments require :math:`\eta_1>0` and :math:`\eta_2>1/\eta_1`.
+            Traced inputs raise a runtime error on violation.
         """
         _check_backend(backend)
-        del backend
         eta = jnp.asarray(eta, dtype=jnp.float64)
-        mu = eta[0]
-        lam = 1.0 / (eta[1] - 1.0 / eta[0])
-        mu = jnp.maximum(mu, LOG_EPS)
-        lam = jnp.maximum(lam, LOG_EPS)
-        return cls(mu=mu, lam=lam)
+        message = "InverseGaussian.from_expectation requires finite E[X] > 0 and E[1/X] > 1/E[X]"
+        if eta.shape != (2,):
+            raise ValueError(message)
+        valid = jnp.all(jnp.isfinite(eta)) & (eta[0] > 0) & (eta[1] > 1.0 / eta[0])
+        law = cls._from_expectation_unchecked(_check_expectation_domain(eta, valid, message))
+        return _check_expectation_domain(
+            law, (law.lam > 0) & jnp.isfinite(law.lam),
+            "InverseGaussian.from_expectation requires a finite positive shape",
+        )
+
+    @classmethod
+    def _from_expectation_unchecked(cls, eta: jax.Array) -> "InverseGaussian":
+        r"""Center each fractional linear update at the supplied moments.
+
+        The exact increments keep :math:`(\lambda/\mu)^2` together in the
+        mean derivative even when neither square is representable.
+        """
+        center = jax.lax.stop_gradient(eta)
+        mu, inv = center
+        lam = 1.0 / (inv - 1.0 / mu)
+        d_mu, d_inv = eta - center
+        ratio = lam / mu
+        weight = 1.0 / (1.0 + ratio)
+        lam = lam - (ratio * weight) * (ratio * d_mu) / (weight + d_mu / mu)
+        return cls(mu=eta[0], lam=lam / (1.0 + lam * d_inv))

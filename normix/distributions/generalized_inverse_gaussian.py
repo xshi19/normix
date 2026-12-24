@@ -1018,8 +1018,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         Matches :math:`E[X] = \eta_3,\; E[1/X] = \eta_2`. The closed form
         :math:`\lambda = 1/(\eta_2 - 1/\eta_3)` is well-defined whenever
         :math:`\eta_2 > 1/\eta_3` (Jensen, true for every non-degenerate
-        GIG); :meth:`InverseGaussian.from_expectation` clamps near
-        degenerate inputs.
+        GIG). :meth:`InverseGaussian.from_expectation` rejects equality.
         """
         from normix.distributions.inverse_gaussian import InverseGaussian
         moments = _unpack_gig_eta(self.expectation_params())
@@ -1269,14 +1268,13 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         Rate coordinates are clamped to ``THETA_FLOOR`` for both backends.
         """
         from normix.distributions.gamma import Gamma
-        from normix.distributions.inverse_gamma import InverseGamma
         from normix.distributions.inverse_gaussian import InverseGaussian
 
         moments = _unpack_gig_eta(eta_scaled)
         eps = GIG_THETA_PERTURB
-        gamma = Gamma.from_expectation(jnp.array([moments["E_log_Y"], moments["E_Y"]]))
-        invgamma = InverseGamma.from_expectation(jnp.array([-moments["E_inv_Y"], moments["E_log_Y"]]))
-        invgauss = InverseGaussian.from_expectation(jnp.array([moments["E_Y"], moments["E_inv_Y"]]))
+        gamma = Gamma._from_expectation_unchecked(jnp.array([moments["E_log_Y"], moments["E_Y"]]))
+        invgamma = Gamma._from_expectation_unchecked(jnp.array([-moments["E_log_Y"], moments["E_inv_Y"]]))
+        invgauss = InverseGaussian._from_expectation_unchecked(jnp.array([moments["E_Y"], moments["E_inv_Y"]]))
         starting_points = jnp.array([
             [-1.5, -invgauss.lam / 2.0, -invgauss.lam / (2.0 * invgauss.mu**2)],
             [gamma.alpha - 1.0, -eps / 2.0, -gamma.beta],

@@ -344,9 +344,6 @@ def _site(path, scope, rule, expression):
 _GAMMA = "normix/distributions/gamma.py"
 _GH = "normix/distributions/generalized_hyperbolic.py"
 _GIG = "normix/distributions/generalized_inverse_gaussian.py"
-_INVG = "normix/distributions/inverse_gamma.py"
-_IG = "normix/distributions/inverse_gaussian.py"
-_NIG = "normix/distributions/normal_inverse_gaussian.py"
 _ENB = "normix/finance/diversification.py"
 _SOLVERS = "normix/fitting/solvers.py"
 _FACTOR = "normix/mixtures/factor.py"
@@ -356,8 +353,6 @@ _BESSEL = "normix/utils/bessel.py"
 _STUDENT = "normix/distributions/student_t.py"
 
 PERMITTED_FLOORS = {
-    _site(_GAMMA, "_newton_digamma.body", "NF003",
-          "jnp.maximum(alpha - f / fp, LOG_EPS)"): ("solver", "Newton iterate"),
     _site(_GAMMA, "_newton_digamma_cpu", "NF006", "abs(fp) < 1e-30"): ("solver", "Newton derivative guard"),
     _site(_GH, "GeneralizedHyperbolic.default_init", "NF003",
           "jnp.clip(j_nig.lam / j_nig.mu_ig ** 2, GIG_CLAMP_LO, GIG_CLAMP_HI)"): ("solver", "E17 fit seed"),
@@ -411,26 +406,6 @@ PERMITTED_FLOORS = {
 }
 
 LEGACY_FLOORS = Counter([
-    _site(_GAMMA, "Gamma.mode", "NF003", "jnp.maximum((self.alpha - 1.0) / self.beta, LOG_EPS)"),
-    _site(_GAMMA, "Gamma.from_expectation", "NF003",
-          "jnp.maximum(jnp.asarray(alpha, dtype=jnp.float64), LOG_EPS)"),
-    _site(_GAMMA, "Gamma.from_expectation", "NF003", "jnp.maximum(alpha / eta2, LOG_EPS)"),
-    _site(_GAMMA, "Gamma.from_expectation", "NF003", "jnp.maximum(alpha / eta_target[1], LOG_EPS)"),
-    _site(_INVG, "InverseGamma.from_expectation", "NF003",
-          "jnp.maximum(jnp.asarray(alpha, dtype=jnp.float64), LOG_EPS)"),
-    _site(_INVG, "InverseGamma.from_expectation", "NF003", "jnp.maximum(alpha / -eta1, LOG_EPS)"),
-    _site(_IG, "InverseGaussian._log_partition_from_theta", "NF003", "jnp.maximum(b, LOG_EPS)"),
-    _site(_IG, "InverseGaussian._grad_log_partition", "NF003", "jnp.maximum(-2.0 * theta[1], LOG_EPS)"),
-    _site(_IG, "InverseGaussian._grad_log_partition", "NF003", "jnp.maximum(a, LOG_EPS)"),
-    _site(_IG, "InverseGaussian._hessian_log_partition", "NF003", "jnp.maximum(-2.0 * theta[0], LOG_EPS)"),
-    _site(_IG, "InverseGaussian._hessian_log_partition", "NF003", "jnp.maximum(-2.0 * theta[1], LOG_EPS)"),
-    _site(_IG, "InverseGaussian._hessian_log_partition", "NF003", "jnp.maximum(sqrt_ab, LOG_EPS)"),
-    _site(_IG, "InverseGaussian.from_expectation", "NF003", "jnp.maximum(mu, LOG_EPS)"),
-    _site(_IG, "InverseGaussian.from_expectation", "NF003", "jnp.maximum(lam, LOG_EPS)"),
-    _site(_NIG, "JointNormalInverseGaussian._log_partition_from_theta", "NF004", "2.0 * sqrt_ab + LOG_EPS"),
-    _site(_NIG, "JointNormalInverseGaussian._log_partition_from_theta", "NF004", "b + LOG_EPS"),
-    _site(_NIG, "JointNormalInverseGaussian._log_partition_from_theta", "NF004", "a + LOG_EPS"),
-    _site(_NIG, "JointNormalInverseGaussian.from_natural", "NF003", "jnp.maximum(a_ig, 1e-30)"),
     _site(_ENB, "MinimumTorsion.decompose", "NF003", "jnp.maximum(jnp.max(h), LOG_EPS)"),
     _site(_ENB, "MinimumTorsion.decompose", "NF003", "jnp.maximum(jnp.max(jnp.abs(S)), LOG_EPS)"),
     _site(_ENB, "MinimumTorsion.decompose", "NF003", "jnp.maximum(jnp.max(S_psd), LOG_EPS)"),
