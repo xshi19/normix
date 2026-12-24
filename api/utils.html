@@ -495,6 +495,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.LOG_EPS"><code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.TINY"><code class="docutils literal notranslate"><span class="pre">TINY</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_DEGEN_THRESHOLD"><code class="docutils literal notranslate"><span class="pre">GIG_DEGEN_THRESHOLD</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_PINV_NODES"><code class="docutils literal notranslate"><span class="pre">GIG_PINV_NODES</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.HESSIAN_DAMPING"><code class="docutils literal notranslate"><span class="pre">HESSIAN_DAMPING</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.THETA_FLOOR"><code class="docutils literal notranslate"><span class="pre">THETA_FLOOR</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.KKT_NEAR_GAP"><code class="docutils literal notranslate"><span class="pre">KKT_NEAR_GAP</span></code></a></li>
@@ -804,9 +805,15 @@ Enable float64 before importing normix:</p>
 <dl class="py data">
 <dt class="sig sig-object py" id="normix.utils.constants.GIG_DEGEN_THRESHOLD">
 <span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">GIG_DEGEN_THRESHOLD</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1e-10</span></span><a class="headerlink" href="#normix.utils.constants.GIG_DEGEN_THRESHOLD" title="Link to this definition">#</a></dt>
-<dd><p>√(ab) cap on the O(z²) remainder of the small-z GIG Gamma / InverseGamma
-log-partition. The limit is used iff z &lt; this AND <code class="docutils literal notranslate"><span class="pre">|p|</span></code> log(2/z) exceeds
-BESSEL_QUAD_LOG_DROP; the form is by sign(p). Off-Θ returns +∞.</p>
+<dd><p>Double the Bessel quadrature node count for GIG statistics below this
+value of √(ab). Only exact zero rates select a boundary law.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="normix.utils.constants.GIG_PINV_NODES">
+<span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">GIG_PINV_NODES</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">131072</span></span><a class="headerlink" href="#normix.utils.constants.GIG_PINV_NODES" title="Link to this definition">#</a></dt>
+<dd><p>PINV knots for GIG. Linear interpolation must resolve the Gamma and
+inverse-gamma limits to relative error below 1e-8 at shape two.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1474,6 +1481,7 @@ documentation site aesthetic.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.LOG_EPS"><code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.TINY"><code class="docutils literal notranslate"><span class="pre">TINY</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_DEGEN_THRESHOLD"><code class="docutils literal notranslate"><span class="pre">GIG_DEGEN_THRESHOLD</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_PINV_NODES"><code class="docutils literal notranslate"><span class="pre">GIG_PINV_NODES</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.HESSIAN_DAMPING"><code class="docutils literal notranslate"><span class="pre">HESSIAN_DAMPING</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.THETA_FLOOR"><code class="docutils literal notranslate"><span class="pre">THETA_FLOOR</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.KKT_NEAR_GAP"><code class="docutils literal notranslate"><span class="pre">KKT_NEAR_GAP</span></code></a></li>
