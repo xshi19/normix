@@ -16,20 +16,25 @@ JIT-able and GPU-accelerated.
 **Location:** private helpers in `normix/distributions/generalized_inverse_gaussian.py`
 (`_gig_rvs_devroye`, `_gig_tdr_setup`).
 
-Works in $w=\log x$ with the centred kernel $\psi(u)=g(w_0+u)-g(w_0)$ in
-$(p,z,s)$ coordinates ($z=\sqrt{ab}$, $s=\tfrac12\log(b/a)$,
-$w_0=s+\operatorname{asinh}(p/z)$ for $a,b>0$). At an exact $a=0$ or $b=0$
-boundary `_gig_log_mode` uses the rationalized $x$-space pair instead of
-asinh, and default `rvs` samples Gamma / InverseGamma (NaN off $\Theta$).
-Coefficients of $\operatorname{expm1}(\pm u)$
-are $r\pm|p|$ with $r-|p|=z^2/(r+|p|)$. Tangent points solve $\psi(\pm t)=-1$
-(fixed bisection, `BESSEL_WINDOW_ITERS`); the hat is flat on the $e^{-1}$
-secants and exponential in the tails. Concavity gives acceptance
-$\ge e^{-1}$ uniformly in $(p,a,b)$ with $a,b>0$.
+For $a,b>0$, let $z=\sqrt{a}\sqrt{b}$ and $r=\sqrt{p^2+z^2}$.
+The mode of $W=\log X$ is $w_0=\log(r+p)-\log a$ for $p\ge0$
+and $w_0=\log b-\log(r-p)$ otherwise. The density of $X$ has a
+different mode, which is zero on the Gamma face for $0<p\le1$.
 
-`lax.while_loop` redraws only unaccepted columns — never emit a rejected
-proposal via `argmax` on an all-False mask (exhausted columns are NaN).
-`mode()` and the PINV seed share `_gig_log_mode`.
+For displacement $u=w-w_0$, write $v=\operatorname{sign}(p)u$ and
+$c=z/\sqrt{r+|p|}$. Since $c^2=r-|p|$, the centered log density is
+
+$$
+\psi(u)=-|p|(\operatorname{expm1}(v)-v)-2(c\sinh(u/2))^2.
+$$
+
+This form keeps the quadratic term when $z$ is large and $u$ is small.
+At distance $t=|u|$, the drop is at least $r(t-1)$ and at least
+$2c^2\sinh^2(t/2)$. Hence $T=\min(1+2/r,2\operatorname{asinh}(1/c))$
+brackets both roots of $\psi(\pm t)=-1$. Bisection locates the tangent
+points for the Devroye envelope. Concavity gives acceptance at least
+$e^{-1}$. The JAX loop redraws unaccepted columns and returns NaN for
+any column that exhausts the iteration budget.
 
 `_gig_rvs_devroye` is `jax.jit` with static `n`. Without that boundary,
 each eager Devroye call retraced the `lax.cond` branches. Cache reuse
@@ -39,24 +44,23 @@ needs the same `n` and the same argument signature.
 
 ### 2. Numerical Inverse CDF — PINV (`method='pinv'`)
 
-**Location:** `normix/utils/rvs.py` exposes the pure-JAX
-`build_pinv_table` + `rvs_pinv`; `GIG.rvs(method='pinv')` (and the
-shared `GIG.cdf` / `GIG.ppf`) go through `quantile_table()` with
-`log_kernel(w) = self.log_prob(exp(w)) + w` seeded at
-`_gig_log_mode(p-1, a, b)`. The remaining GIG-specific sampler helper is
-`_gig_rvs_devroye` (TDR).
+For every $a,b>0$, `GIG.quantile_table()` passes $\psi(u)$ to
+`build_pinv_table` with center zero, width $1/\sqrt r$ and observation
+map $x=\exp(w_0+u)$. The trapezoidal integral is normalized by its
+total, so no Bessel evaluation is needed. The table supports linear
+interpolation in both directions and inverse sampling.
 
-The PINV method builds $F^{-1}$ numerically:
+A small positive rate can still change the tail. The interior grid
+keeps both rates and has no switch to a limiting distribution.
+`GIG_PINV_NODES` controls the interpolation error. At the shape-two
+limits, the 4,000-knot grid misses the $10^{-8}$ relative tolerance
+in [the CDF and PPF checks](../../tests/test_cdf_ppf.py).
+The 131,072-knot grid meets it and stores two arrays totaling 2 MiB.
+The [boundary tests](../../tests/test_boundary_contract.py) also check
+both half-orders against the inverse Gaussian CDF and its reciprocal.
 
-1. **Setup (~1.5 ms):** Tail boundaries via JAX bisection (`lax.fori_loop`),
-   then evaluate the log-kernel on a 4 000-point grid in $w$-space and
-   integrate via the trapezoidal rule (`jnp.cumsum`). Returns
-   $(u_{\text{grid}}, x_{\text{grid}})$ as JAX arrays.
-2. **Sampling (GPU, ~1–3 ms):** Draw $U \sim \text{Uniform}(0,1)$ and
-   interpolate $X = F^{-1}(U)$ via `jnp.interp`.
-
-The cumulative integral is divided by its total. The normalizing constant
-cancels in this ratio, although the table builder calls `log_prob`.
+All three samplers and both probability methods use the corresponding
+Gamma or inverse-gamma law on an exact face. Invalid laws return NaNs.
 
 **Generic:** the PINV infrastructure in `utils/rvs.py` accepts any univariate
 log-kernel callable. `InverseGaussian.ppf` and the univariate Bessel-mixture
@@ -66,11 +70,18 @@ reuse the same `build_pinv_table` call.
 
 ### 3. SciPy baseline (`method='scipy'`)
 
-The original `scipy.stats.geninvgauss` path is retained as a CPU fallback /
-comparison baseline.  It uses the Hörmann-Leydold (2014) three-region
-acceptance-rejection algorithm.
+The CPU sampler passes $z$ and $\exp((\log b-\log a)/2)$ to
+`scipy.stats.geninvgauss`. Outside $[\epsilon_{64},1/\epsilon_{64}]$,
+powers of $z$ or its reciprocal can overflow in the rejection setup,
+and subtracting log densities of order $z$ can lose unit differences.
+In that range SciPy's `RatioUniforms` samples the same centered density.
+The drop at $T$ is at least two. Concavity then gives
+$t\exp(\psi(\pm t)/2)\le T$ for all $t\ge0$, so the enclosing rectangle
+is $[0,1]\times[-T,T]$. Both samplers target the full interior law.
 
-## Benchmark Results
+## Historical benchmark results
+
+These timings predate the centered PINV grid and the SciPy log-coordinate path.
 
 Environment: Python 3.12, JAX 0.9.1, CUDA GPU. Warm timings (JIT cached).
 
@@ -113,7 +124,7 @@ comparison from the deep-dive layer if these numbers go stale.
 | `lax.while_loop` redraw | Exhausted rejection rounds are a failure, not a sample. `argmax` of an all-False mask emitted envelope draws. |
 | Generic PINV in `utils/rvs.py` | The method is distribution-agnostic; only a `log_kernel` callable and a mode are needed.  Reusable for future distributions. |
 | GIG Devroye lives inside `distributions/generalized_inverse_gaussian.py` | The TDR envelope is GIG-specific (relies on the particular form of $g(w)$). Co-locating with the `GIG` class keeps the implementation surface contiguous. |
-| Default method = `'devroye'` | Pure JAX with no setup step.  PINV is faster end-to-end but requires an eager table build before the first sample. |
+| Default method = `'devroye'` | Pure JAX sampling without a quantile table. |
 
 ## References
 

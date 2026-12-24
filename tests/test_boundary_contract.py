@@ -4,8 +4,9 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from scipy import stats
 from scipy.integrate import quad_vec
-from scipy.special import digamma, gammaln, kve, polygamma
+from scipy.special import digamma, gammaln, kve, ndtr, polygamma
 
 from normix import (
     GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture,
@@ -236,14 +237,173 @@ def test_joint_gh_face_entropy(family, shape):
 @pytest.mark.parametrize("family", [
     pytest.param(Gamma, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
                                                 reason="PR 5: Gamma endpoint mode is floored")),
-    pytest.param(GIG, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
-                                              reason="PR 4: GIG uses a positive grid seed as the mode")),
+    GIG,
 ])
 def test_gamma_endpoint_mode(family):
     """The mode is exactly zero for Gamma shapes at or below one."""
     for q in (.5, 1.):
         model = family(q, 2.) if family is Gamma else family(q, 4., 0.)
         assert model.mode() == 0.
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_mode():
+    points = jnp.array([
+        [2., 3., 0.], [-2., 0., 3.], [2., 1e200, 0.],
+        [-1e200, 0., 1.], [1e200, 1e200, 0.],
+        [2., 1e-200, 1e-200], [-2., 1e-200, 1e-200],
+        [2., 1e200, 4e200], [-2., 1e200, 4e200],
+        [1., 1e-200, 4e-200], [1., 1e-200, 1e200],
+    ])
+    modes = jax.jit(jax.vmap(lambda x: GIG(*x).mode()))(points)
+    expected = [2. / 3., .5, 2e-200, 5e-201, 2., 2e200, 1e-200 / 6., 2., 2., 2., 1e200]
+    np.testing.assert_allclose(modes, expected, rtol=1e-14, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_mode_autodiff():
+    r"""Differentiate :math:`a x^2 - 2(p-1)x - b = 0` at the non-singular roots."""
+    def gradient(point):
+        p, a, b = point
+        if a == 0.:
+            x = b / (2 * (1 - p))
+        elif b == 0.:
+            x = max(0., 2 * (p - 1) / a)
+        else:
+            x = np.sqrt(b / a)
+        return np.array([2 * x, -x**2, 1.]) / (2 * (a * x - p + 1))
+
+    points = np.array([[2., 2., 0.], [.5, 2., 0.], [-2., 0., 2.], [1., 2., 8.]])
+    check_boundary_autodiff(BoundaryADCase(
+        "GIG mode", lambda x: GIG(*x).mode(), points, gradient,
+    ))
+    assert jax.grad(lambda a: GIG(1., a, 0.).mode())(2.) == 0.
+    assert jnp.isposinf(jax.grad(lambda b: GIG(1., 2., b).mode())(0.))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_mode_extreme_derivatives():
+    for differentiate in (jax.jacfwd, jax.jacrev):
+        derivative = differentiate(lambda x: GIG(*x).mode())
+        for rate in (1e-200, 1e200):
+            actual = derivative(jnp.array([1., rate, rate]))
+            np.testing.assert_allclose(rate * actual, [1., -.5, .5], rtol=1e-14, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_cdf_ppf_faces_and_limits():
+    q = np.array([.05, .25, .5, .75, .95])
+
+    @jax.jit
+    def evaluate(params, x):
+        law = GIG(*params)
+        return law.cdf(x), law.ppf(q)
+
+    for p in (.5, 1., -.5, -1., 20.):
+        reference = stats.gamma(p) if p > 0 else stats.invgamma(-p)
+        x = reference.ppf(q)
+        rates = _neighbors(5e-21) if p == 20. else (1e-30,)
+        for t in (0., *rates):
+            params = (p, 2., t) if p > 0 else (p, t, 2.)
+            cdf, ppf = evaluate(jnp.array(params), x)
+            tol = 1e-10 if t == 0. else 1e-7
+            np.testing.assert_allclose(cdf, q, rtol=tol, atol=0.)
+            np.testing.assert_allclose(ppf, x, rtol=tol, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_half_order_quantiles():
+    """Use the inverse Gaussian CDF where the positive rate still affects the answer."""
+    a, b = 1e-8, 2.
+    x = np.array([.5, 1., 2., 10.])
+    t, s = np.sqrt(a * x), np.sqrt(b / x)
+    q = ndtr(t - s) + np.exp(2 * np.sqrt(a * b)) * ndtr(-t - s)
+    for law, values, probabilities in ((GIG(-.5, a, b), x, q), (GIG(.5, b, a), 1. / x, 1. - q)):
+        np.testing.assert_allclose(law.cdf(values), probabilities, rtol=1e-8, atol=0.)
+        np.testing.assert_allclose(law.ppf(probabilities), values, rtol=1e-8, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_invalid_evaluation():
+    points = jnp.array([
+        [2., -1., 1.], [-2., 1., -1.], [2., 0., 1.], [-2., 1., 0.],
+        [0., 0., 0.], [jnp.inf, 1., 1.], [1., jnp.nan, 1.], [1., 1., jnp.inf],
+    ])
+
+    def evaluate(params):
+        law = GIG(*params)
+        return jnp.array([law.mode(), law.cdf(0.), law.cdf(1.), law.ppf(.5)])
+
+    assert jnp.isnan(jax.jit(jax.vmap(evaluate))(points)).all()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_invalid_quadrature():
+    with pytest.raises(eqx.EquinoxRuntimeError, match="GIG"):
+        GIG(-1., 1., 0.).quadrature()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_density_power_domain():
+    assert jnp.isnan(GIG(0., 2., 0.).log_density_power(.75))
+    assert jnp.isposinf(GIG(.5, 2., 0.).log_density_power(2.))
+    assert GIG(1e-20, 2., 0.).log_density_power(1.) == 0.
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_density_domain():
+    """A shape lost in the natural-coordinate shift still defines a Gamma law."""
+    law = GIG(1e-20, 2., 0.)
+    np.testing.assert_allclose(law.log_prob(1.), stats.gamma.logpdf(1., 1e-20), rtol=1e-13)
+    for x in (0., 1.):
+        assert jnp.isnan(GIG(0., 2., 0.).log_prob(x))
+    assert jnp.isnan(GIG._log_partition_diff(1., 2., 3., 0., np.inf, 0.))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("method", ["devroye", "pinv", "scipy"])
+def test_gig_sampling_boundaries(method):
+    for params in [(np.inf, 1., 1.), (np.nan, 1., 1.), (2., 0., 1.), (2., 1., -1.)]:
+        assert jnp.isnan(GIG(*params).rvs(16, method=method)).all()
+    for params in [(2., 2., 0.), (-2., 0., 2.)]:
+        draws = GIG(*params).rvs(16, method=method)
+        assert jnp.all(jnp.isfinite(draws) & (draws > 0))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_pinv_warm_sampling():
+    law = GIG(1., 1., 1.)
+    n = jnp.array(8)
+    reference = law.rvs(8, method="pinv")
+    with jax.no_tracing():
+        actual = law.rvs(n, method="pinv")
+    np.testing.assert_array_equal(actual, reference)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("method", ["devroye", "pinv", "scipy"])
+def test_gig_sampling_extreme_rates(method):
+    def sample(a, b):
+        return np.asarray(GIG(2., a, b).rvs(128, method=method))
+
+    unit = sample(1., 1.)
+    for scale in (1e-200, 1e200):
+        np.testing.assert_allclose(sample(1. / scale, scale) / scale, unit, rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(sample(1e200, 4e200), 2., rtol=1e-12, atol=0.)
+    draws = sample(1e-200, 1e-200) * 1e-200
+    np.testing.assert_allclose(np.mean(draws), 4., rtol=.3, atol=0.)
 
 
 @pytest.mark.contract

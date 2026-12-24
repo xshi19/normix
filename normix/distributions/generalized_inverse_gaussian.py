@@ -68,8 +68,8 @@ from normix.exponential_family import ExponentialFamily, _check_backend
 from normix.utils.constants import (
     SCENARIO_QUAD_NODES, SCENARIO_QUAD_PANELS,
     SCENARIO_WINDOW_TILTS, SCENARIO_LOG_Y_MAX,
-    BESSEL_WINDOW_TILT, GIG_DEGEN_THRESHOLD, BESSEL_QUAD_LOG_DROP,
-    BESSEL_QUAD_NODES, BESSEL_WINDOW_ITERS, BESSEL_WINDOW_HI_MAX,
+    BESSEL_WINDOW_TILT, GIG_DEGEN_THRESHOLD, GIG_PINV_NODES, BESSEL_QUAD_LOG_DROP,
+    BESSEL_QUAD_NODES, BESSEL_WINDOW_ITERS,
     THETA_FLOOR, GIG_THETA_PERTURB,
 )
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
@@ -80,7 +80,6 @@ from normix.fitting.solvers import (
 
 
 _GIG_RVS_TINY64 = jnp.finfo(jnp.float64).tiny
-_GIG_TDR_DOUBLE_ITERS = 8
 _GIG_TDR_MAX_ROUNDS = 256
 
 
@@ -127,6 +126,16 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             jnp.where(self.p == 1.0, log_rate, -jnp.inf),
         )
         return jnp.where(self.b > 0.0, -jnp.inf, gamma_end)
+
+    def log_prob(self, x: jax.Array) -> jax.Array:
+        r"""Evaluate the log density using the unshifted shape for the partition."""
+        x = jnp.asarray(x, dtype=jnp.float64)
+        interior, gamma, inverse = self._domain(self.p, self.a, self.b, jnp)
+        y = jnp.where(x > 0, x, 1.)
+        kernel = (self.p - 1.) * jnp.log(y) - .5 * self.a * y - .5 * self.b / y
+        off = jnp.where(x == 0, self._log_density_at_zero(), -jnp.inf)
+        density = jnp.where(x > 0, kernel - self.log_partition(), off)
+        return jnp.where(interior | gamma | inverse, density, jnp.nan)
 
     def to_gig(self, *, boundary_eps: float = 0.0) -> "GeneralizedInverseGaussian":
         r"""Identity embedding into the GIG family.
@@ -370,7 +379,6 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         inverse-Gamma face it is the mean. In the interior all moments
         belong to the finite part.
         """
-        _check_backend(backend)
         eta = self.expectation_params_batch(self.p, self.a, self.b, backend)
         _, gamma, inverse = self._domain(self.p, self.a, self.b, jnp)
         mask = jnp.array([False, gamma, inverse])
@@ -408,11 +416,12 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     def log_density_power(self, alpha: jax.Array) -> jax.Array:
         """Compute the log density-power integral along the GIG face or interior."""
         q = jnp.asarray(alpha, dtype=jnp.float64)
-        theta = self.natural_params()
-        order = q * theta[0]
-        rates = self._powered_rate(theta[1:], q, order + 1.)
-        powered = jnp.array([order, *rates])
-        return self._log_partition_from_theta(powered) - q * self._log_partition_from_theta(theta)
+        p = q * self.p + (1. - q)
+        a = self._powered_rate(self.a, q, p)
+        b = self._powered_rate(self.b, q, p)
+        interior, gamma, inverse = self._domain(self.p, self.a, self.b, jnp)
+        value = self._log_partition_and_grad(p, a, b)[1] - q * self.log_partition()
+        return jnp.where(interior | gamma | inverse, value, jnp.nan)
 
     def log_partition(self) -> jax.Array:
         r"""Evaluate :math:`\psi` without rounding through natural coordinates.
@@ -465,6 +474,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         closed forms on the faces and one batched Bessel quadrature in
         the interior.
         """
+        _check_backend(backend)
         if backend == 'cpu':
             return GIG._expectation_params_batch_cpu(p, a, b)[0]
         return GIG._log_partition_and_grad(p, a, b)[0]
@@ -498,6 +508,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         if n_nodes < SCENARIO_QUAD_PANELS or n_nodes % SCENARIO_QUAD_PANELS:
             raise ValueError("n_nodes must be a positive multiple of eight")
         nu, a, b = jax.lax.stop_gradient((self.p, self.a, self.b))
+        interior, gamma, inverse = self._domain(nu, a, b, jnp)
+        nu = eqx.error_if(nu, ~(interior | gamma | inverse), "Quadrature requires a valid GIG law")
         kappa, ac, bc = _ab_coeffs(nu, jnp.sqrt(a) * jnp.sqrt(b), jnp)
         s0 = jnp.where(
             nu >= 0,
@@ -580,7 +592,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         shape = jnp.where(gamma | inverse, jnp.abs(p), 1.)
         rate = jnp.where(gamma, a, jnp.where(inverse, b, 1.))
         face = jax.scipy.special.gammaln(shape) - shape * (jnp.log(rate) - np.log(2.))
-        face = jnp.where(gamma | inverse, face, jnp.inf)
+        invalid = jnp.where(jnp.isfinite(p) & jnp.isfinite(a) & jnp.isfinite(b), jnp.inf, jnp.nan)
+        face = jnp.where(gamma | inverse, face, invalid)
         return (jnp.where(interior, scaled, face),
                 jnp.where(interior, sa, 0.), jnp.where(interior, sb, 0.))
 
@@ -663,110 +676,69 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         return self._fisher(self.p, self.a, self.b)[2, 2]
 
     @staticmethod
-    def _gig_log_mode(p, a, b) -> jax.Array:
-        r"""Log-mode of :math:`W=\log X`, or of :math:`X` when called with :math:`p-1`.
+    def _gig_log_mode(p, a, b, xp=jnp):
+        r"""Mode of :math:`W=\log X` for the numerical grid and rejection envelope.
 
-        Interior (:math:`a>0`, :math:`b>0`):
-
-        .. math::
-
-            w_0 = s + \operatorname{asinh}(p/z),
-            \qquad z=\sqrt{ab},\; s=\tfrac12\log(b/a).
-
-        At an exact boundary the asinh form is :math:`\infty-\infty`; the
-        rationalized :math:`x`-space pair is used instead:
-
-        .. math::
-
-            e^{w_0}
-            = \begin{cases}
-                (|p|+r)/a & p\ge 0 \\
-                b/(|p|+r) & p<0
-              \end{cases},
-            \qquad r=\sqrt{p^2+ab}.
-
-        For the density of :math:`X` pass :math:`p-1`; for the log-density
-        of :math:`W` pass :math:`p`.
+        For :math:`a,b>0`, put :math:`r=\sqrt{p^2+ab}`. The positive root
+        of :math:`a x^2-2p x-b=0` is :math:`(r+p)/a` for :math:`p\ge0`
+        and :math:`b/(r-p)` for :math:`p<0`. Take logs before division.
         """
-        tiny = jnp.asarray(np.finfo(np.float64).tiny)
-        p = jnp.asarray(p, dtype=jnp.float64)
-        a = jnp.asarray(a, dtype=jnp.float64)
-        b = jnp.asarray(b, dtype=jnp.float64)
-        z = jnp.sqrt(jnp.maximum(a, 0.0) * jnp.maximum(b, 0.0))
-        interior = (a > 0.0) & (b > 0.0)
-        a_pos = jnp.maximum(a, tiny)
-        b_pos = jnp.maximum(b, tiny)
-        s = 0.5 * (jnp.log(b_pos) - jnp.log(a_pos))
-        w_asinh = s + jnp.arcsinh(p / jnp.maximum(z, tiny))
-        r = jnp.hypot(p, z)
-        abs_p = jnp.abs(p)
-        x0 = jnp.where(
-            p >= 0.0,
-            (abs_p + r) / jnp.maximum(a, tiny),
-            b / jnp.maximum(abs_p + r, tiny),
-        )
-        w_rat = jnp.log(jnp.maximum(x0, tiny))
-        return jnp.where(interior, w_asinh, w_rat)
+        r = xp.hypot(p, xp.sqrt(a) * xp.sqrt(b))
+        log_sum = xp.log(r + xp.abs(p))
+        return xp.where(p >= 0, log_sum - xp.log(a), xp.log(b) - log_sum)
 
     @staticmethod
-    def _gig_psi(u, p, c_R, c_L):
-        r""":math:`\psi(u)=p u - \tfrac{c_R}{2}\operatorname{expm1}(u)
-        - \tfrac{c_L}{2}\operatorname{expm1}(-u)`."""
-        return p * u - 0.5 * c_R * jnp.expm1(u) - 0.5 * c_L * jnp.expm1(-u)
+    def _gig_envelope(p, z, xp):
+        r"""Return :math:`\sqrt{r-|p|}` and a two-unit log-density drop bound.
+
+        For :math:`r=\sqrt{p^2+z^2}`, the drop at distance :math:`t\ge0`
+        is at least both :math:`r(t-1)` and :math:`2(r-|p|)\sinh^2(t/2)`.
+        Beyond the bound, concavity makes :math:`t\exp(\psi(\pm t)/2)`
+        nonincreasing, so the same bound encloses the ratio of uniforms.
+        """
+        r = xp.hypot(p, z)
+        root = z / xp.sqrt(r + xp.abs(p))
+        return root, xp.minimum(1. + 2. / r, 2. * xp.arcsinh(1. / root))
 
     @staticmethod
-    def _gig_dpsi(u, p, c_R, c_L):
-        return p - 0.5 * c_R * jnp.exp(u) + 0.5 * c_L * jnp.exp(-u)
+    def _gig_psi(u, p, root, xp=jnp):
+        r"""Log density relative to the peak at :math:`u=W-W_0=0`.
+
+        Separate the symmetric term to avoid subtracting the two steep
+        exponentials when :math:`\sqrt{ab}` is large.
+        """
+        v = xp.sign(p) * u
+        return -xp.abs(p) * (xp.expm1(v) - v) - 2. * (root * xp.sinh(u / 2.))**2
 
     @staticmethod
-    def _gig_tdr_root(p, c_R, c_L, side: float) -> jax.Array:
-        r"""Positive root of :math:`\psi(\mathrm{side}\cdot s)=-1` via doubling then bisection."""
-        tiny = jnp.asarray(np.finfo(np.float64).tiny)
-        hi_max = jnp.asarray(BESSEL_WINDOW_HI_MAX, dtype=jnp.float64)
-        coeff = jnp.where(side > 0.0, 0.5 * c_R, 0.5 * c_L)
-        hi = jnp.minimum(
-            jnp.maximum(jnp.log1p(1.0 / jnp.maximum(coeff, tiny)), 1.0),
-            hi_max,
-        )
+    def _gig_dpsi(u, p, root):
+        return -p * jnp.expm1(jnp.sign(p) * u) - root * (root * jnp.sinh(u))
 
-        def psi_at(x):
-            return GIG._gig_psi(side * x, p, c_R, c_L)
-
-        def double_body(_i, hi):
-            return jnp.minimum(jnp.where(psi_at(hi) > -1.0, hi * 2.0, hi), hi_max)
-
-        hi = jax.lax.fori_loop(0, _GIG_TDR_DOUBLE_ITERS, double_body, hi)
-        lo = jnp.zeros((), dtype=jnp.float64)
-
+    @staticmethod
+    def _gig_tdr_root(p, root, hi, side: float) -> jax.Array:
+        r"""Bisect to find the positive root of :math:`\psi(\mathrm{side}\cdot s)=-1`."""
         def bisect_body(_i, carry):
             lo, hi = carry
             mid = 0.5 * (lo + hi)
-            wider = psi_at(mid) > -1.0
+            wider = GIG._gig_psi(side * mid, p, root) > -1.0
             return jnp.where(wider, mid, lo), jnp.where(wider, hi, mid)
 
-        _, hi = jax.lax.fori_loop(0, BESSEL_WINDOW_ITERS, bisect_body, (lo, hi))
+        _, hi = jax.lax.fori_loop(0, BESSEL_WINDOW_ITERS, bisect_body, (jnp.zeros_like(hi), hi))
         return hi
 
     @staticmethod
     def _gig_tdr_setup(p, a, b):
         r"""Devroye :math:`e^{-1}` TDR envelope in :math:`(p,z,s)` coordinates."""
-        tiny = jnp.asarray(np.finfo(np.float64).tiny)
-        z = jnp.maximum(jnp.sqrt(a) * jnp.sqrt(b), tiny)
         w0 = GIG._gig_log_mode(p, a, b)
-        r = jnp.hypot(p, z)
-        abs_p = jnp.abs(p)
-        A = r + abs_p
-        B = z * (z / jnp.maximum(A, tiny))
-        c_R = jnp.where(p >= 0.0, A, B)
-        c_L = jnp.where(p >= 0.0, B, A)
-        t = GIG._gig_tdr_root(p, c_R, c_L, 1.0)
-        sm = GIG._gig_tdr_root(p, c_R, c_L, -1.0)
-        zeta = jnp.maximum(-GIG._gig_dpsi(t, p, c_R, c_L), tiny)
-        xi = jnp.maximum(GIG._gig_dpsi(-sm, p, c_R, c_L), tiny)
+        root, hi = GIG._gig_envelope(p, jnp.sqrt(a) * jnp.sqrt(b), jnp)
+        t = GIG._gig_tdr_root(p, root, hi, 1.0)
+        sm = GIG._gig_tdr_root(p, root, hi, -1.0)
+        zeta = -GIG._gig_dpsi(t, p, root)
+        xi = GIG._gig_dpsi(-sm, p, root)
         tp = t - 1.0 / zeta
         sp = sm - 1.0 / xi
         return dict(
-            w0=w0, p=p, c_R=c_R, c_L=c_L,
+            w0=w0, p=p, root=root,
             t=t, s=sm, zeta=zeta, xi=xi, tp=tp, sp=sp, area=t + sm,
         )
 
@@ -798,7 +770,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             left, xi * (u + sp),
             jnp.where(mid, 0.0, -zeta * (u - tp)),
         )
-        accept = jnp.log(W) <= GIG._gig_psi(u, env["p"], env["c_R"], env["c_L"]) - h
+        accept = jnp.log(W) <= GIG._gig_psi(u, env["p"], env["root"]) - h
         return u, accept
 
     @staticmethod
@@ -858,94 +830,124 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         p = jnp.asarray(p, dtype=jnp.float64)
         a = jnp.asarray(a, dtype=jnp.float64)
         b = jnp.asarray(b, dtype=jnp.float64)
-        boundary = (a <= 0.0) | (b <= 0.0)
+        interior, _, _ = GIG._domain(p, a, b, jnp)
         return jax.lax.cond(
-            boundary,
-            lambda _: GIG._gig_rvs_boundary(key, p, a, b, n),
+            interior,
             lambda _: GIG._gig_rvs_tdr(key, p, a, b, n),
+            lambda _: GIG._gig_rvs_boundary(key, p, a, b, n),
             None,
         )
 
     def mode(self) -> jax.Array:
-        r"""Mode :math:`x^\star = \exp(w_0)` with :math:`w_0` from ``_gig_log_mode(p-1, a, b)``.
+        r"""Return the nonnegative mode of the density of :math:`X`.
 
-        Unique positive critical point of the log-density for every
-        :math:`p` with :math:`a, b > 0`. The density vanishes
-        super-exponentially at 0 when :math:`b > 0`; it does not diverge
-        there for :math:`p < 1`. At :math:`b=0,\,p>1` this is the Gamma
-        mode :math:`2(p-1)/a`; at :math:`a=0,\,p<0` the InverseGamma mode
-        :math:`b/(2(1-p))`.
+        In the interior it solves :math:`a x^2-2(p-1)x-b=0`. At
+        :math:`b=0` the Gamma mode is :math:`2(p-1)/a` for :math:`p>1`
+        and zero otherwise. At :math:`a=0` the inverse-gamma mode is
+        :math:`b/(2(1-p))`. At :math:`p=1, b=0` the inward slope in
+        :math:`b` is infinite and the shape derivative is undefined.
         """
-        return jnp.exp(self._gig_log_mode(self.p - 1.0, self.a, self.b))
+        p, a, b = self.p, self.a, self.b
+        interior, gamma, inverse = self._domain(p, a, b, jnp)
+        valid = interior | gamma | inverse
+        q = p - 1.
+        endpoint = gamma & (q == 0)
+        # Freeze the scale so the rate product retains both inward derivatives.
+        scale = jax.lax.stop_gradient(jnp.maximum(jnp.abs(q), jnp.sqrt(a) * jnp.sqrt(b)))
+        scale = jnp.where(valid & ~endpoint, scale, 1.)
+        r = scale * jnp.sqrt(jnp.where(endpoint, 1., (q / scale)**2 + (a / scale) * (b / scale)))
+        numerator = jnp.where(q < 0, b, q + r)
+        denominator = jnp.where(q < 0, r - q, a)
+        # Center at one before JAX squares the denominator in the quotient rule.
+        unit = jax.lax.stop_gradient(denominator)
+        mode = (numerator / unit) / (1. + (denominator - unit) / unit)
+        cusp = jnp.sqrt(jnp.where(endpoint, b, 1.)) / jnp.sqrt(jnp.where(endpoint, a, 1.))
+        return jnp.where(valid, jnp.where(endpoint, cusp, mode), jnp.nan)
 
     def cdf(self, x: jax.Array) -> jax.Array:
-        r"""CDF :math:`F(x) = P(X \le x)`.
+        r"""Return :math:`F(x) = P(X \le x)`.
 
-        Trapezoidal CDF on a :math:`w = \log x` grid built from
-        :meth:`log_prob`; seeded at :math:`\log` :meth:`mode`.  In the
-        small-:math:`z` Gamma / InverseGamma regimes (see
-        ``_cdf_or_ppf``) delegates to the limiting CDF.
-
-        JIT-compatible: the degeneracy test uses :func:`jax.lax.cond`
-        (no host ``float()`` casts).
+        Use the Gamma or inverse-gamma CDF on an exact face. For
+        :math:`a,b>0` integrate the centered density of :math:`\log X`
+        on the PINV grid. Both paths support JIT compilation.
         """
-        return self._cdf_on_positive_line(
-            x, lambda z: self._cdf_or_ppf(z, inverse=False))
+        return self._cdf_or_ppf(jnp.asarray(x, dtype=jnp.float64), inverse=False)
 
     def ppf(self, q: jax.Array) -> jax.Array:
-        r"""Quantile (inverse CDF) :math:`F^{-1}(q)` via the PINV table.
-
-        JIT-compatible: see :meth:`cdf`.
-        """
-        q = jnp.asarray(q, dtype=jnp.float64)
-        return self._cdf_or_ppf(q, inverse=True)
+        r"""Return :math:`F^{-1}(q)` for :math:`0<q<1` using the same law as :meth:`cdf`."""
+        return self._cdf_or_ppf(jnp.asarray(q, dtype=jnp.float64), inverse=True)
 
     def quantile_table(self) -> QuantileTable:
-        r"""Frozen PINV table (non-degenerate regime only).
+        r"""Build a reusable PINV table for :math:`a,b>0`.
 
-        Degenerate Gamma / InverseGamma limits bypass the table in
-        :meth:`cdf` / :meth:`ppf`; hold this object when evaluating many
-        quantiles at fixed non-degenerate parameters.
+        The grid is centered at the mode of :math:`\log X` with width
+        set by the local curvature. The normalizing constant cancels.
         """
-        log_kernel = lambda w: self.log_prob(jnp.exp(w)) + w
+        p, a, b = self.p, self.a, self.b
+        z = jnp.sqrt(a) * jnp.sqrt(b)
+        w0 = self._gig_log_mode(p, a, b)
+        root, _ = self._gig_envelope(p, z, jnp)
         u_grid, x_grid = build_pinv_table(
-            log_kernel, self._gig_log_mode(self.p - 1.0, self.a, self.b),
-            x_of_w=jnp.exp,
+            lambda u: self._gig_psi(u, p, root), 0.,
+            scale=jax.lax.rsqrt(jnp.hypot(p, z)), x_of_w=lambda u: jnp.exp(w0 + u),
+            n_grid=GIG_PINV_NODES,
         )
         return QuantileTable(u_grid=u_grid, x_grid=x_grid)
 
+    @partial(jax.jit, static_argnames=("inverse",))
     def _cdf_or_ppf(self, argument: jax.Array, *, inverse: bool) -> jax.Array:
-        """Shared JIT-safe CDF / PPF with degenerate Gamma / InvGamma limits."""
+        """Dispatch on the supplied law before building a numerical table."""
+        from normix.distributions.gamma import Gamma
+        from normix.distributions.inverse_gamma import InverseGamma
+
         p, a, b = self.p, self.a, self.b
         interior, gamma, inverse_gamma = self._domain(p, a, b, jnp)
-        z = jnp.sqrt(jnp.where(interior, a, 1.)) * jnp.sqrt(jnp.where(interior, b, 1.))
-        limit = (z < GIG_DEGEN_THRESHOLD) & (jnp.abs(p) * (np.log(2.) - jnp.log(z)) > BESSEL_QUAD_LOG_DROP)
-        use_gamma = gamma | (limit & (p > 0))
-        use_invg = inverse_gamma | (limit & (p < 0))
-        use_degen = use_gamma | use_invg
 
-        def _degen(z_):
-            from normix.distributions.gamma import Gamma
-            from normix.distributions.inverse_gamma import InverseGamma
-            g = Gamma(
-                alpha=jnp.where(use_gamma, p, 1.),
-                beta=jnp.where(use_gamma, a / 2.0, 1.),
-            )
-            ig = InverseGamma(
-                alpha=jnp.where(use_invg, -p, 1.),
-                beta=jnp.where(use_invg, b / 2.0, 1.),
-            )
-            if inverse:
-                return jnp.where(use_gamma, g.ppf(z_), ig.ppf(z_))
-            return jnp.where(use_gamma, g.cdf(z_), ig.cdf(z_))
+        def evaluate(law):
+            return law.ppf(argument) if inverse else law.cdf(argument)
 
-        def _pinv(z_):
-            table = self.quantile_table()
-            if inverse:
-                return table.ppf(z_)
-            return table.cdf(z_)
+        def boundary():
+            g = Gamma(jnp.where(gamma, p, 1.), jnp.where(gamma, a / 2., 1.))
+            ig = InverseGamma(jnp.where(inverse_gamma, -p, 1.), jnp.where(inverse_gamma, b / 2., 1.))
+            return jnp.where(gamma, evaluate(g), jnp.where(inverse_gamma, evaluate(ig), jnp.nan))
 
-        return jax.lax.cond(use_degen, _degen, _pinv, argument)
+        return jax.lax.cond(interior, lambda: evaluate(self.quantile_table()), boundary)
+
+    @partial(jax.jit, static_argnames=("n",))
+    def _gig_rvs_pinv(self, n, seed):
+        interior, _, _ = self._domain(self.p, self.a, self.b, jnp)
+        return jax.lax.cond(
+            interior, lambda: self.quantile_table().rvs(n, seed=seed),
+            lambda: self._gig_rvs_boundary(jax.random.PRNGKey(seed), self.p, self.a, self.b, n),
+        )
+
+    def _gig_rvs_scipy(self, n, seed):
+        """Keep SciPy sampling on the CPU, including the log-coordinate envelope."""
+        from scipy import stats
+        from scipy.stats.sampling import RatioUniforms
+
+        p, a, b = float(self.p), float(self.a), float(self.b)
+        interior, gamma, inverse = self._domain(p, a, b, np)
+        if gamma:
+            return stats.gamma.rvs(p, scale=2. / a, size=n, random_state=seed)
+        if inverse:
+            return stats.invgamma.rvs(-p, scale=b / 2., size=n, random_state=seed)
+        if not interior:
+            return np.full(n, np.nan)
+
+        z = np.sqrt(a) * np.sqrt(b)
+        if np.finfo(float).eps <= z <= 1. / np.finfo(float).eps:
+            scale = np.exp(.5 * (np.log(b) - np.log(a)))
+            return stats.geninvgauss.rvs(p, z, scale=scale, size=n, random_state=seed)
+
+        root, width = self._gig_envelope(p, z, np)
+
+        def density(u):
+            with np.errstate(over="ignore"):
+                return np.exp(self._gig_psi(u, p, root, np))
+
+        sampler = RatioUniforms(density, umax=1., vmin=-width, vmax=width, random_state=seed)
+        return np.exp(self._gig_log_mode(p, a, b, np) + sampler.rvs(n))
 
     def rvs(
         self, n: int, seed: int = 42, method: str = "devroye",
@@ -963,26 +965,22 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
             * ``'devroye'`` (default) — Transformed density rejection (TDR) on
               :math:`\log(x)`, pure JAX, no Bessel functions.
-            * ``'pinv'`` — Numerical inverse CDF (CPU table build + JAX sampling),
-              no Bessel. Best for large *n* with fixed parameters.
-            * ``'scipy'`` — ``scipy.stats.geninvgauss`` (CPU, original fallback).
+            * ``'pinv'`` — Numerical inverse CDF in JAX.
+            * ``'scipy'`` — CPU sampling with ``scipy.stats.geninvgauss``
+              or SciPy's ratio of uniforms in log coordinates for extreme rates.
+
+        All methods use the corresponding Gamma or inverse-gamma law on
+        an exact face and return NaNs for invalid parameters.
         """
         if method == "devroye":
             key = jax.random.PRNGKey(seed)
             return self._gig_rvs_devroye(key, self.p, self.a, self.b, operator.index(n))
 
         if method == "pinv":
-            return self.quantile_table().rvs(n, seed=seed)
+            return self._gig_rvs_pinv(operator.index(n), seed)
 
         if method == "scipy":
-            from scipy import stats
-            b_sp = float(np.sqrt(float(self.a) * float(self.b)))
-            scale = float(np.sqrt(float(self.b) / float(self.a)))
-            samples = stats.geninvgauss.rvs(
-                p=float(self.p), b=b_sp, scale=scale,
-                size=n, random_state=seed,
-            )
-            return jnp.asarray(samples, dtype=jnp.float64)
+            return jnp.asarray(self._gig_rvs_scipy(operator.index(n), seed), dtype=jnp.float64)
 
         raise ValueError(f"Unknown rvs method: {method!r}")
 
