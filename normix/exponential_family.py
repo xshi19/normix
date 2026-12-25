@@ -55,6 +55,26 @@ def _check_backend(backend: str, *, name: str = "backend") -> None:
         raise ValueError(f"{name} must be 'jax' or 'cpu', got {backend!r}")
 
 
+def _check_domain(value, valid: jax.Array, message: str):
+    """Reject invalid parameters, infeasible moments or unrepresentable solutions, including under tracing."""
+    if isinstance(valid, jax.core.Tracer):
+        return eqx.error_if(value, ~valid, message)
+    if not valid:
+        raise ValueError(message)
+    return value
+
+
+def _positive_subnormal(rate):
+    """Inspect the IEEE representation before a floating-point comparison can flush a rate to zero."""
+    bits = rate.view(np.int64)
+    return (bits > 0) & (bits < (1 << np.finfo(rate.dtype).nmant))
+
+
+def _checked_rate(rate, xp=jnp):
+    rate = xp.asarray(rate, dtype=xp.float64)
+    return _check_domain(rate, ~xp.any(_positive_subnormal(rate)), "Positive subnormal rates are unsupported")
+
+
 def _normalize_sample_weight(
     sample_weight: Optional[jax.Array], n: int,
 ) -> Optional[jax.Array]:
@@ -228,7 +248,7 @@ class ExponentialFamily(eqx.Module):
         """
         cls = type(self)
         theta = self.natural_params()
-        psi = cls._log_partition_from_theta(theta)
+        psi = self.log_partition()
 
         def _interior(x_: jax.Array) -> jax.Array:
             return (cls.log_base_measure(x_)
@@ -366,6 +386,12 @@ class ExponentialFamily(eqx.Module):
         """Var[X]. Subclasses should override with analytical formulas."""
         raise NotImplementedError(f"{type(self).__name__}.var not implemented")
 
+    def _masked_moment(
+        self, moment: jax.Array, zero: jax.Array, order: int, *, variance: bool = False,
+    ) -> jax.Array:
+        """Keep finite moment derivatives when a mixture coefficient vanishes."""
+        return moment
+
     def std(self) -> jax.Array:
         r""":math:`\mathrm{Std}[X] = \sqrt{\mathrm{Var}[X]}`."""
         return jnp.sqrt(self.var())
@@ -480,14 +506,21 @@ class ExponentialFamily(eqx.Module):
         return cls._log_partition_from_theta(theta) - jnp.dot(theta, eta)
 
     @classmethod
-    def _implicit_natural_params(cls, eta: jax.Array, theta: jax.Array) -> jax.Array:
+    def _implicit_natural_params(
+        cls, eta: jax.Array, theta: jax.Array, *, hessian_fn: Callable | None = None,
+    ) -> jax.Array:
         r"""Attach the interior inverse derivative :math:`H(\theta)^{-1}d\eta`.
 
-        ``theta`` is the result of a solve on stopped inputs. Diagonal
+        ``theta`` is the result of a solve on stopped inputs. For translated
+        natural coordinates, supply the Hessian in those coordinates so a
+        shift cannot round away a small shape. Diagonal
         equilibration removes units before the positive-definiteness check
         and Cholesky solve. Unidentifiable, nonfinite, or bound-active
         solutions have NaN derivatives; no damping changes the inverse.
         """
+        if hessian_fn is None:
+            hessian_fn = cls._hessian_log_partition
+
         @jax.custom_jvp
         def inverse(target, solved):
             return solved
@@ -497,7 +530,7 @@ class ExponentialFamily(eqx.Module):
             target, solved = primals
             d_eta, _ = tangents
             theta = inverse(target, solved)
-            hessian = cls._hessian_log_partition(theta)
+            hessian = hessian_fn(theta)
             diagonal = jnp.diag(hessian)
             valid = (jnp.all(jnp.isfinite(theta)) & jnp.all(jnp.isfinite(hessian))
                      & jnp.all(diagonal > 0.0))

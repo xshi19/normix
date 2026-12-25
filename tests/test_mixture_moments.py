@@ -188,6 +188,71 @@ def test_symmetric_ninvg_t3_skewness_and_kurtosis_are_inf():
 
 
 @pytest.mark.contract
+def test_structural_zero_moment_slopes():
+    """A vanishing drift removes the singular inward slope of the next mixing moment."""
+    def moments(a):
+        def model(p):
+            return GeneralizedHyperbolic.from_classical(
+                mu=jnp.zeros(2), gamma=jnp.array([0., 1.]), sigma=jnp.eye(2), p=p, a=a, b=2.)
+
+        return jnp.array([model(-1.5).mean()[0], model(-2.5).cov()[0, 0],
+                          model(-3.5).skewness()[0], model(-4.5).kurtosis()[0]])
+
+    for derivative in (jax.jacfwd, jax.jacrev):
+        slopes = jax.jit(derivative(moments))(0.)
+        np.testing.assert_allclose(slopes, [0., -4 / 9, 0., -3 / (2.5**2 * 1.5)], atol=1e-13)
+
+
+@pytest.mark.contract
+def test_only_exact_drift_zeros_remove_divergent_variance():
+    model = NormalInverseGamma.from_classical(
+        mu=jnp.zeros(2), gamma=jnp.array([0., 1e-200]), sigma=jnp.eye(2), alpha=1.5, beta=1.)
+    np.testing.assert_array_equal(model.cov(), [[2., 0.], [0., np.inf]])
+
+
+@pytest.mark.contract
+def test_gh_zero_drift_mixed_derivative():
+    def mean(params):
+        gamma, b = params
+        return GeneralizedHyperbolic.from_classical(
+            mu=jnp.zeros(1), gamma=jnp.array([gamma]), sigma=jnp.eye(1),
+            p=-1.5, a=0., b=b).mean()[0]
+
+    for hessian in (jax.hessian(mean), jax.jacrev(jax.jacfwd(mean))):
+        np.testing.assert_allclose(jax.jit(hessian)(jnp.array([0., 2.])),
+                                   [[0., 1.], [1., 0.]], rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+def test_gh_zero_drift_overflowing_variance():
+    t = np.finfo(float).tiny
+    model = GeneralizedHyperbolic.from_classical(
+        mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1), p=.5, a=t, b=0.)
+    np.testing.assert_allclose(model.cov(), [[1. / t]], rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("p,a,b,expected", [(-2.5, 0., 2., 8 / 9), (1., 2., 0., .5)])
+def test_gh_zero_drift_covariance_mixed_derivative(p, a, b, expected):
+    def covariance(gamma, b):
+        return GeneralizedHyperbolic.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.array([gamma, 1.]), sigma=jnp.eye(2),
+            p=p, a=a, b=b).cov()[0, 1]
+
+    mixed = jax.jit(jax.jacfwd(jax.grad(covariance), argnums=1))
+    np.testing.assert_allclose(mixed(0., b), expected, rtol=1e-12)
+
+
+@pytest.mark.contract
+def test_symmetric_mean_mixed_derivative():
+    """A finite drift derivative still depends on the inverse-gamma scale."""
+    def mean(params):
+        return _ninvg_uni(0., params[0], 1.5, beta=params[1]).mean()
+
+    np.testing.assert_allclose(jax.hessian(mean)(jnp.array([0., 1.])), [[0., 2.], [2., 0.]])
+
+
+@pytest.mark.contract
 def test_partially_symmetric_ninvg_mean_gamma_zero_split():
     """A zero γ_i must not form 0·∞; that coordinate uses E[√Y]."""
     ninvg = NormalInverseGamma.from_classical(

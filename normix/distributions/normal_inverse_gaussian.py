@@ -16,11 +16,11 @@ import jax
 import jax.numpy as jnp
 
 from normix.distributions.generalized_inverse_gaussian import GIG
-from normix.exponential_family import ExponentialFamily
+from normix.distributions.inverse_gaussian import InverseGaussian
+from normix.exponential_family import ExponentialFamily, _check_domain, _checked_rate
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
-from normix.utils.constants import LOG_EPS
 
 
 class JointNormalInverseGaussian(JointNormalMixture):
@@ -40,10 +40,9 @@ class JointNormalInverseGaussian(JointNormalMixture):
         object.__setattr__(self, 'gamma', jnp.asarray(gamma, dtype=jnp.float64))
         object.__setattr__(self, 'L_Sigma', jnp.asarray(L_Sigma, dtype=jnp.float64))
         object.__setattr__(self, 'mu_ig', jnp.asarray(mu_ig, dtype=jnp.float64))
-        object.__setattr__(self, 'lam', jnp.asarray(lam, dtype=jnp.float64))
+        object.__setattr__(self, 'lam', _checked_rate(lam))
 
     def subordinator(self) -> ExponentialFamily:
-        from normix.distributions.inverse_gaussian import InverseGaussian
         return InverseGaussian(mu=self.mu_ig, lam=self.lam)
 
     def _ambient_moment_contract(self) -> bool:
@@ -58,7 +57,7 @@ class JointNormalInverseGaussian(JointNormalMixture):
         where :math:`p=-1/2`, :math:`a=\lambda/\mu_{IG}^2`, :math:`b=\lambda`, aligned
         with GIG natural parameters on :math:`[\log y,\,1/y,\,y]`.
         """
-        a_ig = self.lam / (self.mu_ig ** 2)
+        a_ig = self.lam / self.mu_ig / self.mu_ig
         Lambda_mu, Lambda_gamma, mu_quad, gamma_quad, Lambda = self._precision_quantities()
         return self._assemble_natural_params(
             -1.5 - self.d / 2.0,
@@ -67,21 +66,20 @@ class JointNormalInverseGaussian(JointNormalMixture):
             Lambda_mu, Lambda_gamma, Lambda,
         )
 
-    @staticmethod
-    def _log_partition_from_theta(theta: jax.Array) -> jax.Array:
+    @classmethod
+    def _log_partition_from_theta(cls, theta: jax.Array) -> jax.Array:
         r"""
         :math:`\psi(\theta)` for Joint NIG. Uses :math:`K_{-1/2}(z) = \sqrt{\pi/(2z)}\,e^{-z}` —
         no Bessel function evaluation needed.
         """
-        j = JointNormalInverseGaussian.from_natural(theta)
-        a = j.lam / (j.mu_ig ** 2)
-        b = j.lam
-        sqrt_ab = jnp.sqrt(a * b)
-        log_K = 0.5 * jnp.log(jnp.pi / (2.0 * sqrt_ab + LOG_EPS)) - sqrt_ab
+        mu, _, L_Sigma, theta_ig = cls._split_natural(theta)
+        return (jnp.sum(jnp.log(jnp.diag(L_Sigma))) + jnp.dot(mu, theta[3:3 + mu.size])
+                + 0.5 * jnp.log(2.0 * jnp.pi) + InverseGaussian._log_partition_from_theta(theta_ig))
 
-        return (0.5 * j.log_det_sigma() + jnp.log(2.0) + log_K
-                + 0.5 * (-0.5) * jnp.log((b + LOG_EPS) / (a + LOG_EPS))
-                + j._mu_Lambda_gamma())
+    def log_partition(self) -> jax.Array:
+        """Use the stored mixing rates before adding the normal quadratic forms."""
+        return (0.5 * self.log_det_sigma() + self._mu_Lambda_gamma()
+                + 0.5 * jnp.log(2.0 * jnp.pi) + self.subordinator().log_partition())
 
     @classmethod
     def from_classical(cls, *, mu, gamma, sigma, mu_ig, lam):
@@ -99,15 +97,22 @@ class JointNormalInverseGaussian(JointNormalMixture):
         :math:`a = -2\theta_3 - 2\gamma_{\mathrm{quad}} = \lambda/\mu_{IG}^2`,
         so :math:`\mu_{IG} = \sqrt{b/a}`.
         """
-        from normix.mixtures.joint import JointNormalMixture
+        mu, gamma, L_Sigma, theta_ig = cls._split_natural(theta)
+        ig = InverseGaussian.from_natural(theta_ig)
+        law = cls(mu=mu, gamma=gamma, L_Sigma=L_Sigma, mu_ig=ig.mu, lam=ig.lam)
+        return _check_domain(
+            law, theta[0] == -1.5 - law.d / 2.,
+            "JointNormalInverseGaussian.from_natural requires theta[0] = -3/2 - d/2",
+        )
+
+    @classmethod
+    def _split_natural(cls, theta: jax.Array):
+        """Remove the conditional normal quadratic forms to recover the IG coordinates."""
         theta = jnp.asarray(theta, dtype=jnp.float64)
-        d, mu, gamma, L_Sigma = JointNormalMixture._recover_normal_params(theta)
+        d, mu, gamma, L_Sigma = cls._recover_normal_params(theta)
         mu_quad = 0.5 * jnp.dot(mu, theta[3 + d:3 + 2 * d])
         gamma_quad = 0.5 * jnp.dot(gamma, theta[3:3 + d])
-        lam = 2.0 * (-theta[1] - mu_quad)           # b = λ
-        a_ig = 2.0 * (-theta[2] - gamma_quad)       # a = λ/μ_IG²
-        mu_ig = jnp.sqrt(lam / jnp.maximum(a_ig, 1e-30))
-        return cls(mu=mu, gamma=gamma, L_Sigma=L_Sigma, mu_ig=mu_ig, lam=lam)
+        return mu, gamma, L_Sigma, jnp.array([theta[2] + gamma_quad, theta[1] + mu_quad])
 
     @classmethod
     def _subordinator_from_eta(cls, eta, *, theta0=None, **kwargs):
@@ -117,7 +122,6 @@ class JointNormalInverseGaussian(JointNormalMixture):
         InverseGaussian's ``from_expectation`` is closed-form
         (:math:`\mu = E[Y]`, :math:`\lambda = 1/(E[1/Y] - 1/E[Y])`).
         """
-        from normix.distributions.inverse_gaussian import InverseGaussian
         return InverseGaussian.from_expectation(
             jnp.array([eta.E_Y, eta.E_inv_Y]))
 
@@ -280,7 +284,6 @@ class FactorNormalInverseGaussian(FactorNormalMixture):
     """
 
     def __init__(self, mu, gamma, F, D, *, mu_ig, lam):
-        from normix.distributions.inverse_gaussian import InverseGaussian
         mu, gamma, F, D = FactorNormalMixture._check_init_args(mu, gamma, F, D)
         sub = InverseGaussian(
             mu=jnp.asarray(mu_ig, dtype=jnp.float64),
@@ -324,7 +327,6 @@ class FactorNormalInverseGaussian(FactorNormalMixture):
 
     @classmethod
     def _subordinator_from_eta(cls, eta, *, theta0=None, **kwargs):
-        from normix.distributions.inverse_gaussian import InverseGaussian
         return InverseGaussian.from_expectation(
             jnp.array([eta.E_Y, eta.E_inv_Y]))
 

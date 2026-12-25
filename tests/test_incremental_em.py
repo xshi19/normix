@@ -926,7 +926,7 @@ def test_incremental_scan_rejects_infeasible_update():
     fitter = IncrementalEMFitter(eta_update=AffineUpdate(b=0.0, c=0.0), inner_iter=2,
                                  batch_size=32, max_steps=1,
                                  e_step_backend="jax", m_step_backend="jax")
-    with pytest.raises((RuntimeError, ValueError), match="Infeasible normal M-step"):
+    with pytest.raises((RuntimeError, ValueError), match="Infeasible normal M-step|no finite Gamma"):
         jax.block_until_ready(fitter.fit(model, X, key=KEY).model)
 
 

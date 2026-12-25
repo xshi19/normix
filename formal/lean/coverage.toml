@@ -59,7 +59,7 @@ checklist_ids = ["EF-04"]
 theorem = "Normix.Distributions.gamma_var_eq_mean_div_beta"
 lean_file = "Normix/Distributions/GammaParameters.lean"
 targets = ["normix.distributions.gamma.Gamma.var", "normix.distributions.gamma.Gamma.mean"]
-target_hashes = { "normix.distributions.gamma.Gamma.var" = "sha256:0d47a8969347ece8708953646ea6492f98e42ecd359518336c84310a64b8c8e3", "normix.distributions.gamma.Gamma.mean" = "sha256:2c8efd06f9785cb554e2c85d1b2590d16ad9f1aa544bff66be3b8e349d6069d5" }
+target_hashes = { "normix.distributions.gamma.Gamma.var" = "sha256:3ec945a002bd7bad795839066188e920a3a0948b1c0005ce979b5ef0ead233d4", "normix.distributions.gamma.Gamma.mean" = "sha256:2c8efd06f9785cb554e2c85d1b2590d16ad9f1aa544bff66be3b8e349d6069d5" }
 scope = "exact-real variance equals mean divided by nonzero beta; positive shape/rate for the runtime fallback; no distributional or floating-point claim"
 status = "proved"
 sync_path = "manual"

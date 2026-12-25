@@ -1,4 +1,6 @@
 """Distribution endpoints, approach grids and backend agreement in float64."""
+from fractions import Fraction
+
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -9,7 +11,7 @@ from scipy.integrate import quad_vec
 from scipy.special import digamma, gammaln, kve, ndtr, polygamma
 
 from normix import (
-    GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture,
+    GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture, FactorVarianceGamma,
     Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
     JointNormalInverseGamma, JointVarianceGamma,
 )
@@ -112,10 +114,9 @@ def _joint_nig(t, backend="jax"):
     return jnp.array([_partition(joint, backend), recovered.mu_ig])
 
 
-def _case(case, grid, failure=None):
-    """Give each path a stable ID and restrict known failures to assertion mismatches."""
-    marks = pytest.mark.xfail(strict=True, raises=AssertionError, reason=failure) if failure else ()
-    return pytest.param(case, grid, id=case.name, marks=marks)
+def _case(case, grid):
+    """Give each boundary path a stable test ID."""
+    return pytest.param(case, grid, id=case.name)
 
 
 def _rate_reference(t):
@@ -165,14 +166,14 @@ CASES = [
     _case(BoundaryCase(
         "inverse-gaussian", _inverse_gaussian, lambda t: _inverse_gaussian(t, "cpu"),
         lambda t: (-.5 * np.log(t) - t, 1., 1. + 1. / t, 1., 1. / t), **_ANALYTIC,
-    ), (1e-16, 1e-32), "PR 5: IG floors the shape in the partition and moments"),
+    ), (1e-16, 1e-32, 1e-200, 1e200)),
     _case(BoundaryCase(
         "joint-nig", _joint_nig, lambda t: _joint_nig(t, "cpu"),
         lambda t: (.5 * np.log(2. * np.pi / t) - t, 1.), **_ANALYTIC,
-    ), (1e-16, 1e-32), "PR 5: Joint NIG changes the mixing mean and normalizer"),
+    ), (1e-16, 1e-32, 1e-200, 1e200)),
     _case(BoundaryCase(
         "gamma-mode", _gamma_mode, _gamma_mode, lambda t: (t,), **_ANALYTIC,
-    ), (1e-16, 1e-32), "PR 5: Gamma clips a positive mode to LOG_EPS"),
+    ), (1e-16, 1e-32, 1e-200, 1e200)),
 ]
 
 
@@ -234,16 +235,346 @@ def test_joint_gh_face_entropy(family, shape):
 
 @pytest.mark.contract
 @pytest.mark.boundary
-@pytest.mark.parametrize("family", [
-    pytest.param(Gamma, marks=pytest.mark.xfail(strict=True, raises=AssertionError,
-                                                reason="PR 5: Gamma endpoint mode is floored")),
-    GIG,
-])
+@pytest.mark.parametrize("family", [Gamma, GIG])
 def test_gamma_endpoint_mode(family):
     """The mode is exactly zero for Gamma shapes at or below one."""
     for q in (.5, 1.):
         model = family(q, 2.) if family is Gamma else family(q, 4., 0.)
         assert model.mode() == 0.
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gamma_endpoint_mode_rate_derivative():
+    check_boundary_autodiff(BoundaryADCase(
+        "Gamma endpoint mode", lambda b: Gamma(.5, b).mode(), np.array([1e-200]),
+        lambda _: 0., hessian=lambda _: 0., atol=0.,
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gamma_interior_mode_rate_derivative():
+    alpha = np.nextafter(1., 2.)
+    check_boundary_autodiff(BoundaryADCase(
+        "Gamma interior mode", lambda b: Gamma(alpha, b).mode(), np.array([1e-160]),
+        lambda b: -(alpha - 1.) / b / b, rtol=1e-12, atol=0.,
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family,alpha,threshold", [
+    (Gamma, .75, 4.), (Gamma, .625, 8 / 3), (Gamma, .5, 2.),
+    (InverseGamma, 3., .25), (InverseGamma, 1., .5),
+])
+def test_gamma_density_power_threshold(family, alpha, threshold):
+    def power(a, q):
+        return family(a, 1.).log_density_power(q)
+
+    def reference(q):
+        shift = 1 if family is Gamma else -1
+        shape = float(Fraction(q) * (Fraction(alpha) - shift) + shift)
+        if shape <= 0.:
+            return np.inf
+        return gammaln(shape) - shape * np.log(q) - q * gammaln(alpha)
+
+    orders = _neighbors(threshold)
+    expected = [reference(q) for q in orders]
+    for evaluate in (power, jax.jit(power)):
+        np.testing.assert_allclose([evaluate(alpha, q) for q in orders], expected,
+                                   rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family", [Gamma, InverseGamma])
+@pytest.mark.parametrize("gap", [9e-16, 1e-8])
+def test_gamma_large_shape_inversion(family, gap):
+    eta = jnp.array([-gap, 1.] if family is Gamma else [-1., gap])
+    expected = .5 / gap + 1. / 6.
+    for invert in (family.from_expectation, jax.jit(family.from_expectation),
+                   lambda e: family.from_expectation(e, backend="cpu")):
+        law = invert(eta)
+        np.testing.assert_allclose([law.alpha, law.beta], expected, rtol=1e-12, atol=0.)
+        np.testing.assert_allclose(law.expectation_params(), eta, rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gamma_digamma_transition():
+    for alpha in _neighbors((1 / (120 * np.finfo(float).eps)) ** (1 / 7)):
+        eta = np.array([digamma(alpha) - np.log(alpha), 1.])
+        np.testing.assert_allclose(Gamma(alpha, alpha).expectation_params(), eta, rtol=1e-12, atol=0.)
+        for backend in ("jax", "cpu"):
+            law = Gamma.from_expectation(eta, backend=backend)
+            np.testing.assert_allclose(law.alpha, alpha, rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family", [Gamma, InverseGamma])
+@pytest.mark.parametrize("alpha,beta", [(2., 1e-32), (1e-32, 2.)])
+def test_gamma_classical_coordinates(family, alpha, beta):
+    """The shape can disappear in the shift to natural coordinates."""
+    law = family(alpha, beta)
+    psi = gammaln(alpha) - alpha * np.log(beta)
+    eta = np.array([digamma(alpha) - np.log(beta), alpha / beta])
+    fisher = np.array([[polygamma(1, alpha), 1 / beta], [1 / beta, alpha / beta**2]])
+    if family is InverseGamma:
+        eta, fisher = -eta[::-1], fisher[::-1, ::-1]
+    np.testing.assert_allclose([law.log_partition(), law.log_prob(1.)], [psi, -beta - psi], rtol=1e-12)
+    assert law.log_density_power(1.) == 0.
+    for backend in ("jax", "cpu"):
+        np.testing.assert_allclose(law.expectation_params(backend), eta, rtol=1e-12, atol=0.)
+        np.testing.assert_allclose(law.fisher_information(backend), fisher, rtol=1e-12, atol=0.)
+        recovered = family.from_expectation(eta, backend=backend)
+        np.testing.assert_allclose([recovered.alpha, recovered.beta], [alpha, beta], rtol=1e-12, atol=0.)
+
+    def invert(target):
+        return family.from_expectation(target).natural_params()
+
+    a, b, c = fisher[0, 0], fisher[0, 1], fisher[1, 1]
+    inverse = np.array([[c, -b], [-b, a]]) / (a * c - b**2)
+    for derivative in (jax.jacfwd, jax.jacrev):
+        np.testing.assert_allclose(jax.jit(derivative(invert))(jnp.asarray(eta)), inverse,
+                                   rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_inverse_gaussian_smallest_normal_rate(backend):
+    def observables(lam):
+        law = InverseGaussian(1., lam)
+        return law.log_partition(), law.expectation_params(backend), law.fisher_information(backend)
+
+    lam = np.finfo(float).tiny
+    for evaluate in (observables, jax.jit(observables)):
+        psi, eta, fisher = evaluate(lam)
+        np.testing.assert_allclose(psi, -.5 * np.log(lam) - lam, rtol=1e-12)
+        np.testing.assert_allclose(eta, [1., 1. + 1. / lam], rtol=1e-12)
+        np.testing.assert_allclose(fisher, [[1. / lam, -1. / lam], [-1. / lam, np.inf]], rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_natural_roundtrip_rate_limit():
+    def recover(lam):
+        return InverseGaussian.from_natural(InverseGaussian(1., lam).natural_params())
+
+    tiny = np.finfo(float).tiny
+    with pytest.raises(ValueError, match="from_natural"):
+        recover(tiny)
+    with pytest.raises(jax.errors.JaxRuntimeError, match="from_natural"):
+        jax.block_until_ready(jax.jit(recover)(tiny))
+    for evaluate in (recover, jax.jit(recover)):
+        law = evaluate(2 * tiny)
+        np.testing.assert_allclose([law.mu, law.lam], [1., 2 * tiny], rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_classical_derivatives():
+    def values(params):
+        law = InverseGaussian(*params)
+        return jnp.array([law.log_partition(), law.log_prob(1e-200)])
+
+    check_boundary_autodiff(BoundaryADCase(
+        "InverseGaussian classical parameters", values, np.array([[1e-200, 1e-200]]),
+        lambda _: [[1e200, -1.5e200], [0., .5e200]], rtol=1e-12, atol=0.,
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_concentrated_log_prob():
+    lam = 1e100
+
+    def density(x):
+        return InverseGaussian(1., lam).log_prob(x)
+
+    for evaluate in (density, jax.jit(density)):
+        for x in _neighbors(1.):
+            expected = .5 * np.log(lam / (2 * np.pi * x**3)) - lam * (x - 1.)**2 / (2 * x)
+            np.testing.assert_allclose(evaluate(x), expected, rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_log_prob_tail():
+    def density(mu, lam, x):
+        return InverseGaussian(mu, lam).log_prob(x)
+
+    evaluate = jax.value_and_grad(density, argnums=2)
+    for fn in (evaluate, jax.jit(evaluate), jax.jit(evaluate, static_argnums=(0, 1))):
+        np.testing.assert_allclose(fn(1e-120, 1e-250, 1e200), [-5e189, -5e-11], rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_log_prob_scaling():
+    def density(params):
+        return InverseGaussian(params[0], params[1]).log_prob(params[2])
+
+    def reference(point):
+        mu, lam, x = point
+        gap = (x - mu) / mu
+        penalty = .5 * (lam / x) * gap**2
+        slope = (lam / mu) * gap
+        value = .5 * np.log(lam / (2 * np.pi)) - 1.5 * np.log(x) - penalty
+        return value, [slope / mu, (.5 - penalty) / lam, (penalty - slope - 1.5) / x]
+
+    small = np.finfo(float).tiny**.25
+    points = np.array([
+        [1e-304, 1e-300, 1.0002e-304], [.8, 1., .9], [1e200, 1e200, 2e200],
+        *[[.5 * t, 16 * t, 2 * t] for t in (*_neighbors(small), *_neighbors(1 / small))],
+    ])
+    np.testing.assert_allclose([density(p) for p in points], [reference(p)[0] for p in points],
+                               rtol=1e-12, atol=0.)
+    check_boundary_autodiff(BoundaryADCase(
+        "InverseGaussian log density", density, points, lambda p: reference(p)[1], rtol=1e-12, atol=0.,
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_mode():
+    def mode(lam):
+        return InverseGaussian(1., lam).mode()
+
+    shapes = jnp.array([1e-32, 1e-200, 1e200])
+    np.testing.assert_allclose(jax.jit(jax.vmap(mode))(shapes), [1e-32 / 3, 1e-200 / 3, 1.],
+                               rtol=1e-14, atol=0.)
+    for derivative in (jax.jacfwd, jax.jacrev):
+        np.testing.assert_allclose(jax.jit(jax.vmap(derivative(mode)))(shapes[:2]), 1 / 3, rtol=1e-14)
+        diagonal = lambda s: InverseGaussian(s, s).mode()
+        np.testing.assert_allclose(jax.jit(jax.vmap(derivative(diagonal)))(shapes),
+                                   (np.sqrt(13.) - 3.) / 2, rtol=1e-14)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_tiny_expectation_inverse():
+    eta = jnp.array([1e-32, 3e32])
+    for backend in ("jax", "cpu"):
+        law = InverseGaussian.from_expectation(eta, backend=backend)
+        np.testing.assert_allclose([law.mu, law.lam], [1e-32, 5e-33], rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_expectation_derivatives():
+    def invert(eta):
+        law = InverseGaussian.from_expectation(eta)
+        return jnp.array([law.mu, law.lam])
+
+    def jacobian(eta):
+        mu, inv = eta
+        lam = 1. / (inv - 1. / mu)
+        return [[1., 0.], [-(lam / mu)**2, -lam**2]]
+
+    tiny = np.finfo(float).tiny
+    points = np.array([[1e-200, 2e200], [1e-100, 2e100], [1e-300, 1e307], [1e250, 1e100],
+                       [tiny, 1.01 / tiny]])
+    check_boundary_autodiff(BoundaryADCase(
+        "InverseGaussian inversion", invert, points, jacobian, rtol=1e-12, atol=0.,
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_natural_rate_projection():
+    check_boundary_autodiff(BoundaryADCase(
+        "InverseGaussian second natural coordinate",
+        lambda eta: InverseGaussian.from_expectation(eta).natural_params()[1],
+        np.array([[1e-200, 2e200]]), lambda _: [.5, 0.], rtol=1e-12, atol=0.,
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gamma_shape_constraint_tiny_rate():
+    for backend in ("jax", "cpu"):
+        law = Gamma.from_expectation(Gamma(2., 1e-32).expectation_params(), alpha_min=3., backend=backend)
+        np.testing.assert_allclose([law.alpha, law.beta], [3., 1.5e-32], rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family,eta", [
+    (Gamma, [0., 1.]), (InverseGamma, [-1., 0.]),
+    (InverseGaussian, [1., .5]), (InverseGaussian, [1., 1.]), (InverseGaussian, [0., 1.]),
+    (Gamma, [-1e300, 1e300]), (InverseGaussian, [1., 1e308]),
+])
+def test_infeasible_expectations(family, eta):
+    eta = jnp.array(eta)
+    for backend in ("jax", "cpu"):
+        with pytest.raises(ValueError, match="from_expectation"):
+            family.from_expectation(eta, backend=backend)
+    with pytest.raises(jax.errors.JaxRuntimeError, match="from_expectation"):
+        jax.block_until_ready(jax.jit(family.from_expectation)(eta))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_inverse_gaussian_invalid_natural_parameters():
+    ig = InverseGaussian
+    points = jnp.array([[0., -1.], [-1., 0.], [1., -1.], [-1., 1.], [jnp.inf, -1.]])
+    for psi, grad, hess in (
+        (ig._log_partition_from_theta, ig._grad_log_partition, ig._hessian_log_partition),
+        (ig._log_partition_cpu, ig._grad_log_partition_cpu, ig._hessian_log_partition_cpu),
+    ):
+        for theta in points:
+            assert (np.isposinf if np.isfinite(theta).all() else np.isnan)(psi(theta))
+            assert np.isnan(grad(theta)).all()
+            assert np.isnan(hess(theta)).all()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("family,theta", [
+    (InverseGaussian, [0., -1.]), (InverseGaussian, [-1., 1.]),
+    (InverseGaussian, [-np.inf, -1.]), (InverseGaussian, [-1., -1e308]),
+    (JointNormalInverseGaussian, [-2., -1., 0., 0., 0., -.5]),
+    (JointNormalInverseGaussian, [-2., -.5, -1., 0., 1., -.5]),
+    (JointNormalInverseGaussian, [np.nan, -.5, -.5, 0., 0., -.5]),
+    (JointNormalInverseGaussian, [-1.5, -.5, -.5, 0., 0., -.5]),
+])
+def test_invalid_inverse_gaussian_from_natural(family, theta):
+    theta = jnp.asarray(theta)
+    with pytest.raises(ValueError, match="from_natural"):
+        family.from_natural(theta)
+    with pytest.raises(jax.errors.JaxRuntimeError, match="from_natural"):
+        jax.block_until_ready(jax.jit(family.from_natural)(theta))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_joint_nig_classical_partition_derivatives():
+    def partition(params):
+        return JointNormalInverseGaussian([0.], [0.], [[1.]], *params).log_partition()
+
+    check_boundary_autodiff(BoundaryADCase(
+        "Joint NIG partition", partition, np.array([[1e-200, 1e-200]]),
+        lambda _: [1e200, -1.5e200], rtol=1e-12, atol=0.,
+    ))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_joint_nig_mixing_rates():
+    """The mixing mean is representable even when its square is not."""
+    def partition(rates):
+        a, b = rates
+        theta = jnp.array([-2., -b / 2, -a / 2, 0., 0., -.5])
+        return JointNormalInverseGaussian._log_partition_from_theta(theta)
+
+    points = jnp.array([[1e-200, 1e200], [1e200, 1e-200]])
+    expected = [[-5e199, -1e-200], [-5e-201, -1e200]]
+    for derivative in (jax.jacfwd, jax.jacrev):
+        np.testing.assert_allclose(jax.jit(jax.vmap(derivative(partition)))(points),
+                                   expected, rtol=1e-12, atol=0.)
 
 
 @pytest.mark.contract
@@ -423,8 +754,38 @@ def test_gig_supported_rates():
 
 @pytest.mark.contract
 @pytest.mark.boundary
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="PR 6: positive subnormal GIG rates must be rejected before face selection")
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_gig_smallest_normal_statistics(backend):
+    """At p=1/2 the reciprocal mean is sqrt(a/b) for every positive b."""
+    tiny = np.finfo(float).tiny
+    law = GIG(.5, 2., tiny)
+    expected = np.sqrt(2. / tiny)
+    np.testing.assert_allclose(law.expectation_params(backend)[1], expected, rtol=1e-12)
+    np.testing.assert_allclose(law.fisher_information(backend)[1, 2], -.5 * expected, rtol=1e-12)
+    face = GIG(.5, tiny, 0.)
+    np.testing.assert_allclose(face.expectation_params(backend)[2], 1. / tiny, rtol=1e-12)
+    with np.errstate(over="ignore"):
+        fisher = face.fisher_information(backend)
+    assert np.isposinf(fisher[2, 2])
+    np.testing.assert_allclose(fisher[0, 2], 2. / tiny, rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_gig_unit_order_smallest_rate(backend):
+    tiny = np.finfo(float).tiny
+    law = GIG(1., tiny, 2.)
+    k0 = .5 * (np.log(2.) - np.log(tiny)) - np.euler_gamma
+    with np.errstate(over="ignore"):
+        eta = law.expectation_params(backend)
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose(eta[1], tiny * k0, rtol=1e-10, atol=0.)
+    np.testing.assert_allclose([fisher[1, 2], fisher[2, 1]], 1 - 2 * k0, rtol=1e-10)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 @pytest.mark.parametrize("backend", ["jax", "cpu"])
 def test_subnormal_rate_rejected(backend):
     """Pass an unmodified subnormal to the batch API on each backend."""
@@ -439,8 +800,20 @@ def test_subnormal_rate_rejected(backend):
 
 @pytest.mark.contract
 @pytest.mark.boundary
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="PR 6: GIG constructors must reject positive subnormal rates")
+def test_subnormal_mapped_cpu_batch():
+    def moments(b):
+        return GIG.expectation_params_batch(3., 2., b, backend="cpu")
+
+    with jax.default_device(jax.devices("cpu")[0]):
+        batch = jax.jit(jax.vmap(moments))
+        valid = np.array([0., 1.])
+        np.testing.assert_allclose(batch(valid), moments(valid), rtol=1e-12, atol=1e-14)
+        with pytest.raises((ValueError, jax.errors.JaxRuntimeError), match="subnormal"):
+            batch(np.array([0., np.nextafter(0., 1.)])).block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 @pytest.mark.parametrize("traced", [False, True], ids=["eager", "jit"])
 def test_subnormal_constructor(traced):
     """Require the public constructor to reject rates just below the normal range."""
@@ -448,6 +821,69 @@ def test_subnormal_constructor(traced):
     construct = jax.jit(GIG) if traced else GIG
     with pytest.raises((ValueError, eqx.EquinoxRuntimeError, jax.errors.JaxRuntimeError)):
         jax.block_until_ready(construct(-3., rate, 1.))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("construct", [
+    lambda t: GIG(3., 1., t).b,
+    lambda t: Gamma(2., t).beta,
+    lambda t: InverseGamma(2., t).beta,
+    lambda t: InverseGaussian(1., t).lam,
+    lambda t: GIG.expectation_params_batch(3., 1., t),
+], ids=["gig-b", "gamma", "inverse-gamma", "inverse-gaussian", "batch-b"])
+def test_subnormal_mixed_batch(construct):
+    rates = np.array([1., np.nextafter(0., 1.), np.finfo(float).tiny])
+    with pytest.raises(ValueError, match="subnormal"):
+        construct(rates[1])
+    with pytest.raises(jax.errors.JaxRuntimeError, match="subnormal"):
+        jax.jit(jax.vmap(construct))(rates).block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_subnormal_natural_rates():
+    for sign in (-1., 1.):
+        theta = np.array([2., sign * np.nextafter(0., 1.), -1.])
+        for construct in (GIG.from_natural, jax.jit(GIG.from_natural)):
+            with pytest.raises((ValueError, eqx.EquinoxRuntimeError, jax.errors.JaxRuntimeError),
+                               match="GIG.from_natural"):
+                jax.block_until_ready(construct(theta))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_factor_constructor_diagonal():
+    def construct(D):
+        return FactorGeneralizedHyperbolic.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.zeros(2), F=jnp.ones((2, 1)), D=D, p=1., a=2., b=1.).D
+
+    tiny = np.finfo(float).tiny
+    for evaluate in (construct, jax.jit(construct)):
+        valid = np.array([tiny, D_FLOOR / 2])
+        np.testing.assert_array_equal(evaluate(valid), valid)
+        for bad in (0., -1., np.nan, np.inf, np.nextafter(tiny, 0.)):
+            with pytest.raises((ValueError, jax.errors.JaxRuntimeError), match="diagonal"):
+                evaluate(np.array([1., bad])).block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("replace", [False, True])
+@pytest.mark.parametrize("diagonal", [[1., -1.], [1.]])
+def test_factor_diagonal_validation_at_mean(replace, diagonal):
+    def construct(D):
+        return FactorVarianceGamma.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.zeros(2), F=jnp.ones((2, 1)), D=D, alpha=2., beta=1.)
+
+    model = construct(jnp.ones(2))
+
+    def mean(D):
+        return (model.replace(D=D) if replace else construct(D)).mean()
+
+    for evaluate in (mean, jax.jit(mean)):
+        with pytest.raises((ValueError, jax.errors.JaxRuntimeError), match="diagonal"):
+            jax.block_until_ready(evaluate(jnp.array(diagonal)))
 
 
 @pytest.mark.contract
@@ -599,6 +1035,20 @@ def test_restricted_face_autodiff(family):
 
 @pytest.mark.contract
 @pytest.mark.boundary
+def test_inverse_gaussian_autodiff():
+    def oracle(theta):
+        a, b = -2 * theta
+        mu = np.sqrt(b / a)
+        return np.array([mu, 1 / mu + 1 / b]), np.array([
+            [mu**3 / b, -mu / b], [-mu / b, (2 / b + 1 / mu) / b],
+        ])
+
+    points = np.array([[-.5, -2.], [-2e-32, -.5e-32]])
+    _check_natural_derivatives(InverseGaussian, points, oracle)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 def test_gig_interior_autodiff():
     r"""Integrate the sufficient statistics in log space at :math:`a=b=2`."""
     def statistics(p):
@@ -637,6 +1087,51 @@ def _gig_face_derivatives(p):
 def _gig_face_law(h, rate, normal, sign):
     """Use the same shape and rate coordinates for a Gamma law and its reciprocal."""
     return GIG(h, rate, normal) if sign > 0 else GIG(-h, normal, rate)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("sign", [1, -1], ids=["gamma", "inverse-gamma"])
+def test_gig_face_smallest_normal_moments(sign, backend):
+    tiny = np.finfo(float).tiny
+    i = 2 if sign > 0 else 1
+    law = _gig_face_law(tiny, 2., 0., sign)
+    with np.errstate(over="ignore"):
+        eta = law.expectation_params(backend)
+        fisher = law.fisher_information(backend)
+    np.testing.assert_array_equal([eta[i], fisher[i, i]], [tiny, tiny])
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("sign", [1, -1], ids=["gamma", "inverse-gamma"])
+def test_gig_face_large_shape_and_rate(sign, backend):
+    i = 2 if sign > 0 else 1
+    law = _gig_face_law(1e308, 1e308, 0., sign)
+    with np.errstate(over="ignore", invalid="ignore"):
+        eta = law.expectation_params(backend)
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose([eta[i], eta[3 - i], fisher[i, i]], [2., .5, 4e-308],
+                               rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("sign", [1, -1], ids=["gamma", "inverse-gamma"])
+def test_gig_face_small_reciprocal_fisher(sign, backend):
+    tiny = np.finfo(float).tiny
+    i = 1 if sign > 0 else 2
+    law = _gig_face_law(2.25, 1.25 * np.sqrt(tiny), 0., sign)
+    with np.errstate(over="ignore"):
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose(fisher[i, i], tiny, rtol=1e-12, atol=0.)
+    law = _gig_face_law(1.625, tiny, 0., sign)
+    with np.errstate(over="ignore"):
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose(fisher[0, i], -sign * 1.28 * tiny, rtol=1e-12, atol=0.)
 
 
 @pytest.mark.contract

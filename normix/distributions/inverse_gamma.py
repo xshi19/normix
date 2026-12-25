@@ -31,12 +31,11 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from normix.utils.quadrature import DiscreteMeasure
+from normix.distributions.gamma import Gamma
+from normix.exponential_family import ExponentialFamily, _checked_rate
 from normix.utils.constants import SCENARIO_QUAD_NODES
-from normix.exponential_family import ExponentialFamily, _check_backend
-from normix.utils.constants import LOG_EPS
-from normix.utils.gammainc import gammaincinv
-
+from normix.utils.gammainc import _log_gammaincinv
+from normix.utils.quadrature import DiscreteMeasure
 
 
 class InverseGamma(ExponentialFamily):
@@ -47,7 +46,7 @@ class InverseGamma(ExponentialFamily):
 
     def __init__(self, alpha, beta):
         self.alpha = jnp.asarray(alpha, dtype=jnp.float64)
-        self.beta = jnp.asarray(beta, dtype=jnp.float64)
+        self.beta = _checked_rate(beta)
 
     @classmethod
     def _on_positive_support(cls) -> bool:
@@ -65,12 +64,13 @@ class InverseGamma(ExponentialFamily):
     # Tier 1: Exponential family interface
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _log_partition_from_theta(theta: jax.Array) -> jax.Array:
-        # α = -θ₂-1,  β = θ₁
-        alpha = -theta[1] - 1.0
-        beta = theta[0]
-        return jax.scipy.special.gammaln(alpha) - alpha * jnp.log(beta)
+    @classmethod
+    def _log_partition_from_theta(cls, theta: jax.Array) -> jax.Array:
+        return cls.from_natural(theta).log_partition()
+
+    def log_partition(self) -> jax.Array:
+        r"""Evaluate :math:`\psi` before the shift :math:`-\alpha-1` can round to :math:`-1`."""
+        return Gamma(self.alpha, self.beta).log_partition()
 
     def natural_params(self) -> jax.Array:
         # θ = [β, -(α+1)]
@@ -92,12 +92,11 @@ class InverseGamma(ExponentialFamily):
     @classmethod
     def _grad_log_partition(cls, theta: jax.Array) -> jax.Array:
         r""":math:`\nabla\psi(\theta) = [-\alpha/\beta,\; \log\beta - \psi(\alpha)]`. Analytical."""
-        alpha = -theta[1] - 1.0
-        beta = theta[0]
-        return jnp.array([
-            -alpha / beta,
-            jnp.log(beta) - jax.scipy.special.digamma(alpha),
-        ])
+        return cls.from_natural(theta).expectation_params()
+
+    def expectation_params(self, backend: str = "jax") -> jax.Array:
+        r"""Return :math:`(E[-1/X], E[\log X])` from the Gamma law of :math:`1/X`."""
+        return -Gamma(self.alpha, self.beta).expectation_params(backend)[::-1]
 
     @classmethod
     def _hessian_log_partition(cls, theta: jax.Array) -> jax.Array:
@@ -107,12 +106,11 @@ class InverseGamma(ExponentialFamily):
         :math:`H_{01} = 1/\beta` (:math:`\partial\alpha/\partial\theta_2 = -1`),
         :math:`H_{11} = \psi'(\alpha)` (trigamma).
         """
-        alpha = -theta[1] - 1.0
-        beta = theta[0]
-        H00 = alpha / beta ** 2
-        H01 = 1.0 / beta
-        H11 = jax.scipy.special.polygamma(1, alpha)   # trigamma
-        return jnp.array([[H00, H01], [H01, H11]])
+        return cls.from_natural(theta).fisher_information()
+
+    def fisher_information(self, backend: str = "jax") -> jax.Array:
+        r"""Return the covariance of :math:`(-1/X,\log X)` using the stored shape."""
+        return Gamma(self.alpha, self.beta).fisher_information(backend)[::-1, ::-1]
 
     # ------------------------------------------------------------------
     # Moments and sampling
@@ -171,10 +169,7 @@ class InverseGamma(ExponentialFamily):
         :meth:`~normix.exponential_family.ExponentialFamily.renyi`
         then has the correct sign through :math:`H_q = R(q)/(1-q)`.
         """
-        q = jnp.asarray(alpha, dtype=jnp.float64)
-        in_domain = (q > 0.0) & (q * (self.alpha + 1.0) - 1.0 > 0.0)
-        q_safe = jnp.where(in_domain, q, 1.0)
-        return jnp.where(in_domain, super().log_density_power(q_safe), jnp.inf)
+        return Gamma(self.alpha, self.beta)._log_density_power(alpha, shift=-1.)
 
     def mode(self) -> jax.Array:
         r"""Mode :math:`\beta / (\alpha + 1)` (closed form, valid for all :math:`\alpha > 0`)."""
@@ -182,7 +177,7 @@ class InverseGamma(ExponentialFamily):
 
     def cdf(self, x: jax.Array) -> jax.Array:
         return self._cdf_on_positive_line(
-            x, lambda z: 1.0 - jax.scipy.special.gammainc(self.alpha, self.beta / z))
+            x, lambda z: jax.scipy.special.gammaincc(self.alpha, self.beta / z))
 
     def ppf(self, q: jax.Array) -> jax.Array:
         r"""Quantile function :math:`F^{-1}(q) = \beta / \mathrm{gammaincinv}(\alpha, 1-q)`.
@@ -190,7 +185,7 @@ class InverseGamma(ExponentialFamily):
         Follows from :math:`F(x) = 1 - P(\alpha, \beta/x) = q`.
         """
         q = jnp.asarray(q, dtype=jnp.float64)
-        return self.beta / gammaincinv(self.alpha, 1.0 - q)
+        return jnp.exp(jnp.log(self.beta) - _log_gammaincinv(self.alpha, q, upper=True))
 
     def rvs(self, n: int, seed: int = 42) -> jax.Array:
         r"""Sample *n* observations from :math:`\mathrm{InvGamma}(\alpha, \beta)` via JAX PRNG.
@@ -263,7 +258,6 @@ class InverseGamma(ExponentialFamily):
         (:math:`\alpha\le 2`) are :math:`+\infty`.
         """
         del backend
-        from normix.distributions.gamma import Gamma
         cov_w = Gamma._b_covariance(self.alpha, self.beta)
         src = jnp.array([0, 2, 1])
         raw = cov_w[jnp.ix_(src, src)]
@@ -300,24 +294,9 @@ class InverseGamma(ExponentialFamily):
         Raises
         ------
         ValueError
-            ``backend`` is not ``'jax'`` or ``'cpu'``.
+            The backend is unknown or the moments of :math:`1/X` violate
+            the Gamma domain. Invalid traced moments raise a runtime error.
         """
-        _check_backend(backend)
-        eta_target = jnp.asarray(eta, dtype=jnp.float64)
-        eta = jax.lax.stop_gradient(eta_target) if backend == "jax" else eta_target
-        eta1, eta2 = eta[0], eta[1]
-        target = -eta2 - jnp.log(-eta1)
-
-        if backend == "cpu":
-            from normix.distributions.gamma import _newton_digamma_cpu
-            alpha = _newton_digamma_cpu(float(target))
-        else:
-            from normix.distributions.gamma import _newton_digamma
-            alpha = _newton_digamma(target)
-
-        alpha = jnp.maximum(jnp.asarray(alpha, dtype=jnp.float64), LOG_EPS)
-        beta = jnp.maximum(alpha / (-eta1), LOG_EPS)
-        if backend == "jax":
-            theta = cls._implicit_natural_params(eta_target, jnp.array([beta, -(alpha + 1.0)]))
-            alpha, beta = -theta[1] - 1.0, theta[0]
-        return cls(alpha=alpha, beta=beta)
+        eta = jnp.asarray(eta, dtype=jnp.float64)
+        reciprocal = Gamma.from_expectation(-jnp.flip(eta), backend=backend)
+        return cls(alpha=reciprocal.alpha, beta=reciprocal.beta)

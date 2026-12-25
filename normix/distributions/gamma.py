@@ -31,12 +31,10 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from normix.utils.quadrature import DiscreteMeasure
+from normix.exponential_family import ExponentialFamily, _check_backend, _check_domain, _checked_rate
 from normix.utils.constants import SCENARIO_QUAD_NODES
-from normix.exponential_family import ExponentialFamily, _check_backend
-from normix.utils.constants import LOG_EPS
 from normix.utils.gammainc import gammaincinv
-
+from normix.utils.quadrature import DiscreteMeasure
 
 
 class Gamma(ExponentialFamily):
@@ -47,7 +45,7 @@ class Gamma(ExponentialFamily):
 
     def __init__(self, alpha, beta):
         self.alpha = jnp.asarray(alpha, dtype=jnp.float64)
-        self.beta = jnp.asarray(beta, dtype=jnp.float64)
+        self.beta = _checked_rate(beta)
 
     @classmethod
     def _on_positive_support(cls) -> bool:
@@ -70,11 +68,18 @@ class Gamma(ExponentialFamily):
     # Tier 1: Exponential family interface
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _log_partition_from_theta(theta: jax.Array) -> jax.Array:
-        alpha = theta[0] + 1.0        # α = θ₁ + 1
-        beta = -theta[1]              # β = −θ₂
-        return jax.scipy.special.gammaln(alpha) - alpha * jnp.log(beta)
+    @classmethod
+    def _log_partition_from_theta(cls, theta: jax.Array) -> jax.Array:
+        return cls.from_natural(theta).log_partition()
+
+    def _valid(self) -> jax.Array:
+        return (self.alpha > 0) & (self.beta > 0) & jnp.isfinite(self.alpha) & jnp.isfinite(self.beta)
+
+    def log_partition(self) -> jax.Array:
+        r"""Evaluate :math:`\psi` before the shift :math:`\alpha-1` can round to :math:`-1`."""
+        psi = jax.scipy.special.gammaln(self.alpha) - self.alpha * jnp.log(self.beta)
+        finite = jnp.isfinite(self.alpha) & jnp.isfinite(self.beta)
+        return jnp.where(self._valid(), psi, jnp.where(finite, jnp.inf, jnp.nan))
 
     def natural_params(self) -> jax.Array:
         return jnp.array([self.alpha - 1.0, -self.beta])
@@ -95,22 +100,26 @@ class Gamma(ExponentialFamily):
     @classmethod
     def _grad_log_partition(cls, theta: jax.Array) -> jax.Array:
         r""":math:`\nabla\psi(\theta) = [\psi(\alpha) - \log\beta,\; \alpha/\beta]`. Analytical."""
-        alpha = theta[0] + 1.0
-        beta = -theta[1]
-        return jnp.array([
-            jax.scipy.special.digamma(alpha) - jnp.log(beta),
-            alpha / beta,
-        ])
+        return cls.from_natural(theta).expectation_params()
+
+    def expectation_params(self, backend: str = "jax") -> jax.Array:
+        r"""Return :math:`(E[\log X], E[X])` using the stored shape."""
+        _check_backend(backend)
+        log_moment = self._expected_log(self.alpha, self.beta, jnp, jax.scipy.special.digamma)
+        eta = jnp.array([log_moment, self.mean()])
+        return jnp.where(self._valid(), eta, jnp.nan)
 
     @classmethod
     def _hessian_log_partition(cls, theta: jax.Array) -> jax.Array:
         r""":math:`\nabla^2\psi(\theta) = [[\psi'(\alpha),\; 1/\beta],\; [1/\beta,\; \alpha/\beta^2]]`. Analytical."""
-        alpha = theta[0] + 1.0
-        beta = -theta[1]
-        H00 = jax.scipy.special.polygamma(1, alpha)   # trigamma
-        H01 = 1.0 / beta
-        H11 = alpha / beta ** 2
-        return jnp.array([[H00, H01], [H01, H11]])
+        return cls.from_natural(theta).fisher_information()
+
+    def fisher_information(self, backend: str = "jax") -> jax.Array:
+        r"""Return the covariance of :math:`(\log X,X)` using the stored shape."""
+        _check_backend(backend)
+        H00 = jax.scipy.special.polygamma(1, self.alpha)
+        H01 = 1.0 / self.beta
+        return jnp.where(self._valid(), jnp.array([[H00, H01], [H01, self.var()]]), jnp.nan)
 
     # ------------------------------------------------------------------
     # Moments and sampling
@@ -120,7 +129,7 @@ class Gamma(ExponentialFamily):
         return self.alpha / self.beta
 
     def var(self) -> jax.Array:
-        return self.alpha / self.beta**2
+        return self.mean() / self.beta
 
     def quadrature(self, n_nodes: int = SCENARIO_QUAD_NODES) -> DiscreteMeasure:
         r"""Probability quadrature in :math:`\log Y`; see :meth:`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.quadrature`."""
@@ -154,19 +163,27 @@ class Gamma(ExponentialFamily):
         :meth:`~normix.exponential_family.ExponentialFamily.renyi`
         then has the correct sign through :math:`H_q = R(q)/(1-q)`.
         """
-        q = jnp.asarray(alpha, dtype=jnp.float64)
-        in_domain = (q > 0.0) & (q * (self.alpha - 1.0) + 1.0 > 0.0)
-        q_safe = jnp.where(in_domain, q, 1.0)
-        return jnp.where(in_domain, super().log_density_power(q_safe), jnp.inf)
+        return self._log_density_power(alpha, shift=1.)
+
+    def _log_density_power(self, q: jax.Array, *, shift: float) -> jax.Array:
+        q = jnp.asarray(q, dtype=jnp.float64)
+        near_one = (q >= 0.5) & (q <= 2.)
+        slope = jnp.where(near_one, self.alpha, self.alpha - shift)
+        offset = jnp.where(near_one, shift * (1. - q), shift)
+        # Keep the multiply-add together across eager, compiled and constant orders.
+        shape = jnp.polyval(jnp.stack(jnp.broadcast_arrays(slope, offset)), q, unroll=1)
+        valid = (q > 0) & (shape > 0)
+        powered = Gamma(jnp.where(valid, shape, 1.), jnp.where(valid, q, 1.) * self.beta)
+        return jnp.where(valid, powered.log_partition() - q * self.log_partition(), jnp.inf)
 
     def mode(self) -> jax.Array:
-        r"""Mode :math:`(\alpha - 1)/\beta` for :math:`\alpha \ge 1`.
+        r"""Mode :math:`(\alpha - 1)/\beta` for :math:`\alpha > 1`.
 
-        For :math:`\alpha < 1` the density diverges at :math:`x=0` and the
-        formula returns a non-positive value; we clip to ``LOG_EPS`` so the
-        return value is always a valid positive sample location.
+        For :math:`0 < \alpha \le 1` the mode is zero by endpoint convention.
         """
-        return jnp.maximum((self.alpha - 1.0) / self.beta, LOG_EPS)
+        interior = self.alpha > 1.0
+        root = jnp.sqrt(jnp.where(interior, self.beta, 1.0))
+        return jnp.where(interior, (self.alpha - 1.0) / root / root, 0.0)
 
     def cdf(self, x: jax.Array) -> jax.Array:
         return self._cdf_on_positive_line(
@@ -244,7 +261,7 @@ class Gamma(ExponentialFamily):
         beta = jnp.asarray(beta, dtype=jnp.float64)
         var_log = jax.scipy.special.polygamma(1, alpha)
         cov_log_y = 1.0 / beta
-        var_y = alpha / beta ** 2
+        var_y = alpha / beta / beta
 
         inv_ok = alpha > 1.0
         a1 = jnp.where(inv_ok, alpha, 2.0)
@@ -282,7 +299,7 @@ class Gamma(ExponentialFamily):
         **kwargs,
     ) -> "Gamma":
         r"""
-        Closed-form :math:`\eta \to \theta` via Newton on
+        Recover :math:`\alpha` and :math:`\beta` by Newton iteration on
         :math:`\psi(\alpha) - \log\alpha = \eta_1 - \log\eta_2`.
 
         :math:`\eta = [E[\log X],\; E[X]]` → :math:`\alpha` from digamma inversion,
@@ -311,51 +328,64 @@ class Gamma(ExponentialFamily):
         ValueError
             ``backend`` is not ``'jax'`` or ``'cpu'``, or a concrete
             ``eta`` is not a finite Gamma moment. A finite Gamma needs
-            :math:`\\mathbb{E}[X] > 0` and
-            :math:`\\mathbb{E}[\\log X] < \\log\\mathbb{E}[X]`
-            (Jensen; equality is the infinite-shape limit). A traced
-            ``eta`` (``jit``, ``vmap``) skips the moment check.
+            :math:`\mathbb{E}[X] > 0` and
+            :math:`\mathbb{E}[\log X] < \log\mathbb{E}[X]`.
+            Equality is the infinite-shape limit. Invalid traced moments
+            raise a runtime error.
         """
         _check_backend(backend)
-        eta_target = jnp.asarray(eta, dtype=jnp.float64)
-        _reject_inadmissible_gamma_eta(eta_target)
+        eta = _reject_inadmissible_gamma_eta(jnp.asarray(eta, dtype=jnp.float64))
+        alpha, beta = cls._params_from_expectation(eta, backend)
+        if alpha_min is not None:
+            alpha = jnp.maximum(alpha, alpha_min)
+            beta = alpha / eta[1]
+        law = cls(alpha, beta)
+        return _check_domain(
+            law, law._valid(), "Gamma.from_expectation requires finite positive shape and rate",
+        )
+
+    @classmethod
+    def _params_from_expectation(cls, eta_target: jax.Array, backend: str = "jax") -> tuple[jax.Array, jax.Array]:
+        r"""Solve in translated natural coordinates :math:`(\alpha,-\beta)`."""
         eta = jax.lax.stop_gradient(eta_target) if backend == "jax" else eta_target
         eta1, eta2 = eta[0], eta[1]
         target = eta1 - jnp.log(eta2)
 
         if backend == "cpu":
             alpha = _newton_digamma_cpu(float(target))
-        else:
-            alpha = _newton_digamma(target)
-
-        alpha = jnp.maximum(jnp.asarray(alpha, dtype=jnp.float64), LOG_EPS)
-        beta = jnp.maximum(alpha / eta2, LOG_EPS)
-        if backend == "jax":
-            theta = cls._implicit_natural_params(eta_target, jnp.array([alpha - 1.0, -beta]))
-            alpha, beta = theta[0] + 1.0, -theta[1]
-        if alpha_min is not None:
-            alpha = jnp.maximum(alpha, alpha_min)
-            beta = jnp.maximum(alpha / eta_target[1], LOG_EPS)
-        return cls(alpha=alpha, beta=beta)
-
-
-def _reject_inadmissible_gamma_eta(eta: jax.Array) -> None:
-    """Host-side Jensen check. Traced ``eta`` is left to the Newton loop."""
-    if isinstance(eta, jax.core.Tracer):
-        return
-    arr = np.asarray(eta, dtype=np.float64)
-    admissible = (
-        arr.shape == (2,)
-        and np.isfinite(arr).all()
-        and arr[1] > 0.0
-        and arr[0] < np.log(arr[1])
-    )
-    if not admissible:
-        raise ValueError(
-            "Gamma.from_expectation: no finite Gamma has these moments. "
-            "Need a length-2 finite eta with E[X] > 0 and "
-            "E[log X] < log E[X]."
+            return alpha, alpha / eta2
+        alpha = _newton_digamma(target)
+        theta = cls._implicit_natural_params(
+            eta_target, jnp.array([alpha, -alpha / eta2]),
+            hessian_fn=lambda t: cls(t[0], -t[1]).fisher_information(),
         )
+        return theta[0], -theta[1]
+
+    @staticmethod
+    def _expected_log(alpha, beta, xp, digamma):
+        r"""Evaluate :math:`\psi(\alpha)-\log\beta` without cancellation near unit mean.
+
+        For large shapes the first omitted term is at most
+        :math:`1/(120\alpha^7)` relative to the leading term.
+        """
+        large = alpha >= (1 / (120 * xp.finfo(xp.float64).eps)) ** (1 / 7)
+        close = large & (beta >= alpha / 2) & (alpha >= beta / 2)
+        a, b = xp.where(close, alpha, 1.), xp.where(close, beta, 1.)
+        r = 1 / a
+        gap = r / 2 + r**2 * (1 / 12 + r**2 * (-1 / 120 + r**2 / 252))
+        return xp.where(close, xp.log1p((a - b) / b) - gap, digamma(alpha) - xp.log(beta))
+
+
+def _reject_inadmissible_gamma_eta(eta: jax.Array) -> jax.Array:
+    """Check the strict Jensen inequality before solving for the shape."""
+    message = (
+        "Gamma.from_expectation: no finite Gamma has these moments. "
+        "Need a length-2 finite eta with E[X] > 0 and E[log X] < log E[X]."
+    )
+    if eta.shape != (2,):
+        raise ValueError(message)
+    valid = jnp.all(jnp.isfinite(eta)) & (eta[1] > 0) & (eta[0] < jnp.log(eta[1]))
+    return _check_domain(eta, valid, message)
 
 
 @jax.jit
@@ -364,29 +394,28 @@ def _newton_digamma(
 ) -> jax.Array:
     r"""
     Solve :math:`\psi(\alpha) - \log\alpha = \text{target}` for :math:`\alpha > 0`
-    via Newton iterations. The bound
-    :math:`\log\alpha-\psi(\alpha)>1/(2\alpha)` gives a positive
-    initial value below the root for every negative target.
+    via Newton iterations. Initialize from the small-shape pole
+    :math:`-1/\alpha` or the large-shape limit :math:`-1/(2\alpha)`.
 
     Uses ``jax.lax.while_loop`` (typically converges in <10 steps; capped at
     ``max_iter``). Decorated with ``@jax.jit`` so repeated Python-loop calls
     (e.g. inside the VG/NInvG M-step) hit the XLA cache instead of re-tracing
     the body every time.
     """
-    alpha0 = 0.5 / (-target)
+    alpha0 = jnp.where(target < -1., 1., 0.5) / (-target)
 
     def _residual(alpha):
-        return jax.scipy.special.digamma(alpha) - jnp.log(alpha) - target
+        return Gamma._expected_log(alpha, alpha, jnp, jax.scipy.special.digamma) - target
 
     def cond(state):
         i, alpha, f = state
-        return (i < max_iter) & (jnp.abs(f) > tol)
+        return (i < max_iter) & (jnp.abs(f) > tol * jnp.minimum(1., jnp.abs(target)))
 
     def body(state):
         i, alpha, f = state
         psi_prime = jax.scipy.special.polygamma(1, alpha)
         fp = psi_prime - 1.0 / alpha
-        alpha_new = jnp.maximum(alpha - f / fp, LOG_EPS)
+        alpha_new = alpha - f / fp
         return i + 1, alpha_new, _residual(alpha_new)
 
     _, alpha, _ = jax.lax.while_loop(
@@ -400,19 +429,17 @@ def _newton_digamma_cpu(target: float, n_iter: int = 20, tol: float = 1e-12) -> 
 
     No XLA tracing — suitable for the Python-loop EM path.
     """
-    import math
     from scipy.special import digamma, polygamma
 
-    alpha = 0.5 / (-target) if target < 0 else 0.1
+    alpha = (1. if target < -1. else 0.5) / (-target)
 
     for _ in range(n_iter):
-        f = float(digamma(alpha)) - math.log(alpha) - target
+        f = Gamma._expected_log(alpha, alpha, np, digamma) - target
+        if abs(f) <= tol * min(1., abs(target)):
+            break
         fp = float(polygamma(1, alpha)) - 1.0 / alpha
         if abs(fp) < 1e-30:
             break
-        alpha_new = alpha - f / fp
-        alpha = max(alpha_new, 1e-10)
-        if abs(f) < tol:
-            break
+        alpha -= f / fp
 
     return alpha
