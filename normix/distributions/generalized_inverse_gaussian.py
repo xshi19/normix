@@ -61,10 +61,10 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from normix.utils.bessel import _ab_coeffs, _edge, _log_kve, _eval_quad, _moments_from_weights
+from normix.utils.bessel import _ab_coeffs, _edge, _log_kve, _eval_quad, _moments_from_weights, _restore_scale
 from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
-from normix.exponential_family import ExponentialFamily, _check_backend
+from normix.exponential_family import ExponentialFamily, _check_backend, _checked_rate, _positive_subnormal
 from normix.utils.constants import (
     SCENARIO_QUAD_NODES, SCENARIO_QUAD_PANELS,
     SCENARIO_WINDOW_TILTS, SCENARIO_LOG_Y_MAX,
@@ -106,8 +106,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
     def __init__(self, p, a, b):
         self.p = jnp.asarray(p, dtype=jnp.float64)
-        self.a = jnp.asarray(a, dtype=jnp.float64)
-        self.b = jnp.asarray(b, dtype=jnp.float64)
+        self.a = _checked_rate(a)
+        self.b = _checked_rate(b)
 
     @classmethod
     def _on_positive_support(cls) -> bool:
@@ -186,7 +186,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         return result
 
     @staticmethod
-    def _face_fisher(shape, rate, inverse, xp, special):
+    def _face_fisher(shape, rate, rate_scale, inverse, xp, special):
         r"""Fisher matrix on a Gamma face and its reciprocal image.
 
         In Gamma order :math:`(\log Z,1/Z,Z)`, the normal natural
@@ -198,11 +198,13 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         h, r = shape, rate
         u = xp.where(h > 1, h - 1, 1.)
         v = xp.where(h > 2, h - 2, 1.)
-        reciprocal = r / u
-        variance = reciprocal**2 / v
+        reciprocal = r / (rate_scale * u)
+        log_reciprocal_cov = -(r / u) / (rate_scale * u)
+        variance = (reciprocal / xp.sqrt(v))**2
+        gamma_variance = (rate_scale * xp.sqrt(h) / r)**2
         entries = xp.stack((
-            special.polygamma(1, h), xp.where(h > 1, -reciprocal / u, -xp.inf), 1 / r,
-            xp.where(h > 2, variance, xp.inf), xp.where(h > 1, -1 / u, -xp.inf), h / r / r,
+            special.polygamma(1, h), xp.where(h > 1, log_reciprocal_cov, -xp.inf), rate_scale / r,
+            xp.where(h > 2, variance, xp.inf), xp.where(h > 1, -1 / u, -xp.inf), gamma_variance,
         ), axis=-1)
 
         def matrix(terms):
@@ -218,12 +220,12 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         third = 4 * variance * reciprocal / w
         decay = 2 / u + 1 / v
         slope = xp.stack((
-            xp.where(h > 1, 2 * reciprocal / u**2, xp.inf),
+            xp.where(h > 1, -2 * log_reciprocal_cov / u, xp.inf),
             xp.where(h > 2, -variance * decay, -xp.inf),
             xp.where(h > 1, 1 / u**2, xp.inf),
             xp.where(h > 3, third, xp.inf),
             xp.where(h > 2, -2 * reciprocal / u / v, -xp.inf),
-            xp.where(h > 1, 0., xp.where(h == 1, -1 / r, -xp.inf)),
+            xp.where(h > 1, 0., xp.where(h == 1, -rate_scale / r, -xp.inf)),
         ), axis=-1)
         return matrix(entries), matrix(slope)
 
@@ -259,21 +261,20 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             eta = xp.stack((mean_log, xp.exp(-center) * minus, xp.exp(center) * plus), axis=-1)
             return eta, xp.log(2.) + log_k + p * shift
         if fisher and xp is jnp:
-            def displacement(s, offset):
-                return (xp.exp(s[..., None] + xp.maximum(offset, 0.))
-                        * xp.sign(offset) * -xp.expm1(-xp.abs(offset)))
+            def tilt(delta, s, offset):
+                half = xp.exp(.5 * (s[..., None] + xp.maximum(offset, 0.)))
+                return (delta[..., None] * half) * half * xp.sign(offset) * -xp.expm1(-xp.abs(offset))
 
             log_w = (log_w + (p - p0)[..., None] * x
-                     - .5 * (a - a0)[..., None] * displacement(center, x)
-                     - .5 * (b - b0)[..., None] * displacement(-center, -x))
+                     - .5 * tilt(a - a0, center, x)
+                     - .5 * tilt(b - b0, -center, -x))
         mean, cov, *_ = _moments_from_weights(
             x, log_w + xp.log(jacobian), combo, kappa, z, u0, xp)
-        minus, plus = xp.exp(-center), xp.exp(center)
         if fisher:
-            scales = xp.stack((xp.ones_like(center), minus, plus), axis=-1)
-            return cov * scales[..., :, None] * scales[..., None, :]
-        eta = xp.stack((center + mean[..., 0], minus * (1 + mean[..., 1]),
-                        plus * (1 + mean[..., 2])), axis=-1)
+            shifts = xp.stack((xp.zeros_like(center), -center, center), axis=-1)
+            return _restore_scale(cov, shifts[..., :, None] + shifts[..., None, :], xp)
+        eta = xp.stack((center + mean[..., 0], _restore_scale(1 + mean[..., 1], -center, xp),
+                        _restore_scale(1 + mean[..., 2], center, xp)), axis=-1)
         return eta, xp.log(2.) + log_k + p * shift
 
     @staticmethod
@@ -303,19 +304,22 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
         face = gamma | inverse
         shape = xp.where(face, xp.abs(p), 4.)
-        rate = xp.where(gamma, a / 2, xp.where(inverse, b / 2, 1.))
+        twice_rate = xp.where(gamma, a, xp.where(inverse, b, 2.))
+        rate_scale = xp.where(twice_rate < 2 * np.finfo(float).tiny, 2., 1.)
+        rate = twice_rate * (.5 * rate_scale)
         if fisher:
-            boundary = GIG._face_fisher(shape, rate, inverse, xp, special)
+            boundary = GIG._face_fisher(shape, rate, rate_scale, inverse, xp, special)
             if xp is jnp:
                 boundary, slope = boundary
                 normal = xp.where(gamma, b, xp.where(inverse, a, 0.))
             boundary = xp.where(face[..., None, None], boundary, xp.nan)
         else:
             def boundary_statistics():
-                log_rate = xp.log(rate)
+                log_rate = xp.log(twice_rate) - np.log(2.)
                 mean_log = special.digamma(shape) - log_rate
-                mean = shape / rate
-                reciprocal = xp.where(shape > 1, rate / xp.where(shape > 1, shape - 1, 1.), xp.inf)
+                mean = (rate_scale * shape) / rate
+                u = xp.where(shape > 1, shape - 1, 1.)
+                reciprocal = xp.where(shape > 1, rate / (rate_scale * u), xp.inf)
                 eta = xp.stack((xp.where(gamma, mean_log, -mean_log),
                                 xp.where(gamma, reciprocal, mean),
                                 xp.where(gamma, mean, reciprocal)), axis=-1)
@@ -465,6 +469,25 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         r"""Evaluate the Fisher matrix on the CPU."""
         return cls._statistics(theta[0] + 1., -2 * theta[2], -2 * theta[1], np, fisher=True)
 
+    def _stored_statistics(self, backend, *, fisher=False):
+        """Use the supplied rates even when their natural coordinates would underflow."""
+        _check_backend(backend)
+        params = (self.p, self.a, self.b)
+        evaluate = GIG._fisher if fisher else GIG._log_partition_and_grad
+        if backend == "jax":
+            return evaluate(*params)
+        if any(isinstance(x, jax.core.Tracer) for x in params):
+            return jax.lax.platform_dependent(*params, cpu=evaluate)
+        return GIG._statistics(*params, np, fisher=fisher)
+
+    def expectation_params(self, backend: str = "jax") -> jax.Array:
+        r"""Return :math:`E[T]` directly from the stored shape and rates."""
+        return jnp.asarray(self._stored_statistics(backend)[0])
+
+    def fisher_information(self, backend: str = "jax") -> jax.Array:
+        r"""Return :math:`\operatorname{Cov}(T)` directly from the stored shape and rates."""
+        return jnp.asarray(self._stored_statistics(backend, fisher=True))
+
     @staticmethod
     def expectation_params_batch(p, a, b, backend: str = 'jax') -> jax.Array:
         r"""Return batched :math:`(E[\log X],E[1/X],E[X])` in the last axis.
@@ -472,22 +495,48 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         Inputs broadcast to a common shape. For a batch of length
         :math:`N` the result has shape :math:`(N,3)`. Both backends use
         closed forms on the faces and one batched Bessel quadrature in
-        the interior.
+        the interior. With ``backend="cpu"``, concrete inputs use NumPy
+        and SciPy. Under JAX transformations the same formulas run as
+        JAX operations on CPU.
         """
-        _check_backend(backend)
-        if backend == 'cpu':
+        if backend == 'cpu' and not any(isinstance(x, jax.core.Tracer) for x in (p, a, b)):
             return GIG._expectation_params_batch_cpu(p, a, b)[0]
-        return GIG._log_partition_and_grad(p, a, b)[0]
+        return GIG(p, a, b).expectation_params(backend)
 
     @staticmethod
     def _expectation_params_batch_cpu(p, a, b):
         r"""Return CPU :math:`(\eta,\psi)` as arrays for the mixture E-step."""
-        eta, psi = GIG._statistics(p, a, b, np)
+        eta, psi = GIG._statistics(p, _checked_rate(a, np), _checked_rate(b, np), np)
         return jnp.asarray(eta), jnp.asarray(psi)
 
     def mean(self) -> jax.Array:
         r"""Return :math:`E[X]=\eta_3`, or :math:`+\infty` if the mean diverges."""
         return self._log_partition_and_grad(self.p, self.a, self.b)[0][2]
+
+    def _masked_moment(
+        self, moment: jax.Array, zero: jax.Array, order: int, *, variance: bool = False,
+    ) -> jax.Array:
+        r"""Retain the coefficient derivative at zero without multiplying a singular slope by zero.
+
+        The inward derivative of a moment of order :math:`k` needs order
+        :math:`k+1` on the inverse-Gamma face and the reciprocal moment
+        on the Gamma face. The variance has a finite inward slope
+        at :math:`p=1` through cancellation of the two raw moment slopes.
+        """
+        gamma = (self.b == 0) & (self.p < 1 if variance else self.p <= 1)
+        inverse = (self.a == 0) & (-self.p > order) & (-self.p <= order + 1)
+        shape = jnp.where(gamma, self.p, 1.)
+        alpha = jnp.where(inverse, -self.p, order + 1.)
+        a = jnp.where(gamma, self.a, 2.)
+        b = jnp.where(inverse, self.b, 2.)
+        if variance:
+            face = jnp.where(gamma, (2 * jnp.sqrt(shape) / a)**2,
+                             (b / (2 * (alpha - 1)) / jnp.sqrt(alpha - 2))**2)
+        else:
+            face = 1.
+            for k in range(order):
+                face *= jnp.where(gamma, (2 * (shape + k)) / a, b / (2 * (alpha - k - 1)))
+        return jnp.where(zero & (gamma | inverse) & jnp.isfinite(face), face, moment)
 
     def quadrature(self, n_nodes: int = SCENARIO_QUAD_NODES) -> DiscreteMeasure:
         r"""Construct a probability rule in :math:`s=\log Y`.
@@ -1038,8 +1087,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         theta = jnp.asarray(theta, dtype=jnp.float64)
         # No tolerance: solver bounds and positive rescaling preserve nonpositive rates.
         theta = eqx.error_if(
-            theta, jnp.any(theta[1:] > 0.0),
-            "GIG.from_natural requires theta[1] <= 0 and theta[2] <= 0",
+            theta, jnp.any(_positive_subnormal(jnp.abs(theta[1:])) | (theta[1:] > 0.0)),
+            "GIG.from_natural requires nonpositive, non-subnormal rate coordinates",
         )
         return cls._from_natural_unchecked(theta)
 
@@ -1050,7 +1099,11 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         Solvers enforce nonpositive rate bounds; positive rescaling preserves
         their signs. This path keeps expectation inversion free of callbacks.
         """
-        return cls(p=theta[0] + 1.0, a=-2.0 * theta[2], b=-2.0 * theta[1])
+        law = object.__new__(cls)
+        object.__setattr__(law, 'p', theta[0] + 1.)
+        object.__setattr__(law, 'a', -2. * theta[2])
+        object.__setattr__(law, 'b', -2. * theta[1])
+        return law
 
     @classmethod
     def from_expectation(
@@ -1272,13 +1325,13 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
         moments = _unpack_gig_eta(eta_scaled)
         eps = GIG_THETA_PERTURB
-        gamma = Gamma._from_expectation_unchecked(jnp.array([moments["E_log_Y"], moments["E_Y"]]))
-        invgamma = Gamma._from_expectation_unchecked(jnp.array([-moments["E_log_Y"], moments["E_inv_Y"]]))
-        invgauss = InverseGaussian._from_expectation_unchecked(jnp.array([moments["E_Y"], moments["E_inv_Y"]]))
+        alpha, beta = Gamma._params_from_expectation(jnp.array([moments["E_log_Y"], moments["E_Y"]]))
+        alpha_inv, beta_inv = Gamma._params_from_expectation(jnp.array([-moments["E_log_Y"], moments["E_inv_Y"]]))
+        mu, lam = InverseGaussian._params_from_expectation(jnp.array([moments["E_Y"], moments["E_inv_Y"]]))
         starting_points = jnp.array([
-            [-1.5, -invgauss.lam / 2.0, -invgauss.lam / (2.0 * invgauss.mu**2)],
-            [gamma.alpha - 1.0, -eps / 2.0, -gamma.beta],
-            [-invgamma.alpha - 1.0, -invgamma.beta, -eps / 2.0],
+            [-1.5, -lam / 2.0, -lam / (2.0 * mu**2)],
+            [alpha - 1.0, -eps / 2.0, -beta],
+            [-alpha_inv - 1.0, -beta_inv, -eps / 2.0],
         ])
         scales = jnp.array([0.1, 0.5, 2.0, 10.0])
         rates = jnp.minimum(starting_points[:, None, 1:], -eps * scales[None, :, None] / 2.0)

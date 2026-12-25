@@ -45,6 +45,28 @@ def test_inverse_gamma_ppf_matches_scipy(alpha, beta):
     ref = stats.invgamma.ppf(_QS, a=alpha, scale=beta)
     np.testing.assert_allclose(ours, ref, rtol=1e-6, atol=1e-8)
 
+
+@pytest.mark.contract
+def test_inverse_gamma_lower_tail():
+    q = np.array([1e-300, 1e-50, 1e-15])
+    law = InverseGamma(.5, 2.)
+    x = law.ppf(q)
+    np.testing.assert_allclose(x, stats.invgamma.ppf(q, .5, scale=2.), rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(law.cdf(x), q, rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+def test_inverse_gamma_large_quantile_derivative():
+    q = .99
+    law = InverseGamma(.01, 1.)
+    reference = stats.invgamma(.01)
+    x = reference.ppf(q)
+    np.testing.assert_allclose(law.ppf(q), x, rtol=1e-12)
+    for derivative in (jax.jacfwd, jax.jacrev):
+        actual = jax.jit(derivative(law.ppf))(q)
+        np.testing.assert_allclose(actual, np.exp(-reference.logpdf(x)), rtol=1e-12)
+
+
 @pytest.mark.parametrize("mu,lam", [(1.0, 1.0), (2.0, 3.0), (0.5, 2.0)])
 def test_inverse_gaussian_ppf_matches_scipy(mu, lam):
     ig = InverseGaussian(mu=mu, lam=lam)

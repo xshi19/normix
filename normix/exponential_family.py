@@ -55,13 +55,24 @@ def _check_backend(backend: str, *, name: str = "backend") -> None:
         raise ValueError(f"{name} must be 'jax' or 'cpu', got {backend!r}")
 
 
-def _check_expectation_domain(value, valid: jax.Array, message: str):
-    """Reject infeasible moments or unrepresentable solutions, including under tracing."""
+def _check_domain(value, valid: jax.Array, message: str):
+    """Reject invalid parameters, infeasible moments or unrepresentable solutions, including under tracing."""
     if isinstance(valid, jax.core.Tracer):
         return eqx.error_if(value, ~valid, message)
     if not valid:
         raise ValueError(message)
     return value
+
+
+def _positive_subnormal(rate):
+    """Inspect the IEEE representation before a floating-point comparison can flush a rate to zero."""
+    bits = rate.view(np.int64)
+    return (bits > 0) & (bits < (1 << np.finfo(rate.dtype).nmant))
+
+
+def _checked_rate(rate, xp=jnp):
+    rate = xp.asarray(rate, dtype=xp.float64)
+    return _check_domain(rate, ~xp.any(_positive_subnormal(rate)), "Positive subnormal rates are unsupported")
 
 
 def _normalize_sample_weight(
@@ -374,6 +385,12 @@ class ExponentialFamily(eqx.Module):
     def var(self) -> jax.Array:
         """Var[X]. Subclasses should override with analytical formulas."""
         raise NotImplementedError(f"{type(self).__name__}.var not implemented")
+
+    def _masked_moment(
+        self, moment: jax.Array, zero: jax.Array, order: int, *, variance: bool = False,
+    ) -> jax.Array:
+        """Keep finite moment derivatives when a mixture coefficient vanishes."""
+        return moment
 
     def std(self) -> jax.Array:
         r""":math:`\mathrm{Std}[X] = \sqrt{\mathrm{Var}[X]}`."""

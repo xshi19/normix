@@ -23,7 +23,7 @@ from jax import Array
 from normix.distributions.student_t import StudentT
 from normix.finance.risk import RiskMeasure
 from normix.mixtures.marginal import NormalMixture
-from normix.utils.constants import LOG_EPS, TORSION_SPECTRAL_FLOOR
+from normix.utils.constants import TORSION_SPECTRAL_FLOOR
 from normix.utils.quadrature import DiscreteMeasure
 
 
@@ -56,6 +56,30 @@ class Torsion(eqx.Module):
         """
 
 
+def _scale(x: Array) -> Array:
+    """Choose units for homogeneous arithmetic, with unit scale for the zero array."""
+    size = jax.lax.stop_gradient(jnp.max(jnp.abs(x)))
+    return jnp.where(size > 0, size, 1.)
+
+
+def _matrix_scale(H: Array) -> Array:
+    """Balance the largest and smallest nonzero entries before diagonalization."""
+    magnitude = jax.lax.stop_gradient(jnp.abs(H))
+    largest = jnp.max(magnitude)
+    smallest = jnp.min(jnp.where(magnitude > 0, magnitude, largest))
+    return jnp.where(largest > 0, jnp.sqrt(largest) * jnp.sqrt(smallest), 1.)
+
+
+def _binary_scale(size: Array) -> Array:
+    """Use a power of two so rescaling preserves cancellation in the quadratic form."""
+    mantissa, _ = jnp.frexp(size)
+    return size / (2 * mantissa)
+
+
+def _positive_root(x: Array) -> Array:
+    return jnp.where(x > 0, jnp.sqrt(jnp.where(x > 0, x, 1.)), 0.)
+
+
 class MinimumTorsion(Torsion):
     r"""Constrained minimum torsion (Meucci 2014): :math:`T = C^{-1/2}\operatorname{diag}(s)^{-1}`.
 
@@ -65,31 +89,59 @@ class MinimumTorsion(Torsion):
     """
 
     def decompose(self, H: Array) -> TorsionDecomposition:
+        scale = _matrix_scale(H)
+        H = H / scale
         H = 0.5 * (H + H.T)
         h = jnp.diag(H)
-        h_scale = jnp.maximum(jnp.max(h), LOG_EPS)
-        h = jnp.maximum(h, TORSION_SPECTRAL_FLOOR * h_scale)
+        h_scale = jnp.max(h)
+        h = jnp.maximum(h, TORSION_SPECTRAL_FLOOR * jnp.where(h_scale > 0, h_scale, 1.))
         s = jnp.sqrt(h)
         C = H / jnp.outer(s, s)
-        C = 0.5 * (C + C.T)
-        S, U = jnp.linalg.eigh(C)
-        S_scale = jnp.maximum(jnp.max(jnp.abs(S)), LOG_EPS)
-        valid = jnp.all(S >= -TORSION_SPECTRAL_FLOOR * S_scale)
-        S_psd = jnp.maximum(S, 0.0)
-        S_inv = jnp.maximum(
-            S_psd, TORSION_SPECTRAL_FLOOR * jnp.maximum(jnp.max(S_psd), LOG_EPS),
-        )
-        C_half = (U * jnp.sqrt(S_psd)) @ U.T
-        C_inv_half = (U * jax.lax.rsqrt(S_inv)) @ U.T
-        T = C_inv_half / s[None, :]
+        C = C.at[jnp.diag_indices(h.size)].set(jnp.diag(H) / h)
+        C_half, C_inv_half, S = self._correlation_roots(C)
+        valid = jnp.all(S >= -TORSION_SPECTRAL_FLOOR * jnp.max(jnp.abs(S)))
+        T = C_inv_half / (s * jnp.sqrt(scale))[None, :]
         T_inv_T = C_half * s[None, :]
+        lost = (jnp.diag(C) == 0.) & (jnp.diag(H) > 0.)
+        residual = jnp.diag(H) - jnp.sum(T_inv_T**2, axis=0)
+        T_inv_T += jnp.diag(jnp.where(lost, _positive_root(residual), 0.))
         return TorsionDecomposition(
             T=T,
-            T_inv_T=T_inv_T,
+            T_inv_T=T_inv_T * jnp.sqrt(scale),
             d=jnp.ones_like(h),
             eigenvalues=S,
             valid=valid,
         )
+
+    @staticmethod
+    def _correlation_roots(C):
+        r"""Differentiate the matrix root without differentiating eigenvectors at ties.
+
+        In the eigenbasis of :math:`C=R^2`, the root increment solves
+        :math:`R X + X R = dC - X^2`. Two substitutions give the exact
+        first and second derivatives on the positive definite cone.
+        The inverse uses the same expansion above the spectral cutoff.
+        """
+        base = jax.lax.stop_gradient(C)
+        S, U = jnp.linalg.eigh(base)
+        change = U.T @ (C - base) @ U
+        r = _positive_root(S)
+        denom = r[:, None] + r
+        denom = jnp.where(denom > 0, denom, jnp.inf)
+        linear = change / denom
+        delta = linear - (linear @ linear) / denom
+        root = U @ (jnp.diag(r) + delta) @ U.T
+
+        spectrum = S + jnp.diag(change)
+        largest = jnp.max(spectrum)
+        cutoff = TORSION_SPECTRAL_FLOOR * jnp.where(largest > 0, largest, 1.)
+        inv = jax.lax.rsqrt(jnp.maximum(S, cutoff))
+        correction = jnp.outer(inv, inv) * (linear @ (inv[:, None] * linear) - delta)
+        gap = S[:, None] - S
+        divided = (inv[:, None] - inv) / jnp.where(gap != 0, gap, 1.)
+        clipped = (S[:, None] <= cutoff) | (S <= cutoff)
+        inverse = U @ (jnp.diag(inv) + jnp.where(clipped, divided * change, correction)) @ U.T
+        return root, inverse, spectrum
 
 
 class PCATorsion(Torsion):
@@ -100,13 +152,18 @@ class PCATorsion(Torsion):
     """
 
     def decompose(self, H: Array) -> TorsionDecomposition:
+        scale = _matrix_scale(H)
+        H = H / scale
         H = 0.5 * (H + H.T)
         lam, E = jnp.linalg.eigh(H)
+        lam = jax.lax.cond(jnp.any(lam == 0.),
+                           lambda: jnp.where(lam == 0., jnp.sum(E * (H @ E), axis=0), lam),
+                           lambda: lam)
         # Ascending from eigh -> reverse to descending.
         lam = lam[::-1]
         E = E[:, ::-1]
-        scale = jnp.maximum(jnp.max(jnp.abs(lam)), LOG_EPS)
-        valid = jnp.all(lam >= -TORSION_SPECTRAL_FLOOR * scale)
+        valid = jnp.all(lam >= -TORSION_SPECTRAL_FLOOR * jnp.max(jnp.abs(lam)))
+        lam = lam * scale
         d = jnp.maximum(lam, 0.0)
         T = E.T
         return TorsionDecomposition(
@@ -141,26 +198,28 @@ class ENBResult(eqx.Module):
 def _enb_core(
     dec: TorsionDecomposition,
     w: Array,
+    weight_scale: Array,
     risk: Array,
-    *,
-    risk_positive: Array,
 ) -> ENBResult:
     r"""Shared ENB kernel from a torsion decomposition and weights."""
-    w = jnp.asarray(w, dtype=jnp.float64)
     v = dec.T_inv_T @ w
-    c = dec.d * v * v
+    root = _positive_root(dec.d) * v
+    scale = _scale(root)
+    c = (root / scale) ** 2
     total = jnp.sum(c)
-    p = c / jnp.maximum(total, LOG_EPS)
-    entropy = -jnp.sum(p * jnp.log(jnp.maximum(p, LOG_EPS)))
+    denom = jnp.where(total > 0, total, 1.)
+    risk = weight_scale * risk
+    p = c / denom
+    entropy = -jnp.sum(p * jnp.log(jnp.where(p > 0, p, 1.)))
     N = jnp.exp(entropy)
-    valid = dec.valid & risk_positive & (total > LOG_EPS)
+    valid = dec.valid & (risk > 0) & (total > 0)
     enb = jnp.where(valid, N, jnp.nan)
     p_out = jnp.where(valid, p, jnp.full_like(p, jnp.nan))
     return ENBResult(
         enb=enb,
         p=p_out,
         risk=risk,
-        v=v,
+        v=v * weight_scale,
         d=dec.d,
         T=dec.T,
         eigenvalues=dec.eigenvalues,
@@ -193,12 +252,12 @@ class VarianceENB(eqx.Module):
         """
         Sigma_X = jnp.asarray(Sigma_X, dtype=jnp.float64)
         w = jnp.asarray(w, dtype=jnp.float64)
+        scale = _binary_scale(_scale(w))
+        w = w / scale
         dec = self.torsion.decompose(Sigma_X)
-        # Scale-invariant p: diagonalizing Sigma_X (not 2 Sigma_X) is equivalent.
-        v = dec.T_inv_T @ w
-        total = jnp.sum(dec.d * v * v)
-        risk = jnp.sqrt(jnp.maximum(total, 0.0))
-        return _enb_core(dec, w, risk, risk_positive=total > LOG_EPS)
+        units = _binary_scale(_matrix_scale(Sigma_X))
+        risk = jnp.sqrt(units) * _positive_root(w @ (Sigma_X / units) @ w)
+        return _enb_core(dec, w, scale, risk)
 
 
 class GeneralizedENB(eqx.Module):
@@ -226,7 +285,9 @@ class GeneralizedENB(eqx.Module):
         quadrature for other mixtures. Supports ``vmap`` over weights.
         """
         w = jnp.asarray(w, dtype=jnp.float64)
+        scale = _scale(w)
+        w = w / scale
         r, g, H_r = self.risk.value_grad_hess_w(model, w, scenarios)
         H2 = 2.0 * jnp.outer(g, g) + 2.0 * r * H_r
         dec = self.torsion.decompose(H2)
-        return _enb_core(dec, w, r, risk_positive=r > 0.0)
+        return _enb_core(dec, w, scale, r)

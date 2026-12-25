@@ -17,7 +17,7 @@ import jax.numpy as jnp
 
 from normix.distributions.generalized_inverse_gaussian import GIG
 from normix.distributions.inverse_gaussian import InverseGaussian
-from normix.exponential_family import ExponentialFamily, _check_expectation_domain
+from normix.exponential_family import ExponentialFamily, _check_domain, _checked_rate
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
@@ -40,7 +40,7 @@ class JointNormalInverseGaussian(JointNormalMixture):
         object.__setattr__(self, 'gamma', jnp.asarray(gamma, dtype=jnp.float64))
         object.__setattr__(self, 'L_Sigma', jnp.asarray(L_Sigma, dtype=jnp.float64))
         object.__setattr__(self, 'mu_ig', jnp.asarray(mu_ig, dtype=jnp.float64))
-        object.__setattr__(self, 'lam', jnp.asarray(lam, dtype=jnp.float64))
+        object.__setattr__(self, 'lam', _checked_rate(lam))
 
     def subordinator(self) -> ExponentialFamily:
         return InverseGaussian(mu=self.mu_ig, lam=self.lam)
@@ -100,7 +100,7 @@ class JointNormalInverseGaussian(JointNormalMixture):
         mu, gamma, L_Sigma, theta_ig = cls._split_natural(theta)
         ig = InverseGaussian.from_natural(theta_ig)
         law = cls(mu=mu, gamma=gamma, L_Sigma=L_Sigma, mu_ig=ig.mu, lam=ig.lam)
-        return _check_expectation_domain(
+        return _check_domain(
             law, theta[0] == -1.5 - law.d / 2.,
             "JointNormalInverseGaussian.from_natural requires theta[0] = -3/2 - d/2",
         )

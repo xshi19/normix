@@ -24,7 +24,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from normix.exponential_family import _normalize_sample_weight, _weighted_mean
+from normix.exponential_family import _checked_rate, _normalize_sample_weight, _weighted_mean
 from normix.fitting.eta import (
     EStepResult, NormalMixtureEta, _combine_split, _finite_em_moment, _half_moments_exist,
     _moment_origin, _prior_location_moments, _unpack_gig_eta,
@@ -35,6 +35,13 @@ from normix.utils.rvs import QuantileTable, build_pinv_table
 
 if TYPE_CHECKING:
     from normix.fitting.em import EMResult
+
+
+def _mask_observations(X: jax.Array, sample_weight: jax.Array) -> jax.Array:
+    """Use a retained observation for discarded rows. The density can be singular at the center."""
+    X = jnp.asarray(X, dtype=jnp.float64)
+    active = sample_weight.reshape((-1,) + (1,) * (X.ndim - 1)) > 0
+    return jnp.where(active, X, X[jnp.argmax(sample_weight)])
 
 
 def _normal_mixture_mean(
@@ -55,7 +62,8 @@ def _normal_mixture_mean(
     E_Y = subordinator.mean()
     finite = jnp.isfinite(E_Y)
     _, half_y = _half_moments_exist(subordinator)
-    value = mu + gamma * jnp.where(finite, E_Y, 0.0)
+    mean = subordinator._masked_moment(jnp.where(finite, E_Y, 0.), gamma == 0, 1)
+    value = mu + gamma * mean
     return jnp.where(half_y & (finite | (gamma == 0)), value, jnp.inf)
 
 
@@ -74,14 +82,13 @@ def _normal_mixture_cov(
     """
     E_Y = subordinator.mean()
     Var_Y = subordinator.var()
-    gg = jnp.outer(gamma, gamma)
+    zero = (gamma[:, None] == 0) | (gamma[None, :] == 0)
     finite_mean = jnp.isfinite(E_Y)
     finite_var = jnp.isfinite(Var_Y)
-    scale = jnp.where(finite_mean, E_Y, 0.0) * Sigma
-    # γγᵀ is quadratic: at γ=0 the true derivative is 0. Zero-safe the
-    # product only when Var(Y) diverges.
-    drift = jnp.where(finite_var, Var_Y, 0.0) * gg
-    return jnp.where(finite_mean & (finite_var | (gg == 0.0)), scale + drift, jnp.inf)
+    scale = subordinator._masked_moment(jnp.where(finite_mean, E_Y, 0.), Sigma == 0, 1) * Sigma
+    variance = subordinator._masked_moment(jnp.where(finite_var, Var_Y, 0.), zero, 2, variance=True)
+    drift = variance * jnp.outer(gamma, gamma)
+    return jnp.where(finite_mean & (finite_var | zero), scale + drift, jnp.inf)
 
 
 def _normal_mixture_skew_kurt(
@@ -103,7 +110,9 @@ def _normal_mixture_skew_kurt(
     _, has_three_halves, has_two, has_three, has_four = finite
     symmetric = gamma == 0.0
 
-    m1, _, m2, m3, m4 = jnp.where(finite, moments, 0.0)
+    mean, _, second, third, fourth = jnp.where(finite, moments, 0.0)
+    m1, m2, m3, m4 = (subordinator._masked_moment(m, symmetric, k)
+                      for k, m in enumerate((mean, second, third, fourth), 1))
     var_y = jnp.where(has_two, m2 - m1 ** 2, 0.0)
     mu3_y = m3 - 3.0 * m1 * m2 + 2.0 * m1 ** 3
     mu4_y = m4 - 4.0 * m1 * m3 + 6.0 * m1 ** 2 * m2 - 3.0 * m1 ** 4
@@ -113,11 +122,12 @@ def _normal_mixture_skew_kurt(
     s2 = sigma_diag
     var_x = jnp.where(has_three, m1 * s2 + var_y * g ** 2, 1.0)
     mu3_x = g ** 3 * mu3_y + 3.0 * g * s2 * var_y
-    mu4_x = g ** 4 * mu4_y + 6.0 * g ** 2 * s2 * e_c2_y + 3.0 * s2 ** 2 * m2
-    symmetric_kurt = 3.0 * m2 / jnp.where(has_two, m1, 1.0) ** 2 - 3.0
+    mu4_x = g ** 4 * mu4_y + 6.0 * g ** 2 * s2 * e_c2_y + 3.0 * s2 ** 2 * second
+    symmetric_kurt = 3.0 * second / jnp.where(has_two, mean, 1.0) ** 2 - 3.0
     skew = jnp.where(has_three, mu3_x / var_x ** 1.5,
                      jnp.where(symmetric & has_three_halves, 0.0, jnp.inf))
-    kurt = jnp.where(has_four, mu4_x / var_x ** 2 - 3.0,
+    kurt_var = jnp.where(has_four, mean * s2 + var_y * g ** 2, 1.0)
+    kurt = jnp.where(has_four, mu4_x / kurt_var ** 2 - 3.0,
                      jnp.where(symmetric & has_two, symmetric_kurt, jnp.inf))
     return skew, kurt
 
@@ -153,8 +163,7 @@ class MarginalMixture(eqx.Module):
         X = jnp.asarray(X, dtype=jnp.float64)
         sample_weight = _normalize_sample_weight(sample_weight, X.shape[0])
         if sample_weight is not None:
-            mask = sample_weight.reshape((-1,) + (1,) * (X.ndim - 1)) > 0
-            X = jnp.where(mask, X, self.mu)
+            X = _mask_observations(X, sample_weight)
         return _weighted_mean(jax.vmap(self.log_prob)(X), sample_weight)
 
     def _conjugacy_psi_prior(self) -> jax.Array:
@@ -457,6 +466,8 @@ class _FullCovarianceMixture[JointT: _JointLocationScaleMixture](MarginalMixture
         if not updates:
             return self
 
+        for key in updates.keys() & {'a', 'b', 'beta', 'lam'}:
+            updates[key] = _checked_rate(updates[key])
         return self._replace_fields(**updates)
 
     def _replace_fields(self, **updates) -> Self:
@@ -659,7 +670,7 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
 
         sample_weight = _normalize_sample_weight(sample_weight, X.shape[0])
         if sample_weight is not None:
-            X = jnp.where(sample_weight[:, None] > 0, X, self.mu)
+            X = _mask_observations(X, sample_weight)
         sub_exp = self._e_step_subordinator(X, backend=backend)
         eta, log_lik = self._aggregate_eta(X, sub_exp, sample_weight)
         return EStepResult(eta=eta, log_lik=log_lik)
@@ -706,23 +717,76 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
         """Average per-observation expectations; conjugacy mean log-likelihood."""
 
         X = jnp.asarray(X, dtype=jnp.float64)
-        E_inv_Y = sub_exp['E_inv_Y']
-        origin = _moment_origin(self.mu, _weighted_mean(E_inv_Y, sample_weight))
-        X = X - origin
+        raw_inv = sub_exp['E_inv_Y']
+        active_inv = jnp.where(sample_weight > 0, raw_inv, 0.) if sample_weight is not None else raw_inv
+        needs_scaling = (
+            jnp.any(jnp.isinf(active_inv) | ((active_inv > 0) & ((active_inv < 1e-100) | (active_inv > 1e100))))
+            | jnp.any(jnp.abs(X) > 1e100)
+        )
+        if sample_weight is not None:
+            needs_scaling = needs_scaling | jnp.any(
+                (sample_weight > 0) & ((sample_weight < 1e-100) | (sample_weight > 1e100))
+            )
 
+        safe_inv = jnp.where(needs_scaling, 0., active_inv)
+        mean_inv = _weighted_mean(safe_inv, sample_weight)
+        origin = _moment_origin(self.mu, mean_inv)
+        centered = X - origin
         eta = NormalMixtureEta(
             origin=origin,
             E_log_Y=_weighted_mean(sub_exp['E_log_Y'], sample_weight),
-            E_inv_Y=_weighted_mean(E_inv_Y, sample_weight),
+            E_inv_Y=mean_inv,
             E_Y=_weighted_mean(sub_exp['E_Y'], sample_weight),
-            E_X=_weighted_mean(X, sample_weight),
-            E_X_inv_Y=_weighted_mean(X * E_inv_Y[:, None], sample_weight),
+            E_X=_weighted_mean(centered, sample_weight),
+            E_X_inv_Y=_weighted_mean(centered * safe_inv[:, None], sample_weight),
             E_XXT_inv_Y=(
-                jnp.einsum('ni,nj,n->ij', X, X, E_inv_Y) / X.shape[0]
+                jnp.einsum('ni,nj,n->ij', centered, centered, safe_inv) / centered.shape[0]
                 if sample_weight is None else
-                jnp.einsum('ni,nj,n->ij', X, X, sample_weight * E_inv_Y)
+                jnp.einsum('ni,nj,n->ij', centered, centered, sample_weight * safe_inv)
             ),
         )
+
+        def scaled_eta():
+            r"""Use :math:`b E[1/Y]=a E[Y]-2p` and column scaling when direct sums would overflow or underflow."""
+            E_inv_Y = jnp.where(sample_weight > 0, raw_inv, 0.) if sample_weight is not None else raw_inv
+            overflow = jnp.isinf(E_inv_Y)
+            _, _, z2, w2, _ = jax.vmap(self._joint._quad_forms)(X)
+            p, a, b = self._joint._floored_posterior_gig_params(z2, w2)
+            numerator = a * jnp.where(a > 0, sub_exp['E_Y'], 0.) - 2 * p
+            inv = jnp.where(overflow, numerator, E_inv_Y)
+            scale = jnp.where(overflow, b, 1.)
+            root = jnp.sqrt(jnp.where(inv == 0, 1., inv)) / jnp.sqrt(scale)
+            if sample_weight is None:
+                root = root / jnp.sqrt(X.shape[0])
+            else:
+                root = root * jnp.sqrt(jnp.where(sample_weight > 0, sample_weight, 1.))
+            root = jnp.where(inv == 0, 0., root)
+
+            def scale_columns(values):
+                """Scale small columns up before their products underflow in the sum."""
+                size = jax.lax.stop_gradient(jnp.max(jnp.abs(values), axis=0))
+                unit = jnp.where((size > 0) & (size < 1), size, 1.)
+                return values / unit, unit
+
+            column, unit = scale_columns(root)
+            s_mean_inv = ((column @ column) * unit) * unit
+            s_origin = _moment_origin(self.mu, s_mean_inv)
+            s_centered = X - s_origin
+            scaled, units = scale_columns(s_centered * root[:, None])
+            return NormalMixtureEta(
+                origin=s_origin,
+                E_log_Y=eta.E_log_Y,
+                E_inv_Y=s_mean_inv,
+                E_Y=eta.E_Y,
+                E_X=_weighted_mean(s_centered, sample_weight),
+                E_X_inv_Y=((scaled.T @ column) * unit) * units,
+                E_XXT_inv_Y=((scaled.T @ scaled) * units[:, None]) * units,
+            )
+
+        if isinstance(needs_scaling, jax.core.Tracer):
+            eta = jax.lax.cond(needs_scaling, scaled_eta, lambda: eta)
+        elif bool(needs_scaling):
+            eta = scaled_eta()
         log_lik = self._conjugacy_mean_log_lik(
             sub_exp['psi_post'], sub_exp['zw'],
             self.log_det_sigma(), self.d,
@@ -1043,7 +1107,7 @@ class _UnivariateNormalMixtureMixin(_UnivariateMixtureMixin):
         mean_y = jnp.where(gamma_mixing & jnp.isfinite(E_Y), E_Y, 0.)
         width = self._sigma_scalar * jnp.sqrt(jnp.maximum(y0, mean_y / (-2 * jnp.log(finfo.eps))))
         gamma_abs = jnp.abs(self._gamma_scalar)
-        scale = width + jnp.where(gamma_abs == 0, 0., gamma_abs * y0)
+        scale = width + gamma_abs * jnp.where(gamma_abs == 0, 0., y0)
         return build_pinv_table(log_kernel, anchor, scale=scale)
 
     def quantile_table(self) -> QuantileTable:

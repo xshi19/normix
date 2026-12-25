@@ -32,9 +32,9 @@ import jax
 import jax.numpy as jnp
 
 from normix.distributions.gamma import Gamma
-from normix.exponential_family import ExponentialFamily
+from normix.exponential_family import ExponentialFamily, _checked_rate
 from normix.utils.constants import SCENARIO_QUAD_NODES
-from normix.utils.gammainc import gammaincinv
+from normix.utils.gammainc import _log_gammaincinv
 from normix.utils.quadrature import DiscreteMeasure
 
 
@@ -46,7 +46,7 @@ class InverseGamma(ExponentialFamily):
 
     def __init__(self, alpha, beta):
         self.alpha = jnp.asarray(alpha, dtype=jnp.float64)
-        self.beta = jnp.asarray(beta, dtype=jnp.float64)
+        self.beta = _checked_rate(beta)
 
     @classmethod
     def _on_positive_support(cls) -> bool:
@@ -177,7 +177,7 @@ class InverseGamma(ExponentialFamily):
 
     def cdf(self, x: jax.Array) -> jax.Array:
         return self._cdf_on_positive_line(
-            x, lambda z: 1.0 - jax.scipy.special.gammainc(self.alpha, self.beta / z))
+            x, lambda z: jax.scipy.special.gammaincc(self.alpha, self.beta / z))
 
     def ppf(self, q: jax.Array) -> jax.Array:
         r"""Quantile function :math:`F^{-1}(q) = \beta / \mathrm{gammaincinv}(\alpha, 1-q)`.
@@ -185,7 +185,7 @@ class InverseGamma(ExponentialFamily):
         Follows from :math:`F(x) = 1 - P(\alpha, \beta/x) = q`.
         """
         q = jnp.asarray(q, dtype=jnp.float64)
-        return self.beta / gammaincinv(self.alpha, 1.0 - q)
+        return jnp.exp(jnp.log(self.beta) - _log_gammaincinv(self.alpha, q, upper=True))
 
     def rvs(self, n: int, seed: int = 42) -> jax.Array:
         r"""Sample *n* observations from :math:`\mathrm{InvGamma}(\alpha, \beta)` via JAX PRNG.

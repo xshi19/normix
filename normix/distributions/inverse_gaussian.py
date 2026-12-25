@@ -35,7 +35,7 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from normix.exponential_family import ExponentialFamily, _check_backend, _check_expectation_domain
+from normix.exponential_family import ExponentialFamily, _check_backend, _check_domain, _checked_rate
 from normix.utils.constants import SCENARIO_QUAD_NODES
 from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
@@ -49,7 +49,7 @@ class InverseGaussian(ExponentialFamily):
 
     def __init__(self, mu, lam):
         self.mu = jnp.asarray(mu, dtype=jnp.float64)
-        self.lam = jnp.asarray(lam, dtype=jnp.float64)
+        self.lam = _checked_rate(lam)
 
     @classmethod
     def _on_positive_support(cls) -> bool:
@@ -300,7 +300,7 @@ class InverseGaussian(ExponentialFamily):
             raise ValueError(message)
         valid, a, b = cls._rates(theta)
         law = cls(mu=jnp.sqrt(b) / jnp.sqrt(a), lam=b)
-        return _check_expectation_domain(law, valid & law._valid(), message)
+        return _check_domain(law, valid & law._valid(), message)
 
     def to_gig(self, *, boundary_eps: float = 0.0):
         r"""Exact embedding into the GIG family.
@@ -375,14 +375,14 @@ class InverseGaussian(ExponentialFamily):
         if eta.shape != (2,):
             raise ValueError(message)
         valid = jnp.all(jnp.isfinite(eta)) & (eta[0] > 0) & (eta[1] > 1.0 / eta[0])
-        law = cls._from_expectation_unchecked(_check_expectation_domain(eta, valid, message))
-        return _check_expectation_domain(
+        law = cls(*cls._params_from_expectation(_check_domain(eta, valid, message)))
+        return _check_domain(
             law, (law.lam > 0) & jnp.isfinite(law.lam),
             "InverseGaussian.from_expectation requires a finite positive shape",
         )
 
     @classmethod
-    def _from_expectation_unchecked(cls, eta: jax.Array) -> "InverseGaussian":
+    def _params_from_expectation(cls, eta: jax.Array) -> tuple[jax.Array, jax.Array]:
         r"""Center each fractional linear update at the supplied moments.
 
         The exact increments keep :math:`(\lambda/\mu)^2` together in the
@@ -395,4 +395,4 @@ class InverseGaussian(ExponentialFamily):
         ratio = lam / mu
         weight = 1.0 / (1.0 + ratio)
         lam = lam - (ratio * weight) * (ratio * d_mu) / (weight + d_mu / mu)
-        return cls(mu=eta[0], lam=lam / (1.0 + lam * d_inv))
+        return eta[0], lam / (1.0 + lam * d_inv)

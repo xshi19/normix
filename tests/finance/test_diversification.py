@@ -18,6 +18,7 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 
 from normix import NormalInverseGaussian, VarianceGamma
 from normix.finance import (
@@ -27,6 +28,7 @@ from normix.finance import (
     PCATorsion,
     VarianceENB,
 )
+from normix.utils.constants import TORSION_SPECTRAL_FLOOR
 
 
 def _isotropic_nig(d: int = 4):
@@ -74,6 +76,24 @@ def test_single_asset_enb_is_one():
     w = jnp.zeros(d).at[0].set(1.0)
     res = VarianceENB().evaluate(model, w)
     np.testing.assert_allclose(float(res.enb), 1.0, rtol=1e-10)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("rho", [0., .5])
+def test_minimum_torsion_repeated_eigenvalue_gradient(rho):
+    w = jnp.arange(1., 5.)
+    cov = (1 - rho) * jnp.eye(4) + rho * jnp.ones((4, 4))
+    direction = jnp.eye(4, k=1) + jnp.eye(4, k=-1)
+
+    def enb(x):
+        return VarianceENB().evaluate_covariance(cov + x * direction, w).enb
+
+    h = 1e-4
+    expected = (enb(h) - enb(-h)) / (2 * h)
+    for derivative in (jax.jacfwd, jax.grad):
+        np.testing.assert_allclose(derivative(enb)(0.), expected, rtol=1e-7)
+    curvature = (enb(h) - 2 * enb(0.) + enb(-h)) / h**2
+    np.testing.assert_allclose(jax.hessian(enb)(0.), curvature, rtol=1e-5)
 
 
 def test_symmetric_model_cvar_matches_variance():
@@ -145,6 +165,80 @@ def test_zero_weights_nan():
     model = _isotropic_nig(3)
     res = VarianceENB().evaluate(model, jnp.zeros(3))
     assert np.isnan(float(res.enb))
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("torsion", [MinimumTorsion(), PCATorsion()])
+@pytest.mark.parametrize("cov, w", [
+    (jnp.ones((3, 3)), jnp.array([1., -1., 0.])),
+    (jnp.array([[1., 5.], [5., 25.]]), jnp.array([5., -1.])),
+])
+def test_enb_null_portfolio(torsion, cov, w):
+    result = VarianceENB(torsion).evaluate_covariance(cov, w)
+    assert result.risk == 0.
+    assert np.isnan(result.enb)
+    assert np.isnan(result.p).all()
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("torsion", [MinimumTorsion(), PCATorsion()])
+@pytest.mark.parametrize("size", [1e155, 1e300])
+def test_enb_balanced_contributions(torsion, size):
+    cov = jnp.diag(jnp.array([1 / size, size]))
+    result = VarianceENB(torsion).evaluate_covariance(cov, jnp.array([size, 1.]))
+    np.testing.assert_allclose(result.p, [.5, .5], rtol=1e-12)
+    np.testing.assert_allclose(result.enb, 2., rtol=1e-12)
+    np.testing.assert_allclose(result.risk, np.sqrt(2 * size), rtol=1e-12)
+
+
+@pytest.mark.contract
+def test_generalized_enb_weight_scale():
+    model = _isotropic_nig(2)
+    measure = GeneralizedENB(CVaR(.05))
+    w = jnp.array([.25, .75])
+    reference = measure.evaluate(model, w)
+    for scale in (1e-200, 1e200):
+        result = measure.evaluate(model, scale * w)
+        np.testing.assert_allclose(result.p, reference.p, rtol=1e-12, equal_nan=False)
+        np.testing.assert_allclose(result.enb, reference.enb, rtol=1e-12, equal_nan=False)
+        np.testing.assert_allclose(result.risk, scale * reference.risk, rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+def test_minimum_torsion_relative_cutoff_derivative():
+    def contrast(rho):
+        T = MinimumTorsion().decompose(jnp.array([[1., rho], [rho, 1.]])).T
+        return T[0, 0] - T[0, 1]
+
+    rho = 1. - 1e-13
+    expected = -.5 / np.sqrt(TORSION_SPECTRAL_FLOOR) / (1. + rho)**1.5
+    for derivative in (jax.jacfwd, jax.jacrev):
+        np.testing.assert_allclose(jax.jit(derivative(contrast))(rho), expected, rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("torsion", [MinimumTorsion(), PCATorsion()])
+def test_enb_scale_invariance(torsion):
+    evaluate = VarianceENB(torsion).evaluate_covariance
+    cov = jnp.array([[2., .3], [.3, 1.]])
+    w = jnp.array([.25, .75])
+    ref = evaluate(cov, w)
+    gradient = jax.grad(lambda matrix, weights: evaluate(matrix, weights).enb, argnums=1)
+    for scale in (1e-200, 1e200):
+        for actual, factor in ((evaluate(scale * cov, w), np.sqrt(scale)),
+                               (evaluate(cov, scale * w), scale)):
+            np.testing.assert_allclose(actual.p, ref.p, rtol=1e-12, atol=0.)
+            np.testing.assert_allclose(actual.enb, ref.enb, rtol=1e-12)
+            np.testing.assert_allclose(actual.risk, factor * ref.risk, rtol=1e-12, atol=0.)
+        assert np.isnan(evaluate(scale * jnp.diag(jnp.array([1., -.1])), w).enb)
+        np.testing.assert_allclose(gradient(scale * cov, w), gradient(cov, w),
+                                   rtol=1e-12, atol=1e-14)
+    axis = jnp.array([1., 0.])
+    grad = gradient(jnp.diag(w), axis)
+    np.testing.assert_allclose(grad, 0., atol=1e-14)
+    assert np.isnan(evaluate(jnp.zeros_like(cov), w).enb)
+    huge = evaluate(1e308 * jnp.eye(2), jnp.ones(2))
+    np.testing.assert_allclose(huge.risk, np.sqrt(2.) * 1e154, rtol=1e-12)
 
 
 def test_indefinite_matrix_nan():
