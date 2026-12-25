@@ -344,11 +344,9 @@ def _site(path, scope, rule, expression):
 _GAMMA = "normix/distributions/gamma.py"
 _GH = "normix/distributions/generalized_hyperbolic.py"
 _GIG = "normix/distributions/generalized_inverse_gaussian.py"
-_ENB = "normix/finance/diversification.py"
 _SOLVERS = "normix/fitting/solvers.py"
 _FACTOR = "normix/mixtures/factor.py"
 _JOINT = "normix/mixtures/joint.py"
-_GAMMAINC = "normix/utils/gammainc.py"
 _BESSEL = "normix/utils/bessel.py"
 _STUDENT = "normix/distributions/student_t.py"
 
@@ -400,24 +398,9 @@ PERMITTED_FLOORS = {
           "jnp.maximum(b_post, B_POST_FLOOR)"): ("model", "E12"),
     _site(_JOINT, "JointNormalMixture._mstep_normal_params", "NF003",
           "jnp.maximum(jnp.abs(D), SAFE_DENOMINATOR)"): ("solver", "M-step denominator"),
-    _site(_GAMMAINC, "gammaincinv", "NF003",
-          "jnp.clip(q_b, 1e-300, 1.0 - 1e-300)"): ("solver", "quantile seed probability"),
-    _site(_GAMMAINC, "gammaincinv", "NF003", "jnp.maximum(x0, LOG_EPS)"): ("solver", "quantile seed"),
 }
 
-LEGACY_FLOORS = Counter([
-    _site(_ENB, "MinimumTorsion.decompose", "NF003", "jnp.maximum(jnp.max(h), LOG_EPS)"),
-    _site(_ENB, "MinimumTorsion.decompose", "NF003", "jnp.maximum(jnp.max(jnp.abs(S)), LOG_EPS)"),
-    _site(_ENB, "MinimumTorsion.decompose", "NF003", "jnp.maximum(jnp.max(S_psd), LOG_EPS)"),
-    _site(_ENB, "PCATorsion.decompose", "NF003", "jnp.maximum(jnp.max(jnp.abs(lam)), LOG_EPS)"),
-    _site(_ENB, "_enb_core", "NF003", "jnp.maximum(total, LOG_EPS)"),
-    _site(_ENB, "_enb_core", "NF003", "jnp.maximum(p, LOG_EPS)"),
-    _site(_ENB, "_enb_core", "NF006", "total > LOG_EPS"),
-    _site(_ENB, "VarianceENB.evaluate_covariance", "NF006", "total > LOG_EPS"),
-    _site(_FACTOR, "FactorNormalMixture._check_init_args", "NF003",
-          "jnp.maximum(jnp.asarray(D, dtype=jnp.float64), D_FLOOR)"),
-    _site(_GAMMAINC, "gammaincinv.body", "NF003", "jnp.maximum(x - f / jnp.exp(log_fp), LOG_EPS)"),
-])
+LEGACY_FLOORS = Counter()
 
 
 def _source_diagnostics(sources, scan, baseline, label, advice):

@@ -44,6 +44,80 @@ KEY = jax.random.PRNGKey(7)
 D = 3
 N = 200
 
+
+@pytest.mark.contract
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("weights", [None, jnp.array([1., 1., 2., 2.])], ids=["uniform", "weighted"])
+@pytest.mark.parametrize("b, observations, location, scatter", [
+    (1., [8e153, -8e153, 8e153, -8e153], 0., 4.),
+    (6.4e307, [1., 1., 1., 1.], 6.25e-308, 6.25e-308),
+], ids=["large-observations", "large-scale"])
+def test_small_posterior_reciprocal_mean(backend, weights, b, observations, location, scatter):
+    model = GeneralizedHyperbolic.from_classical(
+        mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1), p=-1.5, a=0., b=b)
+    X = jnp.array(observations)[:, None]
+    eta = model.e_step(X, backend=backend, sample_weight=weights).eta
+    np.testing.assert_allclose(eta.E_inv_Y, 6.25e-308, rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(eta.E_X_inv_Y, [location], rtol=0., atol=1e-12 * observations[0] * 6.25e-308)
+    np.testing.assert_allclose(eta.E_XXT_inv_Y, [[scatter]], rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_overflowing_posterior_products(backend):
+    t = np.finfo(float).tiny
+    model = GeneralizedHyperbolic.from_classical(
+        mu=jnp.zeros(2), gamma=jnp.zeros(2), sigma=jnp.eye(2), p=-5., a=0., b=t)
+    with np.errstate(over="ignore"):
+        eta = model.e_step(jnp.array([[-np.sqrt(t), 0.]]), backend=backend).eta
+    assert np.isposinf(eta.E_inv_Y)
+    np.testing.assert_allclose(eta.E_X_inv_Y, [-6 / np.sqrt(t), 0.], rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(eta.E_XXT_inv_Y, [[6., 0.], [0., 0.]], rtol=1e-12, atol=0.)
+    with np.errstate(over="ignore"):
+        weighted = model.e_step(jnp.array([[-np.sqrt(t), 0.], [0., 1.]]), backend=backend,
+                                sample_weight=jnp.array([1., 3.])).eta
+    np.testing.assert_allclose(weighted.E_inv_Y, 1.5 / t, rtol=1e-12)
+    np.testing.assert_allclose(weighted.E_X_inv_Y, [-1.5 / np.sqrt(t), 9.], rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(weighted.E_XXT_inv_Y, [[1.5, 0.], [0., 9.]], rtol=1e-12, atol=0.)
+    with np.errstate(over="ignore"):
+        mixed = model.e_step(jnp.array([[0., 0.], [2., 0.]]), backend=backend,
+                             sample_weight=jnp.array([t, 1.])).eta
+    np.testing.assert_allclose(mixed.E_inv_Y, 15., rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+def test_zero_weight_at_singular_posterior():
+    """A zero-weight row must not introduce an overflowing reciprocal moment at the center."""
+    model = GeneralizedHyperbolic.from_classical(
+        mu=jnp.zeros(1), gamma=jnp.zeros(1), sigma=jnp.eye(1),
+        p=-5., a=0., b=2 * np.finfo(float).tiny)
+    X = jnp.array([[1.], [0.]])
+    weights = jnp.array([1., 0.])
+    for backend in ("jax", "cpu"):
+        result = model.e_step(X, backend=backend, sample_weight=weights)
+        expected = model.e_step(X[:1], backend=backend)
+        for got, want in zip(jax.tree.leaves(result), jax.tree.leaves(expected), strict=True):
+            np.testing.assert_allclose(got, want, rtol=1e-12, atol=0., equal_nan=False)
+
+    def scatter(x):
+        return model.e_step(x, sample_weight=weights).eta.E_XXT_inv_Y[0, 0]
+
+    for derivative in (jax.jacfwd, jax.jacrev):
+        np.testing.assert_allclose(jax.jit(derivative(scatter))(X), 0., atol=1e-13)
+
+    centered = model.e_step(X[1:]).eta
+    assert np.isposinf(centered.E_inv_Y)
+    np.testing.assert_array_equal(centered.E_X_inv_Y, [0.])
+    np.testing.assert_array_equal(centered.E_XXT_inv_Y, [[0.]])
+
+    mixed = GeneralizedHyperbolic.from_classical(
+        mu=jnp.zeros(2), gamma=jnp.zeros(2), sigma=jnp.eye(2),
+        p=-5., a=0., b=2 * np.finfo(float).tiny)
+    eta = mixed.e_step(jnp.array([[1e-160, 0.]])).eta
+    np.testing.assert_array_equal(eta.E_X_inv_Y[1], 0.)
+    np.testing.assert_array_equal(eta.E_XXT_inv_Y[1], [0., 0.])
+
+
 def _make_data(key=KEY, n=N, d=D):
     return jax.random.normal(key, shape=(n, d), dtype=jnp.float64) * 0.5
 

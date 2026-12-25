@@ -31,7 +31,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from normix.exponential_family import ExponentialFamily, _check_backend, _check_expectation_domain
+from normix.exponential_family import ExponentialFamily, _check_backend, _check_domain, _checked_rate
 from normix.utils.constants import SCENARIO_QUAD_NODES
 from normix.utils.gammainc import gammaincinv
 from normix.utils.quadrature import DiscreteMeasure
@@ -45,7 +45,7 @@ class Gamma(ExponentialFamily):
 
     def __init__(self, alpha, beta):
         self.alpha = jnp.asarray(alpha, dtype=jnp.float64)
-        self.beta = jnp.asarray(beta, dtype=jnp.float64)
+        self.beta = _checked_rate(beta)
 
     @classmethod
     def _on_positive_support(cls) -> bool:
@@ -335,16 +335,17 @@ class Gamma(ExponentialFamily):
         """
         _check_backend(backend)
         eta = _reject_inadmissible_gamma_eta(jnp.asarray(eta, dtype=jnp.float64))
-        law = cls._from_expectation_unchecked(eta, backend)
+        alpha, beta = cls._params_from_expectation(eta, backend)
         if alpha_min is not None:
-            alpha = jnp.maximum(law.alpha, alpha_min)
-            law = cls(alpha, alpha / eta[1])
-        return _check_expectation_domain(
+            alpha = jnp.maximum(alpha, alpha_min)
+            beta = alpha / eta[1]
+        law = cls(alpha, beta)
+        return _check_domain(
             law, law._valid(), "Gamma.from_expectation requires finite positive shape and rate",
         )
 
     @classmethod
-    def _from_expectation_unchecked(cls, eta_target: jax.Array, backend: str = "jax") -> "Gamma":
+    def _params_from_expectation(cls, eta_target: jax.Array, backend: str = "jax") -> tuple[jax.Array, jax.Array]:
         r"""Solve in translated natural coordinates :math:`(\alpha,-\beta)`."""
         eta = jax.lax.stop_gradient(eta_target) if backend == "jax" else eta_target
         eta1, eta2 = eta[0], eta[1]
@@ -352,13 +353,13 @@ class Gamma(ExponentialFamily):
 
         if backend == "cpu":
             alpha = _newton_digamma_cpu(float(target))
-            return cls(alpha, alpha / eta2)
+            return alpha, alpha / eta2
         alpha = _newton_digamma(target)
         theta = cls._implicit_natural_params(
             eta_target, jnp.array([alpha, -alpha / eta2]),
             hessian_fn=lambda t: cls(t[0], -t[1]).fisher_information(),
         )
-        return cls(theta[0], -theta[1])
+        return theta[0], -theta[1]
 
     @staticmethod
     def _expected_log(alpha, beta, xp, digamma):
@@ -384,7 +385,7 @@ def _reject_inadmissible_gamma_eta(eta: jax.Array) -> jax.Array:
     if eta.shape != (2,):
         raise ValueError(message)
     valid = jnp.all(jnp.isfinite(eta)) & (eta[1] > 0) & (eta[0] < jnp.log(eta[1]))
-    return _check_expectation_domain(eta, valid, message)
+    return _check_domain(eta, valid, message)
 
 
 @jax.jit

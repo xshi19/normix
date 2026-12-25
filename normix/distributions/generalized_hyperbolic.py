@@ -34,7 +34,7 @@ import jax.numpy as jnp
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
 
 from normix.distributions.generalized_inverse_gaussian import GIG
-from normix.exponential_family import ExponentialFamily
+from normix.exponential_family import ExponentialFamily, _checked_rate
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
@@ -69,8 +69,8 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         object.__setattr__(self, 'gamma', jnp.asarray(gamma, dtype=jnp.float64))
         object.__setattr__(self, 'L_Sigma', jnp.asarray(L_Sigma, dtype=jnp.float64))
         object.__setattr__(self, 'p', jnp.asarray(p, dtype=jnp.float64))
-        object.__setattr__(self, 'a', jnp.asarray(a, dtype=jnp.float64))
-        object.__setattr__(self, 'b', jnp.asarray(b, dtype=jnp.float64))
+        object.__setattr__(self, 'a', _checked_rate(a))
+        object.__setattr__(self, 'b', _checked_rate(b))
 
     # ------------------------------------------------------------------
     # JointNormalMixture abstract methods

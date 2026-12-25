@@ -42,6 +42,71 @@ def test_gammaincinv_vmap_and_jit():
     np.testing.assert_allclose(ours, ref, rtol=1e-8, atol=1e-10)
 
 
+@pytest.mark.contract
+def test_gammaincinv_tails():
+    a = np.array([.01, .1, .5, 1., 2., 10., 100., 1000.])[:, None]
+    q = np.array([np.finfo(float).tiny, 1e-300, 1e-50, 1e-12, .1, .5, .9, 1 - 1e-12, np.nextafter(1., 0.)])
+    ref = special.gammaincinv(a, q)
+    np.testing.assert_allclose(gammaincinv(a, q), ref, rtol=1e-12, atol=0.)
+    np.testing.assert_allclose(gammaincinv(a, q, upper=True), special.gammainccinv(a, q),
+                               rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("upper", [False, True])
+def test_gammaincinv_tiny_shape(upper):
+    a = 1e-16
+    q = 1e-16 if upper else np.nextafter(1., 0.)
+    expected = special.gammainccinv(a, q) if upper else special.gammaincinv(a, q)
+    np.testing.assert_allclose(gammaincinv(a, q, upper=upper), expected, rtol=1e-12)
+
+
+@pytest.mark.contract
+def test_gammaincinv_series_limits():
+    a = np.array([1e-16, .125, 1.])
+    a = np.concatenate([np.nextafter(a, 0.), a, np.nextafter(a, np.inf)])
+    q = special.gammaincc(a, 1.)
+    q = np.stack([np.nextafter(q, 0.), q, np.nextafter(q, 1.)])
+    np.testing.assert_allclose(gammaincinv(a, q, upper=True), special.gammainccinv(a, q), rtol=1e-12)
+    tiny = np.finfo(float).tiny
+    a = np.array([tiny, tiny, 1e-305])
+    q = np.array([tiny, 5 * tiny, tiny])
+    np.testing.assert_allclose(gammaincinv(a, q, upper=True), special.gammainccinv(a, q), rtol=1e-12)
+    assert gammaincinv(tiny, tiny) == 0.
+
+
+@pytest.mark.contract
+def test_gammaincinv_exhausted_iterations():
+    assert np.isnan(gammaincinv(.25, .8, max_iter=0))
+
+
+@pytest.mark.contract
+def test_gammaincinv_tail_derivatives():
+    a = np.array([.1, .5, 1., 10., 1000.])
+    q = np.array([1e-20, 1e-90, 1e-300, np.nextafter(1., 0.), 1e-100])
+    x = special.gammaincinv(a, q)
+    dq = np.exp(special.gammaln(a) + x - (a - 1) * np.log(x))
+    h = a * 1e-5
+
+    def slope(step):
+        return (special.gammaincinv(a + step, q) - special.gammaincinv(a - step, q)) / (2 * step)
+
+    da = (4 * slope(h / 2) - slope(h)) / 3
+    for derivative in (jax.jacfwd, jax.jacrev):
+        actual = jax.jit(jax.vmap(derivative(gammaincinv, (0, 1))))(a, q)
+        np.testing.assert_allclose(actual[0], da, rtol=1e-8, atol=0.)
+        np.testing.assert_allclose(actual[1], dq, rtol=1e-11, atol=0.)
+
+
+@pytest.mark.contract
+def test_gammaincinv_median_derivatives():
+    """The exponential quantile has the same derivatives on either side of the tail switch."""
+    q = np.array([np.nextafter(.5, 0.), .5, np.nextafter(.5, 1.)])
+    quantile = lambda p: gammaincinv(1., p)
+    for order, fn in enumerate((jax.grad(quantile), jax.hessian(quantile)), 1):
+        np.testing.assert_allclose(jax.jit(jax.vmap(fn))(q), (1. - q) ** -order, rtol=1e-13)
+
+
 # ---------------------------------------------------------------------------
 # build_pinv_table / rvs_pinv
 # ---------------------------------------------------------------------------

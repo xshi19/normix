@@ -15,7 +15,7 @@ import jax
 import jax.numpy as jnp
 
 from normix.distributions.generalized_inverse_gaussian import GIG
-from normix.exponential_family import ExponentialFamily
+from normix.exponential_family import ExponentialFamily, _checked_rate
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
@@ -37,7 +37,7 @@ class JointVarianceGamma(JointNormalMixture):
         object.__setattr__(self, 'gamma', jnp.asarray(gamma, dtype=jnp.float64))
         object.__setattr__(self, 'L_Sigma', jnp.asarray(L_Sigma, dtype=jnp.float64))
         object.__setattr__(self, 'alpha', jnp.asarray(alpha, dtype=jnp.float64))
-        object.__setattr__(self, 'beta', jnp.asarray(beta, dtype=jnp.float64))
+        object.__setattr__(self, 'beta', _checked_rate(beta))
 
     def subordinator(self) -> ExponentialFamily:
         from normix.distributions.gamma import Gamma

@@ -11,7 +11,7 @@ from scipy.integrate import quad_vec
 from scipy.special import digamma, gammaln, kve, ndtr, polygamma
 
 from normix import (
-    GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture,
+    GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture, FactorVarianceGamma,
     Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
     JointNormalInverseGamma, JointVarianceGamma,
 )
@@ -754,8 +754,38 @@ def test_gig_supported_rates():
 
 @pytest.mark.contract
 @pytest.mark.boundary
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="PR 6: positive subnormal GIG rates must be rejected before face selection")
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_gig_smallest_normal_statistics(backend):
+    """At p=1/2 the reciprocal mean is sqrt(a/b) for every positive b."""
+    tiny = np.finfo(float).tiny
+    law = GIG(.5, 2., tiny)
+    expected = np.sqrt(2. / tiny)
+    np.testing.assert_allclose(law.expectation_params(backend)[1], expected, rtol=1e-12)
+    np.testing.assert_allclose(law.fisher_information(backend)[1, 2], -.5 * expected, rtol=1e-12)
+    face = GIG(.5, tiny, 0.)
+    np.testing.assert_allclose(face.expectation_params(backend)[2], 1. / tiny, rtol=1e-12)
+    with np.errstate(over="ignore"):
+        fisher = face.fisher_information(backend)
+    assert np.isposinf(fisher[2, 2])
+    np.testing.assert_allclose(fisher[0, 2], 2. / tiny, rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+def test_gig_unit_order_smallest_rate(backend):
+    tiny = np.finfo(float).tiny
+    law = GIG(1., tiny, 2.)
+    k0 = .5 * (np.log(2.) - np.log(tiny)) - np.euler_gamma
+    with np.errstate(over="ignore"):
+        eta = law.expectation_params(backend)
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose(eta[1], tiny * k0, rtol=1e-10, atol=0.)
+    np.testing.assert_allclose([fisher[1, 2], fisher[2, 1]], 1 - 2 * k0, rtol=1e-10)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 @pytest.mark.parametrize("backend", ["jax", "cpu"])
 def test_subnormal_rate_rejected(backend):
     """Pass an unmodified subnormal to the batch API on each backend."""
@@ -770,8 +800,20 @@ def test_subnormal_rate_rejected(backend):
 
 @pytest.mark.contract
 @pytest.mark.boundary
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="PR 6: GIG constructors must reject positive subnormal rates")
+def test_subnormal_mapped_cpu_batch():
+    def moments(b):
+        return GIG.expectation_params_batch(3., 2., b, backend="cpu")
+
+    with jax.default_device(jax.devices("cpu")[0]):
+        batch = jax.jit(jax.vmap(moments))
+        valid = np.array([0., 1.])
+        np.testing.assert_allclose(batch(valid), moments(valid), rtol=1e-12, atol=1e-14)
+        with pytest.raises((ValueError, jax.errors.JaxRuntimeError), match="subnormal"):
+            batch(np.array([0., np.nextafter(0., 1.)])).block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 @pytest.mark.parametrize("traced", [False, True], ids=["eager", "jit"])
 def test_subnormal_constructor(traced):
     """Require the public constructor to reject rates just below the normal range."""
@@ -779,6 +821,69 @@ def test_subnormal_constructor(traced):
     construct = jax.jit(GIG) if traced else GIG
     with pytest.raises((ValueError, eqx.EquinoxRuntimeError, jax.errors.JaxRuntimeError)):
         jax.block_until_ready(construct(-3., rate, 1.))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("construct", [
+    lambda t: GIG(3., 1., t).b,
+    lambda t: Gamma(2., t).beta,
+    lambda t: InverseGamma(2., t).beta,
+    lambda t: InverseGaussian(1., t).lam,
+    lambda t: GIG.expectation_params_batch(3., 1., t),
+], ids=["gig-b", "gamma", "inverse-gamma", "inverse-gaussian", "batch-b"])
+def test_subnormal_mixed_batch(construct):
+    rates = np.array([1., np.nextafter(0., 1.), np.finfo(float).tiny])
+    with pytest.raises(ValueError, match="subnormal"):
+        construct(rates[1])
+    with pytest.raises(jax.errors.JaxRuntimeError, match="subnormal"):
+        jax.jit(jax.vmap(construct))(rates).block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_subnormal_natural_rates():
+    for sign in (-1., 1.):
+        theta = np.array([2., sign * np.nextafter(0., 1.), -1.])
+        for construct in (GIG.from_natural, jax.jit(GIG.from_natural)):
+            with pytest.raises((ValueError, eqx.EquinoxRuntimeError, jax.errors.JaxRuntimeError),
+                               match="GIG.from_natural"):
+                jax.block_until_ready(construct(theta))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_factor_constructor_diagonal():
+    def construct(D):
+        return FactorGeneralizedHyperbolic.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.zeros(2), F=jnp.ones((2, 1)), D=D, p=1., a=2., b=1.).D
+
+    tiny = np.finfo(float).tiny
+    for evaluate in (construct, jax.jit(construct)):
+        valid = np.array([tiny, D_FLOOR / 2])
+        np.testing.assert_array_equal(evaluate(valid), valid)
+        for bad in (0., -1., np.nan, np.inf, np.nextafter(tiny, 0.)):
+            with pytest.raises((ValueError, jax.errors.JaxRuntimeError), match="diagonal"):
+                evaluate(np.array([1., bad])).block_until_ready()
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("replace", [False, True])
+@pytest.mark.parametrize("diagonal", [[1., -1.], [1.]])
+def test_factor_diagonal_validation_at_mean(replace, diagonal):
+    def construct(D):
+        return FactorVarianceGamma.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.zeros(2), F=jnp.ones((2, 1)), D=D, alpha=2., beta=1.)
+
+    model = construct(jnp.ones(2))
+
+    def mean(D):
+        return (model.replace(D=D) if replace else construct(D)).mean()
+
+    for evaluate in (mean, jax.jit(mean)):
+        with pytest.raises((ValueError, jax.errors.JaxRuntimeError), match="diagonal"):
+            jax.block_until_ready(evaluate(jnp.array(diagonal)))
 
 
 @pytest.mark.contract
@@ -982,6 +1087,51 @@ def _gig_face_derivatives(p):
 def _gig_face_law(h, rate, normal, sign):
     """Use the same shape and rate coordinates for a Gamma law and its reciprocal."""
     return GIG(h, rate, normal) if sign > 0 else GIG(-h, normal, rate)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("sign", [1, -1], ids=["gamma", "inverse-gamma"])
+def test_gig_face_smallest_normal_moments(sign, backend):
+    tiny = np.finfo(float).tiny
+    i = 2 if sign > 0 else 1
+    law = _gig_face_law(tiny, 2., 0., sign)
+    with np.errstate(over="ignore"):
+        eta = law.expectation_params(backend)
+        fisher = law.fisher_information(backend)
+    np.testing.assert_array_equal([eta[i], fisher[i, i]], [tiny, tiny])
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("sign", [1, -1], ids=["gamma", "inverse-gamma"])
+def test_gig_face_large_shape_and_rate(sign, backend):
+    i = 2 if sign > 0 else 1
+    law = _gig_face_law(1e308, 1e308, 0., sign)
+    with np.errstate(over="ignore", invalid="ignore"):
+        eta = law.expectation_params(backend)
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose([eta[i], eta[3 - i], fisher[i, i]], [2., .5, 4e-308],
+                               rtol=1e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("sign", [1, -1], ids=["gamma", "inverse-gamma"])
+def test_gig_face_small_reciprocal_fisher(sign, backend):
+    tiny = np.finfo(float).tiny
+    i = 1 if sign > 0 else 2
+    law = _gig_face_law(2.25, 1.25 * np.sqrt(tiny), 0., sign)
+    with np.errstate(over="ignore"):
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose(fisher[i, i], tiny, rtol=1e-12, atol=0.)
+    law = _gig_face_law(1.625, tiny, 0., sign)
+    with np.errstate(over="ignore"):
+        fisher = law.fisher_information(backend)
+    np.testing.assert_allclose(fisher[0, i], -sign * 1.28 * tiny, rtol=1e-12, atol=0.)
 
 
 @pytest.mark.contract

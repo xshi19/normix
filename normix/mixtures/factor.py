@@ -42,7 +42,9 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from normix.exponential_family import ExponentialFamily, _normalize_sample_weight, _weighted_mean
+from normix.exponential_family import (
+    ExponentialFamily, _check_domain, _normalize_sample_weight, _weighted_mean,
+)
 from normix.fitting.eta import (
     EStepResult, FactorMixtureStats, _checked_normal_params, _half_moments_exist, _moment_origin,
     _unpack_gig_eta,
@@ -131,12 +133,15 @@ class FactorNormalMixture(MarginalMixture):
     def _check_init_args(
         mu: jax.Array, gamma: jax.Array, F: jax.Array, D: jax.Array,
     ) -> Tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
-        """Coerce ``(mu, gamma, F, D)`` to float64 and floor ``D`` for positivity."""
+        """Coerce ``(mu, gamma, F, D)`` to float64 and validate the residual diagonal."""
         mu = jnp.asarray(mu, dtype=jnp.float64)
         gamma = jnp.asarray(gamma, dtype=jnp.float64)
         F = jnp.asarray(F, dtype=jnp.float64)
-        D = jnp.maximum(jnp.asarray(D, dtype=jnp.float64), D_FLOOR)
-        return mu, gamma, F, D
+        D = jnp.asarray(D, dtype=jnp.float64)
+        if D.ndim != 1 or D.shape != mu.shape or D.shape != gamma.shape or D.shape != F.shape[:1]:
+            raise ValueError("D must have one diagonal entry per dimension")
+        valid = jnp.all(jnp.isfinite(D) & (D >= jnp.finfo(D.dtype).tiny))
+        return _check_domain((mu, gamma, F, D), valid, "D must have finite, positive normal diagonal entries")
 
     # ------------------------------------------------------------------
     # Woodbury helpers (Σ = F Fᵀ + diag(D), all in O(d r² + r³))
@@ -790,12 +795,10 @@ class FactorNormalMixture(MarginalMixture):
                 f"unknown field(s) {sorted(unknown)} for "
                 f"{type(self).__name__}; valid keys are "
                 f"{sorted(self._NORMAL_KEYS)}")
+        model = self._with_subordinator(updates.pop('subordinator')) if 'subordinator' in updates else self
         if not updates:
-            return self
-        field_names = tuple(
-            '_subordinator' if k == 'subordinator' else k for k in updates)
-        new_values = tuple(updates[k] for k in updates)
-        return eqx.tree_at(
-            lambda m: tuple(getattr(m, k) for k in field_names),
-            self, new_values,
-        )
+            return model
+        params = self._check_init_args(
+            updates.get('mu', self.mu), updates.get('gamma', self.gamma),
+            updates.get('F', self.F), updates.get('D', self.D))
+        return model._replace_factor_params(*params)
