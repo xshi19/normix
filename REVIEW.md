@@ -36,6 +36,8 @@ Finite output can hide a shared bug or a skipped marker. In Docs, external links
 
 Under `jit`, tracing skips the empty and nonfinite sample check in `fit`, so validate samples first. Traced weights keep runtime validation.
 
+The pull request lists the values, assumptions, and design choices the change relies on that the task did not specify. If there are none, say so.
+
 ## What to ignore
 
 Enforce Ruff, `L_Sigma`, and public return annotations. Ignore personal names and unforced refactors.
