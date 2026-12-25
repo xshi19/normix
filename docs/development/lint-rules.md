@@ -27,6 +27,7 @@ tests.
 | S112 (silent retry) | A broad handler containing only `continue` can skip every start after a programming error. | `except Exception: continue` | In the multistart loop, retry on `SolverDidNotConverge` or `ValueError`. Other errors reach the caller. |
 | NPY (NumPy APIs) | Legacy random calls use shared state. Reseeding it in a test can change the samples another test sees. | `np.random.seed(42)` followed by `np.random.gamma(3.0)` | `rng = np.random.default_rng(42)` followed by `rng.gamma(3.0)` gives the test its own repeatable draws. |
 | TID251 (banned API) | A direct SciPy Bessel import in the package bypasses the shared numerical implementation. | `from scipy.special import kve` in a distribution | Import `log_kv` or `log_kv_moments` from `normix.utils.bessel`. Tests may use SciPy for comparison. |
+| TID251 (retired floors) | Importing `LOG_EPS` or `TINY` can reintroduce a generic floor. | `from normix.utils import LOG_EPS` in the package | Preserve mathematical inputs. The compatibility export `normix.utils.LOG_EPS` emits a `DeprecationWarning` on access. |
 | RUF100 (unused suppression) | A `noqa` comment tells Ruff to ignore a warning. A leftover suppression makes the reader look for an exception that no longer exists. | `return value  # noqa: F401` | `return value` |
 
 The F checks would have flagged four unused imports removed from the joint
@@ -117,14 +118,14 @@ Both backends can agree on the wrong value.
 
 | Rule | Finding |
 |---|---|
-| NF001 | Select `TINY` or `LOG_EPS` in a conditional expression or opposite assignment branches. |
+| NF001 | Select between two epsilon guards in a conditional expression or opposite assignment branches. |
 | NF002 | Declare a `floor` parameter, pass `floor=` or pass a generic epsilon directly to a function. |
 | NF003 | Clamp with `maximum`, `minimum`, `clip`, `max` or `min` using a protected bound or its alias. |
 | NF004 | Add a generic epsilon on either side of `+`, including inside a logarithm or denominator. |
 | NF005 | Test a parameter for zero or nonpositivity and floor it in the same scope. This takes precedence over NF003. |
 | NF006 | Compare with a generic epsilon, for example `total > LOG_EPS`, which excludes small positive totals. |
 
-Generic epsilons include the literals `1e-30` and `1e-300`.
+The checker tracks the retired names `LOG_EPS` and `TINY`, the literals `1e-30` and `1e-300`, and the solver guard `SOLVER_LOG_MIN`.
 The protected bounds also include `GIG_CLAMP_LO`, `GIG_CLAMP_HI`, `THETA_FLOOR`,
 `B_POST_FLOOR`, `SAFE_DENOMINATOR` and `D_FLOOR`. Update the checker when renaming a safeguard.
 Use a valid dummy such as `1.0` only for a discarded branch. Test the selected value and derivative.
@@ -133,11 +134,10 @@ The baseline in `tests/test_lint_contracts.py` matches the relative path, qualif
 rule and normalized expression. It counts occurrences. Moving an expression to a different line is harmless.
 Copying it, moving it to another function or leaving a stale entry fails the check.
 
-- `PERMITTED_FLOORS` freezes reviewed solver, model and dummy exceptions with a reason or decision.
-  Each model exception needs a named policy and a behavioral test.
-  For example, E12 permits the posterior floor only for a zero prior scale.
-- `LEGACY_FLOORS` can only shrink. Remove the matching entry with each repair.
-  Add an independent regression test. Never exempt a whole file or function.
+`PERMITTED_FLOORS` lists the only exceptions. Each solver, model or dummy guard needs a reason or decision.
+Each model exception needs a named policy and a behavioral test.
+For example, E12 permits the posterior floor only for a zero prior scale.
+Never exempt a whole file or function.
 
 Syntax alone cannot establish that a limit or derivative is accurate.
 Use `tests/contracts/boundary.py` for approach grids, exact endpoints and independent references.

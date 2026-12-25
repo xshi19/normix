@@ -16,7 +16,7 @@ from normix.utils.bessel import (
 )
 from normix.utils.constants import (
     BESSEL_PANEL_FLOOR, BESSEL_QUAD_LOG_DROP, BESSEL_WINDOW_HI_MAX,
-    BESSEL_WINDOW_ITERS, BESSEL_WINDOW_TILT, LOG_EPS,
+    BESSEL_WINDOW_ITERS, BESSEL_WINDOW_TILT,
 )
 
 _REF_PATH = Path(__file__).resolve().parent / "data" / "bessel_reference.json"
@@ -312,7 +312,7 @@ def test_log_kv_tiny_z_no_clip(backend):
     got = _as_float(log_kv_moments(1.0, 1e-50, backend=backend).log_k)
     assert abs(got - 115.12925465) < 1e-8
     assert got > 110.0
-    assert abs(got - math.log(1.0 / LOG_EPS)) > 1.0
+    assert abs(got - math.log(1.0 / 1e-30)) > 1.0
 
 
 @pytest.mark.contract

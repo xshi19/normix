@@ -43,7 +43,7 @@ normix/                     # JAX implementation
 └── utils/
     ├── bessel.py            # log_kv, log_kv_moments (one kernel, jax|cpu)
     ├── quadrature.py        # DiscreteMeasure: positive nodes, log probabilities, source tail index
-    ├── constants.py         # LOG_EPS, TINY, GIG_DEGEN_THRESHOLD, BESSEL_QUAD_*, ...
+    ├── constants.py         # SOLVER_LOG_MIN, GIG_DEGEN_THRESHOLD, BESSEL_QUAD_*, ...
     ├── gammainc.py          # gammaincinv (JAX equivalent of scipy.special.gammaincinv)
     ├── rvs.py               # Generic RVS: QuantileTable, build_pinv_table, rvs_pinv
     ├── plotting.py          # notebook plotting helpers (golden-ratio figures)
@@ -266,8 +266,7 @@ from there. Never define magic numbers locally in distribution files.
 
 | Constant | Value | Purpose |
 |---|---|---|
-| `LOG_EPS` | `1e-30` | Floor for JAX log-space clamping |
-| `TINY` | `1e-300` | Floor for numpy-side log |
+| `SOLVER_LOG_MIN` | `1e-30` | Lower bound for solver coordinate transforms and initial damping |
 | `GIG_DEGEN_THRESHOLD` | `1e-10` | Double the quadrature nodes for GIG statistics below this $\sqrt{ab}$ |
 | `GIG_PINV_NODES` | `131072` | Knots for GIG CDF, PPF and inverse sampling |
 | `HESSIAN_DAMPING` | `1e-6` | Relative Tikhonov coefficient: Newton uses $H+\lambda(\mathrm{tr}\,H/n)I$ |

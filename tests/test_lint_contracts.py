@@ -40,6 +40,19 @@ def test_bessel_import_policy(api):
             assert "TID251" in result.stdout and f"scipy.special.{api}" in result.stdout
 
 
+@pytest.mark.parametrize(("module", "name"), [
+    ("normix.utils.constants", "LOG_EPS"),
+    ("normix.utils.constants", "TINY"),
+    ("normix.utils", "LOG_EPS"),
+])
+def test_retired_floor_imports(module, name):
+    """Reject production imports even through the deprecated public export."""
+    source = f"from {module} import {name} as guard\nvalue = guard\n"
+    result = _ruff("--stdin-filename", "normix/example.py", "-", source=source)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "TID251" in result.stdout and f"{module}.{name}" in result.stdout
+
+
 def _bind_import(node, names):
     if isinstance(node, ast.Import):
         for alias in node.names:
@@ -203,7 +216,7 @@ def _multistart_loop(f, eta, starts, *, grad_fn, hess_fn):
     assert bool(_missing_callbacks(ast.parse(source))) == bad
 
 
-_EPS = {"LOG_EPS", "TINY"}
+_EPS = {"LOG_EPS", "TINY", "SOLVER_LOG_MIN"}
 _BOUNDS = _EPS | {"GIG_CLAMP_LO", "GIG_CLAMP_HI", "THETA_FLOOR",
                   "B_POST_FLOOR", "SAFE_DENOMINATOR", "D_FLOOR"}
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
@@ -293,8 +306,11 @@ def _floor_sites(tree):
             return _floor_name(expr, names)
 
         def split(expr):
-            """Identify selection between the two generic epsilons."""
-            return isinstance(expr, ast.IfExp) and {key(expr.body), key(expr.orelse)} == _EPS
+            """Identify selection between two distinct epsilon guards."""
+            if not isinstance(expr, ast.IfExp):
+                return False
+            choices = {key(expr.body), key(expr.orelse)}
+            return len(choices) == 2 and choices <= _EPS
 
         for node in nodes:
             rule = None
@@ -375,15 +391,15 @@ PERMITTED_FLOORS = {
     _site(_GIG, "GeneralizedInverseGaussian._initial_guesses", "NF003",
           "jnp.minimum(seeds[:, 1:], THETA_FLOOR)"): ("solver", "GIG multistart seeds"),
     _site(_SOLVERS, "_reparam_coeffs", "NF003",
-          "jnp.maximum(hi_safe - lo_safe, LOG_EPS)"): ("solver", "bound span"),
+          "jnp.maximum(hi_safe - lo_safe, SOLVER_LOG_MIN)"): ("solver", "bound span"),
     _site(_SOLVERS, "_setup_reparam.to_phi", "NF003",
-          "jnp.clip((theta - lo_safe) / span, LOG_EPS, 1.0 - LOG_EPS)"): ("solver", "logit initialization"),
+          "jnp.clip((theta - lo_safe) / span, SOLVER_LOG_MIN, 1.0 - SOLVER_LOG_MIN)"): ("solver", "logit initialization"),
     _site(_SOLVERS, "_setup_reparam.to_phi", "NF003",
-          "jnp.maximum(-theta, LOG_EPS)"): ("solver", "negative exponential initialization"),
+          "jnp.maximum(-theta, SOLVER_LOG_MIN)"): ("solver", "negative exponential initialization"),
     _site(_SOLVERS, "_setup_reparam.to_phi", "NF003",
-          "jnp.maximum(theta, LOG_EPS)"): ("solver", "positive exponential initialization"),
+          "jnp.maximum(theta, SOLVER_LOG_MIN)"): ("solver", "positive exponential initialization"),
     _site(_SOLVERS, "_jax_newton_raw._lm_step", "NF003",
-          "jnp.maximum(jnp.max(jnp.abs(g)), LOG_EPS)"): ("solver", "initial damping"),
+          "jnp.maximum(jnp.max(jnp.abs(g)), SOLVER_LOG_MIN)"): ("solver", "initial damping"),
     _site(_FACTOR, "FactorNormalMixture._floored_posterior_gig_params", "NF003",
           "jnp.maximum(b_post, B_POST_FLOOR)"): ("model", "E12"),
     _site(_FACTOR, "FactorNormalMixture._mstep_factor_params", "NF003",
@@ -400,8 +416,6 @@ PERMITTED_FLOORS = {
           "jnp.maximum(jnp.abs(D), SAFE_DENOMINATOR)"): ("solver", "M-step denominator"),
 }
 
-LEGACY_FLOORS = Counter()
-
 
 def _source_diagnostics(sources, scan, baseline, label, advice):
     """Consume one exception per occurrence and report both sides of a mismatch."""
@@ -417,19 +431,18 @@ def _source_diagnostics(sources, scan, baseline, label, advice):
         yield f"{path}: {scope} {rule} stale {label} entry — remove {expression}"
 
 
-def _floor_diagnostics(sources, permitted, legacy):
+def _floor_diagnostics(sources, permitted):
     return _source_diagnostics(
-        sources, lambda path, tree: _floor_sites(tree), Counter(permitted.keys()) + legacy,
+        sources, lambda path, tree: _floor_sites(tree), Counter(permitted.keys()),
         "floor", "preserve the input or review a solver, model or discarded-branch guard",
     )
 
 
 def test_no_unreviewed_parameter_floors():
-    """Freeze reviewed safeguards and require removal of obsolete legacy entries."""
+    """Allow only reviewed safeguards and reject stale entries."""
     assert all(category in {"solver", "model", "dummy"} and reason
                for category, reason in PERMITTED_FLOORS.values())
-    assert LEGACY_FLOORS.keys().isdisjoint(PERMITTED_FLOORS)
-    findings = list(_floor_diagnostics(_production_sources(), PERMITTED_FLOORS, LEGACY_FLOORS))
+    findings = list(_floor_diagnostics(_production_sources(), PERMITTED_FLOORS))
     assert not findings, "\n".join(findings)
 
 
@@ -439,6 +452,7 @@ def test_no_unreviewed_parameter_floors():
      "xp.maximum(a, floor)", ["NF001", "NF003"]),
     ("guard = LOG_EPS\nif xp is np: guard = TINY", ["NF001"]),
     ("guard = TINY if xp is np else LOG_EPS\nxp.maximum(a, guard)", ["NF001", "NF003"]),
+    ("guard = TINY if xp is np else SOLVER_LOG_MIN", ["NF001"]),
     ("def kernel(a, floor): return xp.maximum(a, floor)", ["NF002", "NF003"]),
     ("kernel(a, floor=guard)", ["NF002"]),
     ("kernel(a, TINY)", ["NF002"]),
@@ -452,6 +466,9 @@ def test_no_unreviewed_parameter_floors():
     ("np.clip(x, 1e-300, 1.)", ["NF003"]),
     ("from numpy import clip as bound\nbound(x, 1e-300, 1.)", ["NF003"]),
     ("from normix.utils.constants import TINY as guard\nlower = guard\nmin(x, lower)", ["NF003"]),
+    ("from normix.utils.constants import SOLVER_LOG_MIN as guard\nmax(x, guard)", ["NF003"]),
+    ("jnp.log(x + SOLVER_LOG_MIN)", ["NF004"]),
+    ("total > SOLVER_LOG_MIN", ["NF006"]),
     ("bound = -THETA_FLOOR\nxp.minimum(x, bound)", ["NF003"]),
     ("total > LOG_EPS", ["NF006"]),
     ("1e-30 >= total", ["NF006"]),
@@ -494,12 +511,12 @@ class JointNormalMixture:
     assert PERMITTED_FLOORS[key] == ("model", "E12")
     reviewed = {key: PERMITTED_FLOORS[key]}
     sources = [(_JOINT, ast.parse(source))]
-    assert not list(_floor_diagnostics(sources, reviewed, Counter()))
-    assert len(list(_floor_diagnostics(sources * 2, reviewed, Counter()))) == 1
-    assert len(list(_floor_diagnostics([], reviewed, Counter()))) == 1
-    assert len(list(_floor_diagnostics([], {}, Counter([key])))) == 1
+    assert not list(_floor_diagnostics(sources, reviewed))
+    assert len(list(_floor_diagnostics(sources * 2, reviewed))) == 1
+    assert len(list(_floor_diagnostics([], reviewed))) == 1
+    assert len(list(_floor_diagnostics(sources, {}))) == 1
     for changed in (source.replace("b_post", "b_prior"), source.replace("_floored", "_other")):
-        findings = list(_floor_diagnostics([(_JOINT, ast.parse(changed))], reviewed, Counter()))
+        findings = list(_floor_diagnostics([(_JOINT, ast.parse(changed))], reviewed))
         assert len(findings) == 2
         assert "stale" in findings[1]
 

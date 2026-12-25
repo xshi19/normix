@@ -17,6 +17,7 @@ def test_import_normix_without_matplotlib():
     code = """
 import builtins
 import sys
+import warnings
 
 original_import = builtins.__import__
 
@@ -26,6 +27,7 @@ def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
     return original_import(name, globals, locals, fromlist, level)
 
 builtins.__import__ = guarded_import
+warnings.filterwarnings("error", message=".*LOG_EPS", category=DeprecationWarning)
 
 import normix
 
@@ -48,6 +50,22 @@ print("ok")
         check=False,
     )
     assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_log_eps_deprecation():
+    """The public export warns on import and attribute access throughout the cycle."""
+    import normix.utils
+
+    assert not hasattr(normix.utils.constants, "TINY")
+    assert not hasattr(normix.utils.constants, "LOG_EPS")
+    assert "LOG_EPS" in normix.utils.__all__
+    assert "LOG_EPS" in dir(normix.utils)
+    with pytest.warns(DeprecationWarning, match=r"normix\.utils\.LOG_EPS"):
+        from normix.utils import LOG_EPS
+    assert LOG_EPS == 1e-30
+    with pytest.warns(DeprecationWarning, match=r"normix\.utils\.LOG_EPS"):
+        assert normix.utils.LOG_EPS == LOG_EPS
+
 
 def test_plotting_exports_remain_available():
     """The public plotting re-exports remain available lazily."""

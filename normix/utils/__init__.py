@@ -5,10 +5,11 @@ Bessel functions in ``bessel``, shared constants in ``constants``,
 RVS generation in ``rvs``, plotting helpers in ``plotting``,
 validation/EM helpers in ``validation``.
 """
+import warnings
 from importlib import import_module
 
 from normix.utils.bessel import log_kv
-from normix.utils.constants import LOG_EPS
+from normix.utils.constants import SOLVER_LOG_MIN as _SOLVER_LOG_MIN
 from normix.utils.gammainc import gammaincinv
 from normix.utils.rvs import QuantileTable, build_pinv_table, rvs_pinv
 from normix.utils.validation import (
@@ -31,7 +32,14 @@ _PLOTTING_EXPORTS = {
 
 
 def __getattr__(name: str):
-    """Load plotting helpers lazily so matplotlib remains optional."""
+    """Warn on LOG_EPS access and load plotting helpers lazily so matplotlib remains optional."""
+    if name == "LOG_EPS":
+        warnings.warn(
+            "normix.utils.LOG_EPS is deprecated and will be removed in a future minor release.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return _SOLVER_LOG_MIN
     if name == "plotting":
         module = import_module("normix.utils.plotting")
         globals()[name] = module

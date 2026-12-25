@@ -8,6 +8,9 @@
 > Reported via: `docs/tutorials/core/02_gh_family_tour.md` (NInvG density plotted
 > up to `1e53`).
 
+This note records a superseded fix. The four marginals now use `GIG._mixture_log_partition_diff`,
+which evaluates exact faces without a generic floor.
+
 ## Problem
 
 `NormalInverseGamma.pdf` (and `VarianceGamma.pdf`) could be wrong by tens of
@@ -56,7 +59,7 @@ of nats, i.e. tens of orders of magnitude in the density.
 
 ### Why the naive fix ("just floor `sqrt_ab` too") is not quite enough
 
-`GeneralizedInverseGaussian._log_partition_from_theta` already floors the
+The old `GeneralizedInverseGaussian._log_partition_from_theta` floored the
 Bessel argument directly (`sqrt_ab_safe = jnp.maximum(sqrt_ab, LOG_EPS)`), but
 only to keep `jax.grad` finite on the *unselected* branch of a `jnp.where` — the
 selected value in the degenerate regime comes from an exact analytic
@@ -65,7 +68,7 @@ only `sqrt_ab` (not `a`/`b` individually) while leaving the ratio's `a`/`b`
 unfloored, the two terms would *still* use different effective floors and the
 bug would resurface in a different guise.
 
-## Fix
+## Historical fix
 
 Floor `a` and `b` **before** forming `sqrt(ab)`, using the same floored values
 in the ratio, so both terms are functions of the identical floored inputs and
