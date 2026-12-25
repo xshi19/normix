@@ -163,12 +163,15 @@ class Gamma(ExponentialFamily):
         :meth:`~normix.exponential_family.ExponentialFamily.renyi`
         then has the correct sign through :math:`H_q = R(q)/(1-q)`.
         """
-        q = jnp.asarray(alpha, dtype=jnp.float64)
-        shape = jnp.where(self.alpha >= 0.5, 1.0 + q * (self.alpha - 1.0),
-                          q * self.alpha + (1.0 - q))
-        return self._log_density_power(q, shape)
+        return self._log_density_power(alpha, shift=1.)
 
-    def _log_density_power(self, q: jax.Array, shape: jax.Array) -> jax.Array:
+    def _log_density_power(self, q: jax.Array, *, shift: float) -> jax.Array:
+        q = jnp.asarray(q, dtype=jnp.float64)
+        near_one = (q >= 0.5) & (q <= 2.)
+        slope = jnp.where(near_one, self.alpha, self.alpha - shift)
+        offset = jnp.where(near_one, shift * (1. - q), shift)
+        # Keep the multiply-add together across eager, compiled and constant orders.
+        shape = jnp.polyval(jnp.stack(jnp.broadcast_arrays(slope, offset)), q, unroll=1)
         valid = (q > 0) & (shape > 0)
         powered = Gamma(jnp.where(valid, shape, 1.), jnp.where(valid, q, 1.) * self.beta)
         return jnp.where(valid, powered.log_partition() - q * self.log_partition(), jnp.inf)
@@ -179,8 +182,8 @@ class Gamma(ExponentialFamily):
         For :math:`0 < \alpha \le 1` the mode is zero by endpoint convention.
         """
         interior = self.alpha > 1.0
-        rate = jnp.where(interior, self.beta, 1.0)
-        return jnp.where(interior, (self.alpha - 1.0) / rate, 0.0)
+        root = jnp.sqrt(jnp.where(interior, self.beta, 1.0))
+        return jnp.where(interior, (self.alpha - 1.0) / root / root, 0.0)
 
     def cdf(self, x: jax.Array) -> jax.Array:
         return self._cdf_on_positive_line(

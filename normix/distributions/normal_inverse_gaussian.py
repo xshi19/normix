@@ -17,7 +17,7 @@ import jax.numpy as jnp
 
 from normix.distributions.generalized_inverse_gaussian import GIG
 from normix.distributions.inverse_gaussian import InverseGaussian
-from normix.exponential_family import ExponentialFamily
+from normix.exponential_family import ExponentialFamily, _check_expectation_domain
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
@@ -79,7 +79,7 @@ class JointNormalInverseGaussian(JointNormalMixture):
     def log_partition(self) -> jax.Array:
         """Use the stored mixing rates before adding the normal quadratic forms."""
         return (0.5 * self.log_det_sigma() + self._mu_Lambda_gamma()
-                + 0.5 * (jnp.log(2.0 * jnp.pi) - jnp.log(self.lam)) - self.lam / self.mu_ig)
+                + 0.5 * jnp.log(2.0 * jnp.pi) + self.subordinator().log_partition())
 
     @classmethod
     def from_classical(cls, *, mu, gamma, sigma, mu_ig, lam):
@@ -99,7 +99,11 @@ class JointNormalInverseGaussian(JointNormalMixture):
         """
         mu, gamma, L_Sigma, theta_ig = cls._split_natural(theta)
         ig = InverseGaussian.from_natural(theta_ig)
-        return cls(mu=mu, gamma=gamma, L_Sigma=L_Sigma, mu_ig=ig.mu, lam=ig.lam)
+        law = cls(mu=mu, gamma=gamma, L_Sigma=L_Sigma, mu_ig=ig.mu, lam=ig.lam)
+        return _check_expectation_domain(
+            law, theta[0] == -1.5 - law.d / 2.,
+            "JointNormalInverseGaussian.from_natural requires theta[0] = -3/2 - d/2",
+        )
 
     @classmethod
     def _split_natural(cls, theta: jax.Array):

@@ -63,7 +63,7 @@ class InverseGaussian(ExponentialFamily):
     def _rates(theta: jax.Array):
         """Use positive dummy rates only outside the natural domain."""
         a, b = -2.0 * theta[0], -2.0 * theta[1]
-        valid = (a > 0) & (b > 0) & jnp.isfinite(a) & jnp.isfinite(b)
+        valid = jnp.all(theta <= -jnp.finfo(jnp.float64).tiny) & jnp.isfinite(a) & jnp.isfinite(b)
         return valid, jnp.where(valid, a, 1.), jnp.where(valid, b, 1.)
 
     @classmethod
@@ -91,12 +91,22 @@ class InverseGaussian(ExponentialFamily):
         x = jnp.asarray(x, dtype=jnp.float64)
         on = (x > 0) & jnp.isfinite(x)
         y = jnp.where(on, x, self.mu)
-        z = self._over_mu(y - self.mu) * (jnp.sqrt(self.lam) / jnp.sqrt(y))
+        root_mu = jnp.sqrt(self.mu)
+        geometric_mean = jnp.sqrt(y) * root_mu
+        # Exact binary rescaling protects the difference and the squared denominator in AD.
+        root_tiny = jnp.sqrt(jnp.finfo(y.dtype).tiny)
+        small = jnp.sqrt(root_tiny)
+        scale = jnp.where(geometric_mean < small, 1. / root_tiny,
+                          jnp.where(geometric_mean > 1. / small, root_tiny, 1.))
+        centered = (scale * y - scale * self.mu) / (scale * geometric_mean)
+        # With constant parameters XLA can square the unscaled residual first.
+        z = jax.lax.optimization_barrier(centered * (jnp.sqrt(self.lam) / root_mu))
         density = self.log_base_measure(y) + 0.5 * jnp.log(self.lam) - 0.5 * z * z
         return jnp.where(self._valid(), jnp.where(on, density, -jnp.inf), jnp.nan)
 
     def natural_params(self) -> jax.Array:
-        return jnp.array([-0.5 * (self.lam / self.mu) / self.mu, -0.5 * self.lam])
+        root_a = self._over_mu(jnp.sqrt(self.lam))
+        return jnp.array([-0.5 * root_a * root_a, -0.5 * self.lam])
 
     @staticmethod
     def sufficient_statistics(x: jax.Array) -> jax.Array:

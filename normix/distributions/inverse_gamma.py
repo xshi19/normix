@@ -169,9 +169,7 @@ class InverseGamma(ExponentialFamily):
         :meth:`~normix.exponential_family.ExponentialFamily.renyi`
         then has the correct sign through :math:`H_q = R(q)/(1-q)`.
         """
-        q = jnp.asarray(alpha, dtype=jnp.float64)
-        shape = q * self.alpha + (q - 1.0)
-        return Gamma(self.alpha, self.beta)._log_density_power(q, shape)
+        return Gamma(self.alpha, self.beta)._log_density_power(alpha, shift=-1.)
 
     def mode(self) -> jax.Array:
         r"""Mode :math:`\beta / (\alpha + 1)` (closed form, valid for all :math:`\alpha > 0`)."""
