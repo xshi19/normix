@@ -477,6 +477,26 @@
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be &#39;jax&#39; or &#39;cpu&#39;, got </span><span class="si">{</span><span class="n">backend</span><span class="si">!r}</span><span class="s2">&quot;</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_domain</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">valid</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Reject invalid parameters, infeasible moments or unrepresentable solutions, including under tracing.&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">valid</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">Tracer</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">eqx</span><span class="o">.</span><span class="n">error_if</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="o">~</span><span class="n">valid</span><span class="p">,</span> <span class="n">message</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">valid</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">value</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_positive_subnormal</span><span class="p">(</span><span class="n">rate</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Inspect the IEEE representation before a floating-point comparison can flush a rate to zero.&quot;&quot;&quot;</span>
+    <span class="n">bits</span> <span class="o">=</span> <span class="n">rate</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">bits</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">bits</span> <span class="o">&lt;</span> <span class="p">(</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="n">np</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="n">rate</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">nmant</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_checked_rate</span><span class="p">(</span><span class="n">rate</span><span class="p">,</span> <span class="n">xp</span><span class="o">=</span><span class="n">jnp</span><span class="p">):</span>
+    <span class="n">rate</span> <span class="o">=</span> <span class="n">xp</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">rate</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">xp</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_check_domain</span><span class="p">(</span><span class="n">rate</span><span class="p">,</span> <span class="o">~</span><span class="n">xp</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">_positive_subnormal</span><span class="p">(</span><span class="n">rate</span><span class="p">)),</span> <span class="s2">&quot;Positive subnormal rates are unsupported&quot;</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_normalize_sample_weight</span><span class="p">(</span>
     <span class="n">sample_weight</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">],</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">]:</span>
@@ -672,7 +692,7 @@
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="bp">cls</span> <span class="o">=</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
         <span class="n">theta</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">natural_params</span><span class="p">()</span>
-        <span class="n">psi</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_log_partition_from_theta</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
+        <span class="n">psi</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">log_partition</span><span class="p">()</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">_interior</span><span class="p">(</span><span class="n">x_</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">(</span><span class="bp">cls</span><span class="o">.</span><span class="n">log_base_measure</span><span class="p">(</span><span class="n">x_</span><span class="p">)</span>
@@ -832,6 +852,12 @@
         <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">.var not implemented&quot;</span><span class="p">)</span></div>
 
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_masked_moment</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">moment</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">zero</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">order</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">variance</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Keep finite moment derivatives when a mixture coefficient vanishes.&quot;&quot;&quot;</span>
+        <span class="k">return</span> <span class="n">moment</span>
+
 <div class="viewcode-block" id="ExponentialFamily.std">
 <a class="viewcode-back" href="../../api/index.html#normix.exponential_family.ExponentialFamily.std">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">std</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
@@ -967,14 +993,21 @@
 
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_implicit_natural_params</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">eta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">theta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_implicit_natural_params</span><span class="p">(</span>
+        <span class="bp">cls</span><span class="p">,</span> <span class="n">eta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">theta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">hessian_fn</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Attach the interior inverse derivative :math:`H(\theta)^{-1}d\eta`.</span>
 
-<span class="sd">        ``theta`` is the result of a solve on stopped inputs. Diagonal</span>
+<span class="sd">        ``theta`` is the result of a solve on stopped inputs. For translated</span>
+<span class="sd">        natural coordinates, supply the Hessian in those coordinates so a</span>
+<span class="sd">        shift cannot round away a small shape. Diagonal</span>
 <span class="sd">        equilibration removes units before the positive-definiteness check</span>
 <span class="sd">        and Cholesky solve. Unidentifiable, nonfinite, or bound-active</span>
 <span class="sd">        solutions have NaN derivatives; no damping changes the inverse.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="n">hessian_fn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">hessian_fn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_hessian_log_partition</span>
+
         <span class="nd">@jax</span><span class="o">.</span><span class="n">custom_jvp</span>
         <span class="k">def</span><span class="w"> </span><span class="nf">inverse</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">solved</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">solved</span>
@@ -984,7 +1017,7 @@
             <span class="n">target</span><span class="p">,</span> <span class="n">solved</span> <span class="o">=</span> <span class="n">primals</span>
             <span class="n">d_eta</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">tangents</span>
             <span class="n">theta</span> <span class="o">=</span> <span class="n">inverse</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">solved</span><span class="p">)</span>
-            <span class="n">hessian</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_hessian_log_partition</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
+            <span class="n">hessian</span> <span class="o">=</span> <span class="n">hessian_fn</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
             <span class="n">diagonal</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">hessian</span><span class="p">)</span>
             <span class="n">valid</span> <span class="o">=</span> <span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">theta</span><span class="p">))</span> <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">hessian</span><span class="p">))</span>
                      <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">diagonal</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">))</span>

@@ -1018,22 +1018,22 @@ return variation along a reachable line.</p>
 <p>Pure-JAX inverse of the regularised incomplete gamma function.</p>
 <p>JAX exposes <a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.scipy.special.gammainc.html#jax.scipy.special.gammainc" title="(in JAX)"><code class="xref py py-func docutils literal notranslate"><span class="pre">jax.scipy.special.gammainc()</span></code></a> (the regularised lower
 incomplete gamma <span class="math notranslate nohighlight">\(P(a, x) = \gamma(a, x)/\Gamma(a)\)</span>) but does not
-ship its inverse.  <a class="reference internal" href="#normix.utils.gammainc.gammaincinv" title="normix.utils.gammainc.gammaincinv"><code class="xref py py-func docutils literal notranslate"><span class="pre">gammaincinv()</span></code></a> solves <span class="math notranslate nohighlight">\(P(a, x) = q\)</span> by
-Newton iteration with a Wilson–Hilferty starting guess — fully JIT- and
-vmap-compatible.  This is the JAX analogue of
-<code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.special.gammaincinv()</span></code>.</p>
+ship its inverse. <a class="reference internal" href="#normix.utils.gammainc.gammaincinv" title="normix.utils.gammainc.gammaincinv"><code class="xref py py-func docutils literal notranslate"><span class="pre">gammaincinv()</span></code></a> solves <span class="math notranslate nohighlight">\(P(a, x) = q\)</span> by
+Halley iteration in log coordinates, with JIT and vmap support.
+This is the JAX analogue of <code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.special.gammaincinv()</span></code>.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="normix.utils.gammainc.gammaincinv">
-<span class="sig-prename descclassname"><span class="pre">normix.utils.gammainc.</span></span><span class="sig-name descname"><span class="pre">gammaincinv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">q</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/utils/gammainc.html#gammaincinv"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.utils.gammainc.gammaincinv" title="Link to this definition">#</a></dt>
-<dd><p>Solve <span class="math notranslate nohighlight">\(P(a, x) = q\)</span> for <span class="math notranslate nohighlight">\(x\)</span> by Newton iteration.</p>
+<span class="sig-prename descclassname"><span class="pre">normix.utils.gammainc.</span></span><span class="sig-name descname"><span class="pre">gammaincinv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">q</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">upper</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/utils/gammainc.html#gammaincinv"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.utils.gammainc.gammaincinv" title="Link to this definition">#</a></dt>
+<dd><p>Solve <span class="math notranslate nohighlight">\(P(a, x) = q\)</span> for <span class="math notranslate nohighlight">\(x\)</span> by Halley iteration.</p>
 <p>JAX equivalent of <code class="xref py py-func docutils literal notranslate"><span class="pre">scipy.special.gammaincinv()</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>a</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>) – Shape parameter, <span class="math notranslate nohighlight">\(a &gt; 0\)</span>.</p></li>
-<li><p><strong>q</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>) – Probability, <span class="math notranslate nohighlight">\(q \in (0, 1)\)</span>.</p></li>
-<li><p><strong>max_iter</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Maximum Newton iterations (typically converges in &lt;10 steps).</p></li>
-<li><p><strong>tol</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Absolute residual tolerance on <span class="math notranslate nohighlight">\(|P(a, x) - q|\)</span>.</p></li>
+<li><p><strong>q</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>) – Probability, <span class="math notranslate nohighlight">\(q \in [0, 1]\)</span>.</p></li>
+<li><p><strong>max_iter</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Maximum iterations (typically converges in &lt;10 steps).</p></li>
+<li><p><strong>tol</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Residual tolerance on the log of the smaller tail probability.</p></li>
+<li><p><strong>upper</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Solve <span class="math notranslate nohighlight">\(Q(a, x) = 1-P(a, x) = q\)</span> for a supplied upper tail.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -1041,11 +1041,14 @@ vmap-compatible.  This is the JAX analogue of
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>Starts from the Wilson–Hilferty cube-root normal approximation and
-iterates <span class="math notranslate nohighlight">\(x \leftarrow x - (P(a, x) - q) / p(a, x)\)</span>, where
-<span class="math notranslate nohighlight">\(p(a, x) = x^{a-1} e^{-x} / \Gamma(a)\)</span> is the Gamma density.
-The density is evaluated in log space to avoid overflow for large
-<span class="math notranslate nohighlight">\(a\)</span>.</p>
+<p>The Wilson–Hilferty cube-root normal approximation supplies the
+central seed. Near zero, <span class="math notranslate nohighlight">\(P(a,x) \sim x^a/\Gamma(a+1)\)</span>.
+A final Halley step in log coordinates preserves probability
+curvature. The implicit Gamma quantile derivative gives the shape
+slope without dividing two underflowing derivatives. This supports
+first derivatives for <span class="math notranslate nohighlight">\(0&lt;q&lt;1\)</span> and representable positive roots.
+An unconverged solve returns NaN.
+The density <span class="math notranslate nohighlight">\(p(a,x)=x^{a-1}e^{-x}/\Gamma(a)\)</span> is evaluated in log space.</p>
 </dd></dl>
 
 </section>
