@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.2](https://github.com/xshi19/normix/compare/v0.5.1...v0.5.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **distributions:** repair analytical family boundaries and inversion (PR 5) ([#212](https://github.com/xshi19/normix/issues/212)) ([accf695](https://github.com/xshi19/normix/commit/accf6957f24fb1b752f624dab90f5bd9c191f591))
+* **gig:** unify GIG mode, CDF/PPF, and sampling boundaries (PR 4) ([#211](https://github.com/xshi19/normix/issues/211)) ([8e04076](https://github.com/xshi19/normix/commit/8e040768188c9893b98ca6838188ac9e4078483e))
+* **mixtures:** consistent moment existence (B1) and exact boundary conditional moments (B2) ([#204](https://github.com/xshi19/normix/issues/204)) ([888ef86](https://github.com/xshi19/normix/commit/888ef862581e04273f3b7c761bffca4c3509c0a8))
+* **mixtures:** preserve exact GH faces under rescaling (B3) ([#210](https://github.com/xshi19/normix/issues/210)) ([93d881e](https://github.com/xshi19/normix/commit/93d881efe2943b7e3c2aa0fa5f87a432612c5727))
+* **solvers:** guarded CPU Newton polish and cancellation-scaled Armijo ([#209](https://github.com/xshi19/normix/issues/209)) ([233d74b](https://github.com/xshi19/normix/commit/233d74b0bea419eb77fecf77d2a95bf942e1c414))
+
+
+### Documentation
+
+* **design:** migrate decision rows to MADR records and sync shared skills ([#207](https://github.com/xshi19/normix/issues/207)) ([ef8e6fa](https://github.com/xshi19/normix/commit/ef8e6fa41616e434f258ffb0346ca4acd1c20771))
+* **design:** symmetric fits and multivariate Student-t (two independent designs) ([#197](https://github.com/xshi19/normix/issues/197)) ([90885e1](https://github.com/xshi19/normix/commit/90885e1c854c514fa96b8f027dd7291f0899fbfa))
+* **plans:** add the diagnostic and JIT fitting roadmaps ([#216](https://github.com/xshi19/normix/issues/216)) ([1c7b124](https://github.com/xshi19/normix/commit/1c7b124e1434e8b42461728b2975baf83c5502d1))
+* **review:** list unspecified choices in the pull request ([#215](https://github.com/xshi19/normix/issues/215)) ([38e4660](https://github.com/xshi19/normix/commit/38e4660308b7047736ffa1ae9fcbbef06180283f))
+
 ## [0.5.1](https://github.com/xshi19/normix/compare/v0.5.0...v0.5.1) (2026-12-15)
 
 
