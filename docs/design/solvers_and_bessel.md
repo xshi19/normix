@@ -178,7 +178,7 @@ The GH M-step uses the iteration budget of `GIG.from_expectation`.
 A warm start can still take many steps when a rate approaches zero in log coordinates.
 Pass `m_step_kwargs={"maxiter": 100}` to `fit` to set a separate limit for each GIG solve.
 
-JAX Newton stops at `tol` on the free residual with the strict `THETA_FLOOR` gap.
+JAX Newton stops at `tol` on the free residual with the strict `KKT_ACTIVE_GAP` gap.
 On the CPU, SciPy's trust-exact solver tests the gradient in transformed coordinates.
 Both backends accept a strict solve or a free residual below `BREGMAN_INVERT_ATOL` ($10^{-5}$).
 The latter check drops a coordinate within `KKT_NEAR_GAP` ($10^{-2}$) of a bound if the descent direction points outside the domain.

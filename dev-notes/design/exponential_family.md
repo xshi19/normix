@@ -276,7 +276,7 @@ Only fitting may project a round-off violation $x$ with $|x|\le k\epsilon_{64}s$
 where $s$ is the relevant scale and $k$ a justified multiplier. Reject larger violations.
 
 Apply a named lower bound on fitted parameters only in the M-step. Report how often it binds.
-The factor M-step bounds the residual diagonal by `D_FLOOR` to maintain positivity.
+The factor M-step bounds the residual diagonal by `FACTOR_FIT_D_MIN` to maintain positivity.
 Reapplying this bound to a rescaled diagonal breaks the determinant constraint.
 See `test_factor_mstep_diagonal_bound` and `test_factor_rescaling` in the [boundary tests](../../tests/test_boundary_contract.py).
 
@@ -317,9 +317,10 @@ Reproduce with `abs(float(GIG(-.5, a, 1.).expectation_params("cpu")[2]) * a**.5 
 The generic constants `TINY` and `LOG_EPS` are retired.
 Keep `normix.utils.LOG_EPS` for one `DeprecationWarning` cycle before removal in a following minor release.
 Separate the GIG partition threshold from moment and derivative switches.
-Split `THETA_FLOOR` into initialization and active-set bounds.
+`GIG_PSI_SMALL_Z_MAX` doubles GIG quadrature nodes below that $\sqrt{ab}$.
+`GIG_INIT_RATE_THETA_MAX` caps GIG warm-start rates. `KKT_ACTIVE_GAP` is the strict active-set gap.
 
-Reserve `GIG_CLAMP_LO/HI` for fit seeds and E17 recovery. Preserve the denominator sign when applying `SAFE_DENOMINATOR`. Check the original denominator.
+Reserve `GIG_FIT_RATE_MIN`/`GIG_FIT_RATE_MAX` for fit seeds and E17 recovery. Preserve the denominator sign when applying `MSTEP_DENOM_MIN`. Check the original denominator.
 Keep the relative torsion policy. Use local interior values for dummy arguments.
 Track renamed safeguards in the checker.
 
@@ -459,7 +460,7 @@ are unchanged and inherit the fix. The public Tier-2 methods remain
 overridable; the hooks are the default extension points.
 
 Boundary semantics: **`boundary_eps = 0` always.** The lifts are
-θ-preserving, and GIG's degenerate ψ branch (`GIG_DEGEN_THRESHOLD`)
+θ-preserving, and GIG's degenerate ψ branch (`GIG_PSI_SMALL_Z_MAX`)
 evaluates boundary θ exactly — measured
 ψ_GH(θ_VG) = ψ_VG(θ_VG) = −0.955414807309 to machine precision, and
 every lifted H² above matches quadrature to ≤ 1e-10, including

@@ -285,7 +285,7 @@ anatomy:
 | Base module system | `eqx.Module`, immutable | same |
 | The scalar mathematical core | `kernel(x, y)` | `log_prob(x)` |
 | Batching | `compute_engine` objects wrapping `vmap` | `jax.vmap` at call sites / fitter |
-| Parameter constraints | paramax wrappers (model-side, softplus) | solver-side φ↔θ chain rule + clamps (`THETA_FLOOR`, `GIG_CLAMP_*`) |
+| Parameter constraints | paramax wrappers (model-side, softplus) | solver-side φ↔θ chain rule + clamps (`GIG_INIT_RATE_THETA_MAX`, `GIG_FIT_RATE_*`) |
 | Fitting | gradient descent on an objective (Optax/SciPy) | EM with closed-form M-steps + Bregman η→θ solves |
 | θ/η duality | Natural/Expectation *variational* families, optimised by SGD | first-class parametrisations with `from_natural`/`from_expectation` |
 | Linear algebra structure | lineax operators + PSD tags + singledispatch | hand-rolled Cholesky (`L_Sigma`) and Woodbury (`factor.py`) |

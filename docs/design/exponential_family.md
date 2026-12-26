@@ -115,7 +115,7 @@ That GH solve is still numerical.
 The normal block needs $\mathbb{E}[Y] > 0$, $\mathbb{E}[1/Y] > 0$, and
 $\mathbb{E}[Y]\,\mathbb{E}[1/Y] \ge 1$.
 The update sets $D = 1 - \mathbb{E}[Y]\,\mathbb{E}[1/Y]$ and floors $|D|$ at
-`SAFE_DENOMINATOR`.
+`MSTEP_DENOM_MIN`.
 Nonfinite statistics or a product below one beyond roundoff raise `ValueError`
 on concrete inputs and trigger `equinox.error_if` under tracing.
 The scatter must stay positive definite, or the Cholesky factor fails.
@@ -261,7 +261,7 @@ Natural-parameter input is validated, not clamped. `GIG.from_natural`
 raises (via `eqx.error_if`, compatible with `jit`, `vmap`, and `grad`)
 when a rate coordinate `theta[1]` or `theta[2]` is positive; zero is still
 allowed so the Gamma and InverseGamma limits remain reachable. This is
-separate from the M-step `GIG_CLAMP_LO`/`GIG_CLAMP_HI` window, which is unchanged.
+separate from the M-step `GIG_FIT_RATE_MIN`/`GIG_FIT_RATE_MAX` window, which is unchanged.
 
 Commit `9346ad6` selected one Bessel regime with `lax.cond`.
 [PR #113](https://github.com/xshi19/normix/pull/113) removed that dispatch and the rest of the four-regime kernel.

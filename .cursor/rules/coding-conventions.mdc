@@ -138,23 +138,23 @@ Hessian              _hessian_log_partition           _hessian_log_partition_cpu
 | Constant | Value | Purpose |
 |---|---|---|
 | `SOLVER_LOG_MIN` | `1e-30` | Use only for reviewed solver coordinate transforms and initial damping. |
-| `GIG_DEGEN_THRESHOLD` | `1e-10` | √(ab) cap for the GIG small-z Gamma/InvGamma limit (also requires \|p\| log(2/z) > BESSEL_QUAD_LOG_DROP) |
+| `GIG_PSI_SMALL_Z_MAX` | `1e-10` | Double GIG quadrature nodes when √(ab) is below this. Only exact zero rates select a boundary law. |
 | `RENYI_TAYLOR_EPS` | `1e-6` | Half-width of Rényi Taylor window about α = 1 |
 | `HESSIAN_DAMPING` | `1e-6` | Relative Tikhonov coefficient (Newton: $\lambda\,\mathrm{tr}H/n$) |
-| `THETA_FLOOR` | `-1e-8` | Floor for GIG θ₂, θ₃ during warm-start initialisation; strict KKT active-set gap |
+| `GIG_INIT_RATE_THETA_MAX` / `KKT_ACTIVE_GAP` | `-1e-8` / `1e-8` | Warm-start cap for GIG θ₂, θ₃; strict KKT active-set gap |
 | `KKT_NEAR_GAP` | `1e-2` | Wider bound gap used only when deciding whether η was inverted |
 | `BREGMAN_INVERT_ATOL` | `1e-5` | Free residual below which `from_expectation` returns a model |
 | `GIG_THETA_PERTURB` | `1e-4` | Near-zero perturbation for θ₂, θ₃ in GIG multi-start |
-| `GIG_CLAMP_LO` | `1e-6` | Lower clamp for GIG `a`, `b` in the GH M-step |
-| `GIG_CLAMP_HI` | `1e6` | Upper clamp for GIG `a`, `b` in the GH M-step |
+| `GIG_FIT_RATE_MIN` | `1e-6` | Lower fit bound for GIG `a`, `b` in the GH M-step and fit seeds |
+| `GIG_FIT_RATE_MAX` | `1e6` | Upper fit bound for GIG `a`, `b` in the GH M-step and fit seeds |
 | `GIG_P_MAX` | `50.0` | Maximum \|p\| from GIG solver before fallback |
 | `B_POST_FLOOR` | `1e-6` | Floor for posterior GIG scale `b_post` in E-step (VG only) |
 | `EM_REFERENCE_PRODUCT` | `11.0` | Minimum mixing-moment product when EM substitutes a divergent VG/NInvG moment |
 | `ALPHA_MIN_MARGIN` | `0.1` | Margin ε for opt-in VG `fit(alpha_min=…)` shape bound |
 | `SIGMA_REG` | `1e-8` | Regularisation for covariance matrix in M-step |
 | `MOMENT_CANCEL_ATOL` | `1e-6` | Switch `compute_eta_from_model` to moments about μ when ε‖μ‖²\|E[1/Y]\| exceeds this |
-| `SAFE_DENOMINATOR` | `1e-10` | Floor for denominator D = 1 − E[1/Y]·E[Y] in M-step |
-| `D_FLOOR` | `1e-8` | Positivity floor for diagonal `D` in factor M-step |
+| `MSTEP_DENOM_MIN` | `1e-10` | Magnitude floor for near-singular normal M-step denominators; keep the sign |
+| `FACTOR_FIT_D_MIN` | `1e-8` | Positivity floor for diagonal `D` in factor M-step |
 | `SIGMA_INIT_REG` | `1e-4` | Regularisation for empirical Σ during moment init |
 | `BESSEL_QUAD_NODES` | `192` | GL nodes for the whole-line `log_kv` kernel (two panels) |
 | `BESSEL_QUAD_LOG_DROP` | `40` | Target log-density drop at each window edge |

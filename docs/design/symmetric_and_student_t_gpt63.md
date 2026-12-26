@@ -1125,7 +1125,7 @@ The existing shape bound addresses the singularity at the location. It does not 
 
 ### 5.6 Stable normal updates and support validation
 
-The existing dense normal update uses a denominator safeguard and adds `SIGMA_REG` before Cholesky. The factor update uses `D_FLOOR`. See `mixtures/joint.py::JointNormalMixture._mstep_normal_params`, `mixtures/factor.py::FactorNormalMixture._mstep_factor_params` and `utils/constants.py`.
+The existing dense normal update uses a denominator safeguard and adds `SIGMA_REG` before Cholesky. The factor update uses `FACTOR_FIT_D_MIN`. See `mixtures/joint.py::JointNormalMixture._mstep_normal_params`, `mixtures/factor.py::FactorNormalMixture._mstep_factor_params` and `utils/constants.py`.
 
 For the constrained update:
 

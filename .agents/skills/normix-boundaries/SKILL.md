@@ -23,7 +23,7 @@ A constant limiting partition can lose a finite slope.
 - Leave exact GH faces unchanged under `regularize_a_eq_b` (BC6).
 - Use dummy arguments only in discarded branches. Preserve the analytical IG and NIG normalizers.
 - Check shifted orders before using a moment limit. Test both neighbors of each switch.
-- Check `PERMITTED_FLOORS` in `tests/test_lint_contracts.py`. Keep `THETA_FLOOR` inside inversion.
+- Check `PERMITTED_FLOORS` in `tests/test_lint_contracts.py`. Keep `GIG_INIT_RATE_THETA_MAX` and `KKT_ACTIVE_GAP` inside inversion.
 - Restrict `B_POST_FLOOR` to E12. Keep GIG and factor fit bounds out of exact rescaling.
 - Count binding model constraints in the M-step. Verify the original residual after a solve.
 - Use `tests/contracts/boundary.py` for exact faces, approach grids, moment poles and rejection cases.
