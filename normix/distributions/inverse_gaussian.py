@@ -200,6 +200,9 @@ class InverseGaussian(ExponentialFamily):
         r"""Probability quadrature in :math:`\log Y`; see :meth:`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.quadrature`."""
         return self.to_gig().quadrature(n_nodes)
 
+    def _moment_exists(self, k: jax.Array) -> jax.Array:
+        return jnp.isfinite(k)
+
     def raw_moment(self, k: jax.Array) -> jax.Array:
         r"""Raw moment :math:`E[X^k]` via the exact GIG embedding."""
         return self.to_gig().raw_moment(k)

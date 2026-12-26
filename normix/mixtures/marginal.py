@@ -74,21 +74,20 @@ def _normal_mixture_cov(
 ) -> jax.Array:
     r"""Covariance of :math:`X = \mu + \gamma Y + \sqrt{Y}\,Z`.
 
-    :math:`\mathrm{Cov}[X] = E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top`.
-    When :math:`E[Y]` diverges the whole matrix is :math:`+\infty`. A zero
-    entry of :math:`\gamma\gamma^\top` contributes nothing even if
-    :math:`\mathrm{Var}[Y]=+\infty` (the :math:`\gamma=0` Student-:math:`t`
-    case needs only :math:`E[Y]`, i.e. :math:`\alpha>1`).
+    With one nonzero drift the centered product contains a term of order
+    :math:`Y^{3/2}` even though the drift product vanishes.
     """
     E_Y = subordinator.mean()
     Var_Y = subordinator.var()
-    zero = (gamma[:, None] == 0) | (gamma[None, :] == 0)
+    orders = JointNormalMixture._covariance_orders(gamma)
+    zero = orders < 2
     finite_mean = jnp.isfinite(E_Y)
     finite_var = jnp.isfinite(Var_Y)
     scale = subordinator._masked_moment(jnp.where(finite_mean, E_Y, 0.), Sigma == 0, 1) * Sigma
     variance = subordinator._masked_moment(jnp.where(finite_var, Var_Y, 0.), zero, 2, variance=True)
     drift = variance * jnp.outer(gamma, gamma)
-    return jnp.where(finite_mean & (finite_var | zero), scale + drift, jnp.inf)
+    finite = subordinator._moment_exists(orders) & finite_mean & (finite_var | zero)
+    return jnp.where(finite, scale + drift, jnp.inf)
 
 
 def _normal_mixture_skew_kurt(
@@ -582,10 +581,10 @@ class NormalMixture(_FullCovarianceMixture[JointNormalMixture]):
     def cov(self) -> jax.Array:
         r""":math:`\mathrm{Cov}[X] = E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top`.
 
-        When :math:`\gamma=0` only :math:`E[Y]` is required (NInvG:
-        :math:`\alpha>1`). A zero entry of :math:`\gamma\gamma^\top` contributes
-        nothing even if :math:`\mathrm{Var}[Y]` diverges. Non-existence is
-        :math:`+\infty`.
+        Each entry requires a finite moment of :math:`Y` of order
+        :math:`1`, :math:`3/2`, or :math:`2` for zero, one, or two nonzero
+        drifts in :math:`(\gamma_i,\gamma_j)`, respectively. Missing entries
+        return :math:`+\infty`. See :doc:`/theory/gh`.
         """
         j = self._joint
         return _normal_mixture_cov(j.gamma, j.sigma(), j.subordinator())

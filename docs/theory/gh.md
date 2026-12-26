@@ -133,9 +133,34 @@ E[X] &= \mu + \gamma\,E[Y], \\
 
 When $\gamma_i = 0$, the mean $E[X_i] = \mu_i$ exists if and only if
 $E[\sqrt{Y}] < \infty$. When $\gamma_i \ne 0$, the mean requires
-$E[Y] < \infty$. Every covariance entry requires $E[Y] < \infty$.
-The term $\gamma_i\gamma_j\,\mathrm{Var}[Y]$ requires finite variance
-only when $\gamma_i\gamma_j \ne 0$.
+$E[Y] < \infty$.
+
+Let $n_{ij}$ count the nonzero entries in the pair $(\gamma_i,\gamma_j)$,
+counting the same entry twice when $i=j$. Then
+
+```{math}
+\mathrm{Cov}(X_i,X_j) \text{ is finite}
+\quad\Longleftrightarrow\quad E[Y^{1+n_{ij}/2}] < \infty.
+```
+
+The required orders are $1$, $3/2$, and $2$ for zero, one, and two
+nonzero drifts, respectively. For example, if $\gamma_i\ne 0$ and
+$\gamma_j=0$, the product $(X_i-\mu_i)(X_j-\mu_j)$ equals
+$\gamma_i Y^{3/2} Z_j + Y Z_i Z_j$. At each fixed $Y=y$, averaging
+the first term over $Z$ gives zero. Its absolute expectation is
+$|\gamma_i| E[Y^{3/2}] E[|Z_j|]$. The second term is integrable when
+$E[Y] < \infty$, so the $3/2$ condition applies even if $\Sigma_{ij}=0$.
+
+For each finite entry, use {eq}`gh-mean-cov` and omit the variance term
+if either drift is zero.
+{meth}`~normix.mixtures.marginal.NormalMixture.cov` returns $+\infty$
+for each entry that fails the moment condition.
+
+The same test applies to the covariance blocks of $X$ and $X/Y$ in
+{meth}`~normix.mixtures.joint.JointNormalMixture.fisher_information`
+for the restricted families. Since
+$X/Y=\gamma+\mu/Y+\sqrt{1/Y}\,Z$, the second block uses moments of
+$1/Y$ and counts nonzero entries in $(\mu_i,\mu_j)$.
 
 For inverse-gamma mixing with shape $\alpha$, the symmetric Student-$t$
 law has $\nu=2\alpha$ degrees of freedom. Its mean requires $\nu>1$
