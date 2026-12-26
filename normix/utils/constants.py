@@ -4,7 +4,7 @@
 
 #: Double the Bessel quadrature node count for GIG statistics below this
 #: value of √(ab). Only exact zero rates select a boundary law.
-GIG_DEGEN_THRESHOLD: float = 1e-10
+GIG_PSI_SMALL_Z_MAX: float = 1e-10
 
 #: PINV knots for GIG. Linear interpolation must resolve the Gamma and
 #: inverse-gamma limits to relative error below 1e-8 at shape two.
@@ -19,11 +19,12 @@ SOLVER_LOG_MIN: float = 1e-30
 #: Finance QP `hess_reg` reuses this value as an absolute ridge.
 HESSIAN_DAMPING: float = 1e-6
 
-#: Floor for GIG θ₂, θ₃ during warm-start initialisation.
-#: Also the strict active-set gap for the Newton iteration: a coordinate
-#: within -THETA_FLOOR of a finite bound is eligible to be dropped from
-#: the KKT residual.
-THETA_FLOOR: float = -1e-8
+#: Upper bound for GIG θ₂, θ₃ during warm-start initialisation.
+GIG_INIT_RATE_THETA_MAX: float = -1e-8
+
+#: Strict KKT active-set gap. Drop a coordinate within this distance of a
+#: finite bound from the residual.
+KKT_ACTIVE_GAP: float = 1e-8
 
 #: Distance to a finite bound used to identify active coordinates at acceptance.
 KKT_NEAR_GAP: float = 1e-2
@@ -36,9 +37,10 @@ BREGMAN_INVERT_ATOL: float = 1e-5
 #: Near-zero perturbation for θ₂, θ₃ in GIG multi-start initialisation
 GIG_THETA_PERTURB: float = 1e-4
 
-#: Clamp bounds for GIG parameters a, b in the GH M-step
-GIG_CLAMP_LO: float = 1e-6
-GIG_CLAMP_HI: float = 1e6
+#: Fit bounds for GIG rates a, b. The GH M-step rejects out-of-range new
+#: rates and keeps the previous value. Fit initialization clamps seed rates.
+GIG_FIT_RATE_MIN: float = 1e-6
+GIG_FIT_RATE_MAX: float = 1e6
 
 #: Maximum allowed ``|p|`` from GIG solver before falling back
 GIG_P_MAX: float = 50.0
@@ -65,11 +67,12 @@ SIGMA_REG: float = 1e-8
 MOMENT_CANCEL_ATOL: float = 1e-6
 
 #: Magnitude floor for near-singular normal M-step denominators.
-SAFE_DENOMINATOR: float = 1e-10
+#: Limits the absolute value while keeping the sign.
+MSTEP_DENOM_MIN: float = 1e-10
 
 #: Positivity floor for the diagonal D in the factor-analysis M-step
 #: (Σ = F Fᵀ + diag(D)). See `docs/theory/factor_analysis.md`.
-D_FLOOR: float = 1e-8
+FACTOR_FIT_D_MIN: float = 1e-8
 
 # ── Initialisation constants ──────────────────────────────────────────
 

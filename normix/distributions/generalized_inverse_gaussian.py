@@ -68,9 +68,9 @@ from normix.exponential_family import ExponentialFamily, _check_backend, _checke
 from normix.utils.constants import (
     SCENARIO_QUAD_NODES, SCENARIO_QUAD_PANELS,
     SCENARIO_WINDOW_TILTS, SCENARIO_LOG_Y_MAX,
-    BESSEL_WINDOW_TILT, GIG_DEGEN_THRESHOLD, GIG_PINV_NODES, BESSEL_QUAD_LOG_DROP,
+    BESSEL_WINDOW_TILT, GIG_PSI_SMALL_Z_MAX, GIG_PINV_NODES, BESSEL_QUAD_LOG_DROP,
     BESSEL_QUAD_NODES, BESSEL_WINDOW_ITERS,
-    THETA_FLOOR, GIG_THETA_PERTURB,
+    GIG_INIT_RATE_THETA_MAX, GIG_THETA_PERTURB,
 )
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
 from normix.fitting.solvers import (
@@ -293,7 +293,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         p, a, b = xp.broadcast_arrays(*(xp.asarray(x, dtype=xp.float64) for x in (p, a, b)))
         interior, gamma, inverse = GIG._domain(p, a, b, xp)
         params = xp.where(interior, p, 0.), xp.where(interior, a, 1.), xp.where(interior, b, 1.)
-        wide = xp.any(xp.sqrt(params[1]) * xp.sqrt(params[2]) < GIG_DEGEN_THRESHOLD)
+        wide = xp.any(xp.sqrt(params[1]) * xp.sqrt(params[2]) < GIG_PSI_SMALL_Z_MAX)
         evaluate = partial(GIG._interior_statistics, xp=xp, fisher=fisher)
 
         def interior_statistics():
@@ -1231,9 +1231,9 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                                        theta0[1] * s,
                                        theta0[2] / s])
             theta0_scaled = theta0_scaled.at[1].set(
-                jnp.minimum(theta0_scaled[1], THETA_FLOOR))
+                jnp.minimum(theta0_scaled[1], GIG_INIT_RATE_THETA_MAX))
             theta0_scaled = theta0_scaled.at[2].set(
-                jnp.minimum(theta0_scaled[2], THETA_FLOOR))
+                jnp.minimum(theta0_scaled[2], GIG_INIT_RATE_THETA_MAX))
 
             if backend == "jax" and method == "newton" and verbose <= 0:
                 theta_scaled, _, grad_norm, converged = _gig_jax_newton_jit(
@@ -1318,7 +1318,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
         Tries the interior InverseGaussian seed before the Gamma and
         InverseGamma boundary seeds and their perturbed copies.
-        Rate coordinates are clamped to ``THETA_FLOOR`` for both backends.
+        Rate coordinates are clamped to ``GIG_INIT_RATE_THETA_MAX`` for both backends.
         """
         from normix.distributions.gamma import Gamma
         from normix.distributions.inverse_gaussian import InverseGaussian
@@ -1338,7 +1338,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         orders = jnp.broadcast_to(starting_points[:, None, :1], (3, 4, 1))
         perturbed = jnp.concatenate((orders, rates), axis=-1).reshape(-1, 3)
         seeds = jnp.concatenate((starting_points, perturbed))
-        return seeds.at[:, 1:].set(jnp.minimum(seeds[:, 1:], THETA_FLOOR))
+        return seeds.at[:, 1:].set(jnp.minimum(seeds[:, 1:], GIG_INIT_RATE_THETA_MAX))
 
 
 _gig_jax_newton_jit = make_jit_newton_solver(

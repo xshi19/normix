@@ -55,7 +55,7 @@ from normix.mixtures.marginal import (
     _normal_mixture_mean,
     _normal_mixture_skew_kurt,
 )
-from normix.utils.constants import B_POST_FLOOR, D_FLOOR, SAFE_DENOMINATOR, SIGMA_INIT_REG
+from normix.utils.constants import B_POST_FLOOR, FACTOR_FIT_D_MIN, MSTEP_DENOM_MIN, SIGMA_INIT_REG
 
 
 # ============================================================================
@@ -511,7 +511,7 @@ class FactorNormalMixture(MarginalMixture):
         q5 = s10_inv_s7T.T @ s9 - s4     # (d,)
 
         denom = q2 ** 2 - q1 * q3
-        safe_denom = jnp.minimum(denom, -SAFE_DENOMINATOR)
+        safe_denom = jnp.minimum(denom, -MSTEP_DENOM_MIN)
         mu = (q2 * q5 - q3 * q4) / safe_denom
         gamma = (q2 * q4 - q1 * q5) / safe_denom
         mu = jnp.where(symmetric, q4 / jnp.where(symmetric, q1, -1.0), mu)
@@ -540,7 +540,7 @@ class FactorNormalMixture(MarginalMixture):
                   + F_s10_FT_diag
                   + 2.0 * mu * gamma)
 
-        D = jnp.maximum(diag_R, D_FLOOR)
+        D = jnp.maximum(diag_R, FACTOR_FIT_D_MIN)
         return _checked_normal_params(eta, (mu + eta.origin, gamma, F, D), denom,
                                       schur=(-q1, -q3), symmetric=symmetric)
 
@@ -757,10 +757,10 @@ class FactorNormalMixture(MarginalMixture):
         eigvecs = eigvecs[:, idx]
         top = eigvecs[:, :r]
         top_vals = eigvals[:r]
-        rest_mean = jnp.mean(eigvals[r:]) if r < d else jnp.float64(D_FLOOR)
-        scaled_vals = jnp.maximum(top_vals - rest_mean, D_FLOOR)
+        rest_mean = jnp.mean(eigvals[r:]) if r < d else jnp.float64(FACTOR_FIT_D_MIN)
+        scaled_vals = jnp.maximum(top_vals - rest_mean, FACTOR_FIT_D_MIN)
         F = top * jnp.sqrt(scaled_vals)[None, :]         # (d, r)
-        D = jnp.maximum(jnp.diag(S) - jnp.sum(F ** 2, axis=1), D_FLOOR)
+        D = jnp.maximum(jnp.diag(S) - jnp.sum(F ** 2, axis=1), FACTOR_FIT_D_MIN)
 
         gamma = jnp.zeros(d, dtype=jnp.float64)
         return cls._from_init_params(mu, gamma, F, D)

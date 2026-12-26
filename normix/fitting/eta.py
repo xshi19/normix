@@ -29,7 +29,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 
-from normix.utils.constants import EM_REFERENCE_PRODUCT, MOMENT_CANCEL_ATOL, SAFE_DENOMINATOR
+from normix.utils.constants import EM_REFERENCE_PRODUCT, MOMENT_CANCEL_ATOL, MSTEP_DENOM_MIN
 
 
 def _moment_origin(mu: jax.Array, E_inv_Y: jax.Array) -> jax.Array:
@@ -111,7 +111,7 @@ def _checked_normal_params(eta, params, denom, *, schur=None, symmetric=False):
 
     Allow a deficit of :math:`8\epsilon` in the mixing-moment bound
     :math:`E[Y] E[1/Y] \ge 1`. Factor models also require positive Schur
-    diagonal entries and a finite determinant of at least ``SAFE_DENOMINATOR``.
+    diagonal entries and a finite determinant of at least ``MSTEP_DENOM_MIN``.
     If :math:`E[Y]=+\infty` forces zero skew, only the location equation
     remains and the other moments must be finite.
     Invalid concrete inputs raise ValueError. Traced inputs use the runtime
@@ -126,7 +126,7 @@ def _checked_normal_params(eta, params, denom, *, schur=None, symmetric=False):
     if schur is not None:
         a, c = schur
         valid &= (a > 0) & jnp.isfinite(a)
-        valid &= symmetric | ((c > 0) & jnp.isfinite(denom) & (denom <= -SAFE_DENOMINATOR))
+        valid &= symmetric | ((c > 0) & jnp.isfinite(denom) & (denom <= -MSTEP_DENOM_MIN))
         message += " Factor statistics also require a nonsingular, positive definite Schur block up to roundoff."
     for name, leaf in vars(eta).items():
         valid &= jnp.all(jnp.isfinite(leaf)) | (symmetric & (name == "E_Y"))

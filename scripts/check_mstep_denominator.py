@@ -6,7 +6,7 @@ The closed-form normal-parameter M-step divides by ``D = 1 - E[1/Y]*E[Y]``
 (``JointNormalMixture._mstep_normal_params``). By Cauchy-Schwarz this batch
 quantity is always ``D <= 0`` (equality only in the degenerate / Gaussian
 limit where the subordinator Y is constant). The guard floors at
-``-SAFE_DENOMINATOR`` (sign-preserving; see finding B1 in
+``-MSTEP_DENOM_MIN`` (sign-preserving; see finding B1 in
 ``dev-notes/archive/design/em_robustness_followups.md``).
 
 This script replicates the notebook fit configuration and records D at every
@@ -37,7 +37,7 @@ from normix import (  # noqa: E402
     VarianceGamma,
 )
 from normix.fitting.em import _param_change  # noqa: E402
-from normix.utils.constants import SAFE_DENOMINATOR  # noqa: E402
+from normix.utils.constants import MSTEP_DENOM_MIN  # noqa: E402
 
 FAMILIES = {
     "VG": VarianceGamma,
@@ -83,7 +83,7 @@ def run_instrumented_em(
         idx = subordinator_index(model)
 
         # Replicate the post-B1 guard: safe_D = -max(|D|, floor).
-        floored = abs(D) <= SAFE_DENOMINATOR
+        floored = abs(D) <= MSTEP_DENOM_MIN
         positive = D > 0.0
 
         model = model.m_step(eta, backend="cpu", method=m_step_method)
@@ -131,7 +131,7 @@ def summarize(name: str, out: dict) -> None:
         print(f"  {r['it']:>3}  {r['D']:>14.6e}  {r['prod']:>14.10f}  "
               f"{r['index']:>10.3f}  {r['max_change']:>11.3e}  {note}")
     print(f"  {'-'*60}")
-    print(f"  min |D| over run : {abs_min:.6e}   (floor magnitude = {SAFE_DENOMINATOR:.0e})")
+    print(f"  min |D| over run : {abs_min:.6e}   (floor magnitude = {MSTEP_DENOM_MIN:.0e})")
     print(f"  iterations with |D| <= floor : {n_floor}")
     print(f"  iterations with D > 0 (roundoff)  : {n_pos}")
     verdict = ("Healthy: D well below floor (no near-Gaussian limit)."

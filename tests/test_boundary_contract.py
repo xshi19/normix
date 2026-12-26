@@ -15,7 +15,7 @@ from normix import (
     Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
     JointNormalInverseGamma, JointVarianceGamma,
 )
-from normix.utils.constants import D_FLOOR, GIG_CLAMP_HI, GIG_CLAMP_LO
+from normix.utils.constants import FACTOR_FIT_D_MIN, GIG_FIT_RATE_MAX, GIG_FIT_RATE_MIN
 from tests.contracts.boundary import (
     APPROACH_GRID, BoundaryADCase, BoundaryCase, assert_boundary_rate_limit, check_boundary,
     check_boundary_autodiff,
@@ -860,7 +860,7 @@ def test_factor_constructor_diagonal():
 
     tiny = np.finfo(float).tiny
     for evaluate in (construct, jax.jit(construct)):
-        valid = np.array([tiny, D_FLOOR / 2])
+        valid = np.array([tiny, FACTOR_FIT_D_MIN / 2])
         np.testing.assert_array_equal(evaluate(valid), valid)
         for bad in (0., -1., np.nan, np.inf, np.nextafter(tiny, 0.)):
             with pytest.raises((ValueError, jax.errors.JaxRuntimeError), match="diagonal"):
@@ -892,12 +892,12 @@ def test_factor_mstep_diagonal_bound():
     """BC3 constrains a fitted residual diagonal only where the bound binds."""
     stats = FactorMixtureStats(
         E_inv_Y=2., E_Y=1., E_log_Y=-.25, E_X=jnp.zeros(2), E_X_inv_Y=jnp.zeros(2),
-        E_XXT_inv_Y=jnp.diag(jnp.array([D_FLOOR / 2., D_FLOOR * 2.])),
+        E_XXT_inv_Y=jnp.diag(jnp.array([FACTOR_FIT_D_MIN / 2., FACTOR_FIT_D_MIN * 2.])),
         E_XZT_inv_sqrtY=jnp.zeros((2, 1)), E_Z_inv_sqrtY=jnp.zeros(1),
         E_Z_sqrtY=jnp.zeros(1), E_ZZT=jnp.eye(1),
     )
     *_, diagonal = FactorNormalMixture._mstep_factor_params(stats)
-    np.testing.assert_array_equal(diagonal, [D_FLOOR, D_FLOOR * 2.])
+    np.testing.assert_array_equal(diagonal, [FACTOR_FIT_D_MIN, FACTOR_FIT_D_MIN * 2.])
 
 
 @pytest.mark.contract
@@ -954,7 +954,7 @@ def test_gh_face_rescaling():
 ])
 @pytest.mark.parametrize("p,a,b", [
     (2., 2., 0.), (-2., 0., 2.),
-    (2., 2. * GIG_CLAMP_LO, 0.), (-2., 0., GIG_CLAMP_HI / 2.),
+    (2., 2. * GIG_FIT_RATE_MIN, 0.), (-2., 0., GIG_FIT_RATE_MAX / 2.),
 ])
 def test_gh_exact_face_regularization(family, dispersion, p, a, b):
     """Only the determinant target is attainable on an exact face."""
@@ -1490,13 +1490,13 @@ def test_gig_finite_projections_at_poles():
 @pytest.mark.boundary
 def test_gig_tiny_rate_cumulants():
     """Check the limits on both sides of the wide quadrature switch."""
-    from normix.utils.constants import GIG_DEGEN_THRESHOLD
+    from normix.utils.constants import GIG_PSI_SMALL_Z_MAX
 
     def values(b):
         law = GIG(4., 2., b)
         return jnp.array([law.log_partition(), law.mean(), law.var()])
 
-    rates = jnp.array([1e-16, *_neighbors(GIG_DEGEN_THRESHOLD**2 / 2), 1e-28, 0.])
+    rates = jnp.array([1e-16, *_neighbors(GIG_PSI_SMALL_Z_MAX**2 / 2), 1e-28, 0.])
     expected = np.broadcast_to([-1. / 6., 1. / 6., 0.], (len(rates), 3))
     for derivative in (jax.jacfwd, jax.jacrev):
         slopes = jax.jit(jax.vmap(derivative(values)))(rates)

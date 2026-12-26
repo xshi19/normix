@@ -54,7 +54,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from normix.utils.constants import (
-    SOLVER_LOG_MIN, HESSIAN_DAMPING, THETA_FLOOR, KKT_NEAR_GAP, BREGMAN_INVERT_ATOL,
+    SOLVER_LOG_MIN, HESSIAN_DAMPING, KKT_ACTIVE_GAP, KKT_NEAR_GAP, BREGMAN_INVERT_ATOL,
 )
 
 
@@ -429,7 +429,7 @@ def _natural_grad(
 
 
 def _kkt_residual(
-    g: jax.Array, theta: jax.Array, bounds, gap: float = -THETA_FLOOR,
+    g: jax.Array, theta: jax.Array, bounds, gap: float = KKT_ACTIVE_GAP,
 ) -> jax.Array:
     r"""Infinity norm of :math:`g_\theta` after dropping bound-active components.
 
@@ -438,7 +438,7 @@ def _kkt_residual(
     upper bound, :math:`g_i \ge 0` on a lower bound. That entry is the
     multiplier. The free residual is what can still be driven to ``tol``.
 
-    The iteration uses ``gap = -THETA_FLOOR``. ``from_expectation`` also
+    The iteration uses ``gap = KKT_ACTIVE_GAP``. ``from_expectation`` also
     consults :data:`~normix.utils.constants.KKT_NEAR_GAP` for acceptance.
 
     The reported ``grad_norm`` stays :math:`\lVert g_\theta\rVert_\infty`,

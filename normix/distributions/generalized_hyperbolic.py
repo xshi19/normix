@@ -39,7 +39,7 @@ from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
 
-from normix.utils.constants import GIG_CLAMP_LO, GIG_CLAMP_HI, GIG_P_MAX
+from normix.utils.constants import GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX, GIG_P_MAX
 
 if TYPE_CHECKING:
     from normix.distributions.normal_inverse_gamma import JointNormalInverseGamma, NormalInverseGamma
@@ -254,8 +254,8 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         finite = jnp.isfinite(gig_new.p) & jnp.isfinite(gig_new.a) & jnp.isfinite(gig_new.b)
         out_of_range = (
             (jnp.abs(gig_new.p) > GIG_P_MAX)
-            | (gig_new.a < GIG_CLAMP_LO) | (gig_new.a > GIG_CLAMP_HI)
-            | (gig_new.b < GIG_CLAMP_LO) | (gig_new.b > GIG_CLAMP_HI)
+            | (gig_new.a < GIG_FIT_RATE_MIN) | (gig_new.a > GIG_FIT_RATE_MAX)
+            | (gig_new.b < GIG_FIT_RATE_MIN) | (gig_new.b > GIG_FIT_RATE_MAX)
         )
         return jax.tree.map(
             lambda new, old: jnp.where(finite & out_of_range, old, new),
@@ -271,8 +271,8 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         finite = math.isfinite(p_new) and math.isfinite(a_new) and math.isfinite(b_new)
         out_of_range = (
             abs(p_new) > GIG_P_MAX
-            or a_new > GIG_CLAMP_HI or b_new > GIG_CLAMP_HI
-            or a_new < GIG_CLAMP_LO or b_new < GIG_CLAMP_LO
+            or a_new > GIG_FIT_RATE_MAX or b_new > GIG_FIT_RATE_MAX
+            or a_new < GIG_FIT_RATE_MIN or b_new < GIG_FIT_RATE_MIN
         )
         if finite and out_of_range:
             return current
@@ -481,8 +481,8 @@ class GeneralizedHyperbolic(NormalMixture):
         nig = fitter._fit_validated(nig_init, X, weights).model
         j_nig = nig._joint
         p_nig = jnp.float64(-0.4999)
-        a_nig = jnp.clip(j_nig.lam / (j_nig.mu_ig ** 2), GIG_CLAMP_LO, GIG_CLAMP_HI)
-        b_nig = jnp.clip(j_nig.lam, GIG_CLAMP_LO, GIG_CLAMP_HI)
+        a_nig = jnp.clip(j_nig.lam / (j_nig.mu_ig ** 2), GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
+        b_nig = jnp.clip(j_nig.lam, GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
         ll_nig = nig.marginal_log_likelihood(X, sample_weight=sample_weight)
 
         # --- VG: p=α, a=2β, b≈0 ---
@@ -491,7 +491,7 @@ class GeneralizedHyperbolic(NormalMixture):
             X, weights).model
         j_vg = vg._joint
         p_vg = j_vg.alpha
-        a_vg = jnp.clip(2.0 * j_vg.beta, GIG_CLAMP_LO, GIG_CLAMP_HI)
+        a_vg = jnp.clip(2.0 * j_vg.beta, GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
         b_vg = jnp.float64(1e-4)
         ll_vg = vg.marginal_log_likelihood(X, sample_weight=sample_weight)
 
@@ -502,7 +502,7 @@ class GeneralizedHyperbolic(NormalMixture):
         j_ninvg = ninvg._joint
         p_ninvg = -j_ninvg.alpha
         a_ninvg = jnp.float64(1e-4)
-        b_ninvg = jnp.clip(2.0 * j_ninvg.beta, GIG_CLAMP_LO, GIG_CLAMP_HI)
+        b_ninvg = jnp.clip(2.0 * j_ninvg.beta, GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
         ll_ninvg = ninvg.marginal_log_likelihood(X, sample_weight=sample_weight)
 
         # --- Fallback: moment-based default (p=1, a=1, b=1) ---
@@ -702,8 +702,8 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
             X, sample_weight=sample_weight).model
         p_nig = jnp.float64(-0.4999)
         a_nig = jnp.clip(nig.lam / (nig.mu_ig ** 2),
-                         GIG_CLAMP_LO, GIG_CLAMP_HI)
-        b_nig = jnp.clip(nig.lam, GIG_CLAMP_LO, GIG_CLAMP_HI)
+                         GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
+        b_nig = jnp.clip(nig.lam, GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
         ll_nig = nig.marginal_log_likelihood(X, sample_weight=sample_weight)
 
         # VG: p=α, a=2β, b≈0
@@ -711,7 +711,7 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
             FactorVarianceGamma.default_init(X, r=r, sample_weight=sample_weight),
             X, sample_weight=sample_weight).model
         p_vg = vg.alpha
-        a_vg = jnp.clip(2.0 * vg.beta, GIG_CLAMP_LO, GIG_CLAMP_HI)
+        a_vg = jnp.clip(2.0 * vg.beta, GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
         b_vg = jnp.float64(1e-4)
         ll_vg = vg.marginal_log_likelihood(X, sample_weight=sample_weight)
 
@@ -721,7 +721,7 @@ class FactorGeneralizedHyperbolic(FactorNormalMixture):
             X, sample_weight=sample_weight).model
         p_ninvg = -ninvg.alpha
         a_ninvg = jnp.float64(1e-4)
-        b_ninvg = jnp.clip(2.0 * ninvg.beta, GIG_CLAMP_LO, GIG_CLAMP_HI)
+        b_ninvg = jnp.clip(2.0 * ninvg.beta, GIG_FIT_RATE_MIN, GIG_FIT_RATE_MAX)
         ll_ninvg = ninvg.marginal_log_likelihood(X, sample_weight=sample_weight)
 
         # Moment-based fallback (p=1, a=1, b=1)

@@ -43,7 +43,7 @@ normix/                     # JAX implementation
 └── utils/
     ├── bessel.py            # log_kv, log_kv_moments (one kernel, jax|cpu)
     ├── quadrature.py        # DiscreteMeasure: positive nodes, log probabilities, source tail index
-    ├── constants.py         # SOLVER_LOG_MIN, GIG_DEGEN_THRESHOLD, BESSEL_QUAD_*, ...
+    ├── constants.py         # SOLVER_LOG_MIN, GIG_PSI_SMALL_Z_MAX, BESSEL_QUAD_*, ...
     ├── gammainc.py          # gammaincinv (JAX equivalent of scipy.special.gammaincinv)
     ├── rvs.py               # Generic RVS: QuantileTable, build_pinv_table, rvs_pinv
     ├── plotting.py          # notebook plotting helpers (golden-ratio figures)
@@ -267,21 +267,22 @@ from there. Never define magic numbers locally in distribution files.
 | Constant | Value | Purpose |
 |---|---|---|
 | `SOLVER_LOG_MIN` | `1e-30` | Lower bound for solver coordinate transforms and initial damping |
-| `GIG_DEGEN_THRESHOLD` | `1e-10` | Double the quadrature nodes for GIG statistics below this $\sqrt{ab}$ |
+| `GIG_PSI_SMALL_Z_MAX` | `1e-10` | Double the quadrature nodes for GIG statistics below this $\sqrt{ab}$ |
 | `GIG_PINV_NODES` | `131072` | Knots for GIG CDF, PPF and inverse sampling |
 | `HESSIAN_DAMPING` | `1e-6` | Relative Tikhonov coefficient: Newton uses $H+\lambda(\mathrm{tr}\,H/n)I$ |
-| `THETA_FLOOR` | `-1e-8` | Floor for GIG θ₂, θ₃ warm-start |
+| `GIG_INIT_RATE_THETA_MAX` | `-1e-8` | Upper bound for GIG θ₂, θ₃ warm-start |
+| `KKT_ACTIVE_GAP` | `1e-8` | Strict KKT gap; drop a coordinate within this distance of a finite bound |
 | `GIG_THETA_PERTURB` | `1e-4` | Near-zero perturbation for θ₂, θ₃ in GIG multi-start |
-| `GIG_CLAMP_LO` | `1e-6` | Lower clamp for GIG `a`, `b` in the GH M-step |
-| `GIG_CLAMP_HI` | `1e6` | Upper clamp for GIG `a`, `b` in the GH M-step |
+| `GIG_FIT_RATE_MIN` | `1e-6` | Lower fit bound for GIG `a`, `b` in the GH M-step and fit seeds |
+| `GIG_FIT_RATE_MAX` | `1e6` | Upper fit bound for GIG `a`, `b` in the GH M-step and fit seeds |
 | `GIG_P_MAX` | `50.0` | Maximum \|p\| from GIG solver before fallback |
 | `B_POST_FLOOR` | `1e-6` | Floor for posterior GIG scale `b_post` in E-step, applied only when the prior `b = 0` (VG); positive prior scales are kept (E12) |
 | `EM_REFERENCE_PRODUCT` | `11.0` | Minimum mixing-moment product when EM substitutes a divergent VG/NInvG moment |
 | `ALPHA_MIN_MARGIN` | `0.1` | Margin ε for the opt-in VG `fit(alpha_min=…)` shape bound: `'density'`→`d/2+ε`, `'inverse_moment'`→`d/2+1+ε` |
 | `SIGMA_REG` | `1e-8` | Covariance regularisation in M-step |
 | `MOMENT_CANCEL_ATOL` | `1e-6` | Statistic producers set `origin = μ` (moments of X−μ) when ε‖μ‖²\|E[1/Y]\| exceeds this (E16) |
-| `SAFE_DENOMINATOR` | `1e-10` | Floor for D = 1 − E[1/Y]·E[Y] |
-| `D_FLOOR` | `1e-8` | Positivity floor for diagonal `D` in factor M-step |
+| `MSTEP_DENOM_MIN` | `1e-10` | Magnitude floor for near-singular normal M-step denominators; keep the sign |
+| `FACTOR_FIT_D_MIN` | `1e-8` | Positivity floor for diagonal `D` in factor M-step |
 | `SIGMA_INIT_REG` | `1e-4` | Regularisation for empirical Σ during moment init |
 | `RENYI_TAYLOR_EPS` | `1e-6` | Half-width of Rényi Taylor window about α = 1 |
 | `STUDENT_T_BETALN_MIN` | `1024` | Minimum shape for the log-beta form of the Student-t gamma ratio |

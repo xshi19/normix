@@ -41,7 +41,7 @@ from normix.fitting.shrinkage_targets import (
     eta0_diagonal,
     eta0_with_sigma,
 )
-from normix.utils.constants import SAFE_DENOMINATOR
+from normix.utils.constants import MSTEP_DENOM_MIN
 
 KEY = jax.random.PRNGKey(42)
 D = 3
@@ -898,7 +898,7 @@ def test_infeasible_mstep(vg_model):
 @pytest.mark.contract
 @pytest.mark.parametrize("vg_model", [True], indirect=True, ids=["factor"])
 @pytest.mark.parametrize("mean,inv_mean,lo,hi", [(49.0, 1.0 / 49.0, 0, np.finfo(float).eps),
-                                                 (1.0, 1.0 + 1e-12, -SAFE_DENOMINATOR, 0)],
+                                                 (1.0, 1.0 + 1e-12, -MSTEP_DENOM_MIN, 0)],
                          ids=["tiny-positive", "tiny-negative"])
 @pytest.mark.parametrize("batched", [False, True], ids=["concrete", "jit-vmap"])
 def test_factor_mstep_schur_threshold(vg_model, mean, inv_mean, lo, hi, batched):

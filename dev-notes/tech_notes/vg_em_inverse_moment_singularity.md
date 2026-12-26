@@ -265,7 +265,7 @@ families.** Rationale:
   the NC $\omega$-floor's cap grows linearly in $a_{\text{post}}$ (next
   subsection).
 - *It coincides with GH's existing guard.* GH already keeps its prior $b$ away
-  from zero (the GIG solve reverts $a,b$ below `GIG_CLAMP_LO = 1e-6`), so flooring
+  from zero (the GIG solve reverts $a,b$ below `GIG_FIT_RATE_MIN = 1e-6`), so flooring
   $b_{\text{post}}$ at the same $10^{-6}$ extends one consistent rule —
   "the GIG scale never sits below $10^{-6}$" — from the prior to the posterior.
 - *Calibration.* For $a_{\text{post}}\sim\mathcal O(1)$ the induced argument floor
@@ -342,7 +342,7 @@ degenerate one-observation spike. This is intrinsic to VG — the unique
 `normix` family with prior $b=0$. Every other family carries an
 $e^{-b/2y}$ small-$y$ cutoff in $f_Y(y)$ (Gamma has none), so $E[Y^{-d/2}]$
 and hence $f(\mu)$ stay finite for all parameters; NInvG/NIG/GH need no such
-bound, and GH is additionally protected by its `GIG_CLAMP_LO` prior-$b$ clamp.
+bound, and GH is additionally protected by its `GIG_FIT_RATE_MIN` prior-$b$ clamp.
 
 `VarianceGamma.fit(alpha_min=…)` (default `None` = no change) restricts the
 estimand, mirroring the `ghyp` fix-$\lambda$ option. It clamps the Gamma shape
