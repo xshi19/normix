@@ -209,7 +209,7 @@ $\approx 3.0\times10^{4}$.
 > **Footnote (the $4.4\times10^{23}$ is a clamp artifact).** At exactly
 > $q(x)=0$ the true conditional moment is $+\infty$ ($\nu_\star=0.2<1$), so no
 > finite value can follow from $q=0$ literally. The finite number measures an
-> internal clamp: the JAX expectation path floors the GIG scale at
+> internal clamp. The old JAX expectation path floored the GIG scale at
 > `LOG_EPS` $=10^{-30}$ before the Bessel calls, and
 > $E[Y^{-1}\mid x]\big|_{b=10^{-30}} = C\,(10^{-30})^{\nu_\star-1} \approx 4.4\times10^{23}$
 > reproduces the anecdote exactly (the CPU path's `TINY` $=10^{-300}$ would

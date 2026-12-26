@@ -1,13 +1,5 @@
 """Shared numerical constants for normix."""
 
-# ── Tiny floors (prevent log(0) and exact-zero divisions) ──────────────
-
-#: Floor for log-space clamping in JAX (jnp.maximum(x, LOG_EPS))
-LOG_EPS: float = 1e-30
-
-#: Floor for numpy-side values (avoids exact zero in log)
-TINY: float = 1e-300
-
 # ── GIG-specific constants ─────────────────────────────────────────────
 
 #: Double the Bessel quadrature node count for GIG statistics below this
@@ -19,6 +11,9 @@ GIG_DEGEN_THRESHOLD: float = 1e-10
 GIG_PINV_NODES: int = 131072
 
 # ── Optimisation constants ─────────────────────────────────────────────
+
+#: Lower bound for solver coordinate transforms and initial damping.
+SOLVER_LOG_MIN: float = 1e-30
 
 #: Relative Tikhonov coefficient; Newton uses H + λ (tr H / n) I.
 #: Finance QP `hess_reg` reuses this value as an absolute ridge.

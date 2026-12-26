@@ -105,9 +105,7 @@ not a Bregman optimisation.
   \lambda = \frac{1}{\eta_2 - 1/\eta_3}.
   $$
 
-  Thus $\lambda > 0$ is exactly Jensen's strict inequality. For any
-  non-degenerate GIG (positive variance), the inequality is strict in
-  exact arithmetic, so the projection is well-posed.
+  For finite moments, $\lambda > 0$ is equivalent to Jensen's strict inequality.
 
   **When the gap is small.** The denominator $\eta_2 - 1/\eta_3$ shrinks
   near the Gamma limit (where the projected $\lambda \to \infty$). For a
@@ -123,22 +121,10 @@ not a Bregman optimisation.
   with the projected $\lambda = \alpha(\alpha-1)/\beta \to \infty$
   (the InverseGaussian degenerates to a point mass at $\mu = \alpha/\beta$).
 
-  **Floating-point failure mode.** When the source GIG is lifted from a
-  Gamma via `Gamma.to_gig` (i.e. stored with $b = 0$), GIG's
-  `_grad_log_partition` clamps $b$ to `LOG_EPS = 1e-30` and computes
-  $\eta_2,\, \eta_3$ via small-$z$ Bessel asymptotics. Both ratios are of
-  order $|\beta/\alpha|$, but their difference is of order
-  $|\beta/(\alpha^2)|$ — a roughly $\alpha$-fold relative cancellation.
-  For very large $\alpha$ (or for an $\alpha \le 1$ Gamma where $E[1/X]$
-  is genuinely infinite), roundoff can drive
-  $\eta_2 - 1/\eta_3 \le 0$ even though the mathematical value is
-  positive. `InverseGaussian.from_expectation` guards against this with
-  `lam = jnp.maximum(1/(eta_2 - 1/eta_3), LOG_EPS)`, returning the
-  numerically degenerate but valid InverseGaussian
-  $(\mu = \eta_3,\; \lambda = 10^{30})$. The KL divergence to such a
-  projection is large (as it should be: a sharp Gamma is a poor
-  InverseGaussian fit), so consumers who care about projection quality
-  should check `kl_divergence` rather than rely on the projection alone.
+  **Floating-point failure mode.** For large $\alpha$, cancellation can erase the gap even with analytical Gamma moments.
+  For $\alpha \le 1$, the inverse moment is infinite.
+  `InverseGaussian.from_expectation` rejects nonfinite moments, a nonpositive gap or an unrepresentable shape.
+  It applies no floor to $\lambda$.
 
   In practice this matters mostly when projecting a *true* Gamma to
   InverseGaussian; if that's the goal, route through GIG explicitly via
@@ -162,25 +148,9 @@ kernel removes the $b/x$ term and recovers $x^{\alpha-1} e^{-\beta x}$
 
 ### Why `boundary_eps`?
 
-Storing $b = 0$ (or $a = 0$) is mathematically pure, and GIG's
-`_log_partition_from_theta` recognises this regime via its degenerate
-branch (`use_gamma`/`use_invg` flags driven by `GIG_DEGEN_THRESHOLD`).
-However:
-
-- `_grad_log_partition` clamps both bounds to `LOG_EPS = 1e-30` to keep
-  the Bessel ratios finite. The Bessel asymptotics on
-  $\sqrt{ab} \approx 0$ still recover the correct Gamma / InverseGamma
-  expectations for $E[\log X]$ and the dominant statistic, but
-  $E[1/X]$ (Gamma case) or $E[X]$ (InverseGamma case) is computed using
-  small-$z$ asymptotics whose constant depends on which Bessel ratio is
-  taken; consumers reading the *unused* GIG sufficient statistic from a
-  freshly lifted GIG should not assume sharp asymptotic behaviour.
-
-The KL projection back to the special case ignores that unused
-component (its target sufficient statistics don't include it), so the
-round-trip is exact regardless. Pass `boundary_eps > 0` only when
-downstream code wants to inspect the lifted GIG as a strict-interior
-distribution.
+By default, `to_gig` preserves the zero rate. Both backends use analytical Gamma or inverse-gamma
+moments on the corresponding face. A divergent moment remains $+\infty$.
+Passing `boundary_eps > 0` replaces the zero rate and gives a different, interior law.
 
 ## 4. Joint Mixtures: GH ↔ VG / NInvG / NIG
 

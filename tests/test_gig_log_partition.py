@@ -14,12 +14,7 @@ from numpy.testing import assert_allclose
 from scipy.special import gammaln, kve
 
 from normix.distributions.generalized_inverse_gaussian import GIG
-from normix.utils.constants import (
-    BESSEL_QUAD_LOG_DROP,
-    GIG_DEGEN_THRESHOLD,
-    LOG_EPS,
-    TINY,
-)
+from normix.utils.constants import BESSEL_QUAD_LOG_DROP, GIG_DEGEN_THRESHOLD
 
 pytestmark = pytest.mark.contract
 
@@ -64,10 +59,9 @@ class TestGIGReviewNormalization:
     def test_wrong_sign_is_not_log_eps_floor(self):
         """GIG(-2, 1, 1e-22) must not return the LOG_EPS / TINY Gamma floors."""
         psi_jax, psi_cpu = _jax_cpu_psi(-2.0, 1.0, 1e-22)
-        floor_jax = float(gammaln(LOG_EPS) - LOG_EPS * math.log(0.5))
-        floor_cpu = float(gammaln(TINY) - TINY * math.log(0.5))
-        assert abs(psi_jax - floor_jax) > 1.0
-        assert abs(psi_cpu - floor_cpu) > 1.0
+        for psi, old_floor in ((psi_jax, 1e-30), (psi_cpu, 1e-300)):
+            old_psi = float(gammaln(old_floor) - old_floor * math.log(0.5))
+            assert abs(psi - old_psi) > 1.0
 
 
 class TestGIGLimitTruncationGrid:

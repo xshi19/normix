@@ -167,6 +167,9 @@ include = ["{normix,tests}/**/*.{py,pyi,ipynb}"]
 select = ["F", "E9", "B", "BLE001", "S110", "S112", "RUF100", "TID251", "NPY"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
+"normix.utils.constants.LOG_EPS" = { msg = "Preserve inputs. Use SOLVER_LOG_MIN only for reviewed solver guards." }
+"normix.utils.constants.TINY" = { msg = "Preserve positive inputs and classify the boundary." }
+"normix.utils.LOG_EPS" = { msg = "This deprecated export is for compatibility with external callers only." }
 "scipy.special.kv" = { msg = "Use normix.utils.bessel.log_kv or log_kv_moments." }
 "scipy.special.kve" = { msg = "Use normix.utils.bessel.log_kv or log_kv_moments; scipy.kve is a test oracle only." }
 

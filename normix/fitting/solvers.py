@@ -54,7 +54,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from normix.utils.constants import (
-    LOG_EPS, HESSIAN_DAMPING, THETA_FLOOR, KKT_NEAR_GAP, BREGMAN_INVERT_ATOL,
+    SOLVER_LOG_MIN, HESSIAN_DAMPING, THETA_FLOOR, KKT_NEAR_GAP, BREGMAN_INVERT_ATOL,
 )
 
 
@@ -310,7 +310,7 @@ def _reparam_coeffs(bounds: Tuple[jax.Array, jax.Array]):
                 _BOUNDED)))
     lo_safe = jnp.where(jnp.isinf(lower), 0.0, lower)
     hi_safe = jnp.where(jnp.isinf(upper), 1.0, upper)
-    span = jnp.maximum(hi_safe - lo_safe, LOG_EPS)
+    span = jnp.maximum(hi_safe - lo_safe, SOLVER_LOG_MIN)
     return btype, lo_safe, span
 
 
@@ -383,9 +383,9 @@ def _setup_reparam(
                           phi)))
 
     def to_phi(theta: jax.Array) -> jax.Array:
-        norm = jnp.clip((theta - lo_safe) / span, LOG_EPS, 1.0 - LOG_EPS)
-        return jnp.where(btype == _NEG_EXP, jnp.log(jnp.maximum(-theta, LOG_EPS)),
-               jnp.where(btype == _POS_EXP, jnp.log(jnp.maximum(theta, LOG_EPS)),
+        norm = jnp.clip((theta - lo_safe) / span, SOLVER_LOG_MIN, 1.0 - SOLVER_LOG_MIN)
+        return jnp.where(btype == _NEG_EXP, jnp.log(jnp.maximum(-theta, SOLVER_LOG_MIN)),
+               jnp.where(btype == _POS_EXP, jnp.log(jnp.maximum(theta, SOLVER_LOG_MIN)),
                jnp.where(btype == _BOUNDED, jnp.log(norm / (1.0 - norm)),
                           theta)))
 
@@ -564,7 +564,7 @@ def _jax_newton_raw(
 
     def _lm_step(phi, g, H, delta, f0, scale):
         """Try eight full LM steps, then backtrack only the last direction."""
-        mu0 = jnp.maximum(jnp.max(jnp.abs(g)), LOG_EPS)
+        mu0 = jnp.maximum(jnp.max(jnp.abs(g)), SOLVER_LOG_MIN)
 
         def cond(state):
             i, _mu, _delta, done = state

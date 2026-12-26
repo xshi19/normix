@@ -313,9 +313,10 @@ $1.5\times10^{-9}$ at $a=10^{-32}$ and $3.83\times10^{-7}$ at $a=10^{-300}$.
 The corresponding budgets are $10^{-8}$ and $10^{-6}$.
 Reproduce with `abs(float(GIG(-.5, a, 1.).expectation_params("cpu")[2]) * a**.5 - 1)` under the same conditions.
 
-**Constants during migration.** Retire `TINY` and general-purpose `LOG_EPS` after migration.
-Keep the public `normix.utils.LOG_EPS` export through the deprecation cycle.
-Name solver log guards by purpose. Separate the GIG partition threshold from moment and derivative switches.
+**Constants during migration.** The solver uses `SOLVER_LOG_MIN` for coordinate transforms and initial damping.
+The generic constants `TINY` and `LOG_EPS` are retired.
+Keep `normix.utils.LOG_EPS` for one `DeprecationWarning` cycle before removal in a following minor release.
+Separate the GIG partition threshold from moment and derivative switches.
 Split `THETA_FLOOR` into initialization and active-set bounds.
 
 Reserve `GIG_CLAMP_LO/HI` for fit seeds and E17 recovery. Preserve the denominator sign when applying `SAFE_DENOMINATOR`. Check the original denominator.
