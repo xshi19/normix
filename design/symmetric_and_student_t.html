@@ -1,0 +1,1151 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta property="og:title" content="Symmetric normal mixtures and the multivariate Student-t" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://xshi19.github.io/normix/design/symmetric_and_student_t.html" />
+<meta property="og:site_name" content="normix" />
+<meta property="og:description" content="Recommendations:,,, Decision, Proposed choice, Reason,,, First release, StudentT with a weighted fit for location, scatter and degrees of freedom, Its normal and shape updates remain defined at Cau..." />
+<meta name="description" content="Recommendations:,,, Decision, Proposed choice, Reason,,, First release, StudentT with a weighted fit for location, scatter and degrees of freedom, Its normal and shape updates remain defined at Cau..." />
+
+    <title>Symmetric normal mixtures and the multivariate Student-t &#8212; normix</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/sphinx-book-theme.css?v=3c74b3bc" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/togglebutton.css?v=9c3e77be" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/normix.css?v=b7905d79" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
+
+    <script src="../_static/documentation_options.js?v=002b6000"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="../_static/togglebutton.js?v=b8b12719"></script>
+    <script src="../_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
+    <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'design/symmetric_and_student_t';</script>
+    <link rel="canonical" href="https://xshi19.github.io/normix/design/symmetric_and_student_t.html" />
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Design Document: Multivariate Student-\(t\) and Symmetric Normal Variance–Mean Mixtures in normix" href="symmetric_and_student_t_agy.html" />
+    <link rel="prev" title="Probability measures for portfolio scenarios" href="quadrature_scenarios.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.5" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search..."
+         aria-label="Search..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">normix</p>
+  
+</a></div>
+        <div class="sidebar-primary-item">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button></div>
+        <div class="sidebar-primary-item"><nav class="bd-links bd-docs-nav" aria-label="Main">
+    <div class="bd-toc-item navbar-nav active">
+        
+        <ul class="nav bd-sidenav bd-sidenav__home-link">
+            <li class="toctree-l1">
+                <a class="reference internal" href="../index.html">
+                    normix: Generalized Hyperbolic distributions in JAX
+                </a>
+            </li>
+        </ul>
+        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/install.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart: fit Generalized Hyperbolic and Student-t models in JAX</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_model.html">Your first model, step by step</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../user_guide/index.html">User guide</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/distributions.html">Distributions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/exponential_family.html">Exponential-family structure</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/capabilities.html">Autodiff surface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/cdf_ppf.html">CDF and PPF accuracy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/em_fitting.html">Fitting with EM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/divergences.html">Divergences</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/finance.html">Finance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_guide/gpu_performance.html">GPU performance</a></li>
+</ul>
+</details></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Distributions</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../distributions/index.html">Distribution gallery</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/gig.html">Generalized Inverse Gaussian (GIG) in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/gamma.html">Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/inverse_gamma.html">Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/inverse_gaussian.html">Inverse Gaussian distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/multivariate_normal.html">Multivariate Normal distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/variance_gamma.html">Variance-gamma distribution in Python / JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gamma.html">Normal Inverse Gamma distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/student_t.html">Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/normal_inverse_gaussian.html">Normal Inverse Gaussian (NIG) in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/generalized_hyperbolic.html">Generalized Hyperbolic distribution in JAX</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/factor_variants.html">Factor variants</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/scipy_conversion.html">Parameter conversion to SciPy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../distributions/ghyp_comparison.html">Comparing normix with the R package ghyp</a></li>
+</ul>
+</details></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Tutorials</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../tutorials/index.html">Tutorials</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/core/01_exponential_family.html">The exponential family</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/core/02_gh_family_tour.html">A tour of the GH family</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/core/03_bessel_and_log_kv.html">Bessel functions and <code class="docutils literal notranslate"><span class="pre">log_kv</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/core/04_random_sampling.html">Random sampling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/distributions/01_univariate_positive.html">Univariate positive distributions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/distributions/02_gig.html">The Generalized Inverse Gaussian</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/distributions/03_multivariate_normal.html">The multivariate normal</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/distributions/04_normal_mixtures.html">Normal variance-mean mixtures</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/distributions/05_factor_mixtures.html">Factor mixtures for high dimensions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/em/01_batch_em.html">Batch EM in practice</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/em/02_incremental_em.html">Incremental (mini-batch) EM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/em/03_initialization_and_multistart.html">Initialization and multi-start</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/em/04_em_vs_mcecm.html">EM vs MCECM Algorithm Comparison</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/stats/01_divergences.html">Divergences between models</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/stats/02_goodness_of_fit.html">Goodness of fit</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/stats/03_varentropy.html">Entropy, varentropy, and fat tails</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/01_univariate_index.html">A heavy-tailed index series</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/02_multivariate_stocks.html">A multivariate stock basket</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/03_factor_mixture_portfolios.html">Factor mixtures for a Dow Jones 30 portfolio</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/04_cvar_optimization.html">Portfolio CVaR and its derivatives</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/05_mean_risk_optimization.html">Mean-risk optimization and the efficient surface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/06_transaction_costs.html">Transaction costs and local-quadratic rebalancing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/07_diversification.html">Diversification: variance ENB vs CVaR ENB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tutorials/finance/08_quadrature_scenarios.html">Quadrature scenarios for portfolio CVaR</a></li>
+</ul>
+</details></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../theory/index.html">Mathematical Background</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../theory/gig.html">The Generalized Inverse Gaussian Distribution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/inverse_gaussian_sampling.html">Sampling the inverse Gaussian</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/gh.html">The Generalized Hyperbolic Distribution</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/varentropy.html">Entropy, Varentropy, and Rényi Entropy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/em_algorithm.html">EM Algorithm for Generalized Hyperbolic Distributions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/online_em.html">Online EM Algorithm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/shrinkage.html">Shrinkage with Penalized Likelihood</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/factor_analysis.html">Factor Analysis for Generalized Hyperbolic Distributions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/mean_risk_optimization.html">Mean-Risk Optimization for Normal Mixture Distributions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/cvar_derivatives.html">CVaR Derivatives for Normal Mixture Distributions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/quadrature_scenarios.html">Quadrature scenarios for mixture CVaR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/transaction_costs.html">Portfolio Optimization with Transaction Costs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/enb.html">Effective Number of Bets and Minimum Torsion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/generalized_enb.html">Generalized Effective Number of Bets</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Design Rationale</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="exponential_family.html">Exponential Family Core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mixtures.html">Mixture Architecture</a></li>
+<li class="toctree-l2"><a class="reference internal" href="em_framework.html">EM Framework</a></li>
+<li class="toctree-l2"><a class="reference internal" href="solvers_and_bessel.html">Solvers and Bessel Functions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="why_not_gradient_descent.html">Why not gradient descent</a></li>
+<li class="toctree-l2"><a class="reference internal" href="quadrature_scenarios.html">Probability measures for portfolio scenarios</a></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">Symmetric normal mixtures and the multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t_agy.html">Design Document: Multivariate Student-<span class="math notranslate nohighlight">\(t\)</span> and Symmetric Normal Variance–Mean Mixtures in <code class="docutils literal notranslate"><span class="pre">normix</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t_gpt63.html">Student-t distributions and symmetric mixture fitting in normix</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../research/index.html">Research notes</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../research/subordinator_tracking.html">Subordinator-tracking portfolios</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../research/subordinator_tracking_empirics.html">Subordinator tracking on the S&amp;P 500</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../research/mixture_gauges.html">Gauges for normal mean–variance mixtures</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">API Reference</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../api/distributions.html">Distributions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/mixtures.html">Mixtures</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/fitting.html">Fitting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/finance.html">Finance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/utils.html">Utilities</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1"><a class="reference internal" href="../asv.html">Benchmark trends</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../references.html">References</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../development/lint-rules.html">Lint rules and numerical checks</a></li>
+</ul>
+
+    </div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+
+<div class="sbt-scroll-pixel-helper"></div>
+
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item"><button class="sidebar-toggle primary-toggle btn btn-sm" title="Toggle primary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <span class="fa-solid fa-bars"></span>
+</button></div>
+      
+    </div>
+  
+  
+    <div class="header-article-items__end">
+      
+        <div class="header-article-item">
+
+<div class="article-header-buttons">
+
+
+
+
+
+<div class="dropdown dropdown-source-buttons">
+  <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Source repositories">
+    <i class="fab fa-github"></i>
+  </button>
+  <ul class="dropdown-menu">
+      
+      
+      
+      <li><a href="https://github.com/xshi19/normix" target="_blank"
+   class="btn btn-sm btn-source-repository-button dropdown-item"
+   title="Source repository"
+   data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fab fa-github"></i>
+  </span>
+<span class="btn__text-container">Repository</span>
+</a>
+</li>
+      
+      
+      
+      
+      <li><a href="https://github.com/xshi19/normix/issues/new?title=Issue%20on%20page%20%2Fdesign/symmetric_and_student_t.html&body=Your%20issue%20content%20here." target="_blank"
+   class="btn btn-sm btn-source-issues-button dropdown-item"
+   title="Open an issue"
+   data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-lightbulb"></i>
+  </span>
+<span class="btn__text-container">Open issue</span>
+</a>
+</li>
+      
+  </ul>
+</div>
+
+
+
+
+
+
+<div class="dropdown dropdown-download-buttons">
+  <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Download this page">
+    <i class="fas fa-download"></i>
+  </button>
+  <ul class="dropdown-menu">
+      
+      
+      
+      <li><a href="../_sources/design/symmetric_and_student_t.md" target="_blank"
+   class="btn btn-sm btn-download-source-button dropdown-item"
+   title="Download source file"
+   data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file"></i>
+  </span>
+<span class="btn__text-container">.md</span>
+</a>
+</li>
+      
+      
+      
+      
+      <li>
+<button onclick="window.print()"
+  class="btn btn-sm btn-download-pdf-button dropdown-item"
+  title="Print to PDF"
+  data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file-pdf"></i>
+  </span>
+<span class="btn__text-container">.pdf</span>
+</button>
+</li>
+      
+  </ul>
+</div>
+
+
+
+
+<button onclick="toggleFullScreen()"
+  class="btn btn-sm btn-fullscreen-button pst-navbar-icon"
+  title="Fullscreen mode"
+  data-bs-placement="bottom" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-expand"></i>
+  </span>
+
+</button>
+
+
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+<button class="sidebar-toggle secondary-toggle btn btn-sm pst-navbar-icon" title="Toggle secondary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <span class="fa-solid fa-list"></span>
+</button>
+</div></div>
+      
+    </div>
+  
+</div>
+</div>
+              
+              
+
+<div id="jb-print-docs-body" class="onlyprint">
+    <h1>Symmetric normal mixtures and the multivariate Student-t</h1>
+    <!-- Table of contents -->
+    <div id="print-main-content">
+        <div id="jb-print-toc">
+            
+            <div>
+                <h2> Contents </h2>
+            </div>
+            <nav aria-label="Page">
+                <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#recommendations">Recommendations</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#conditional-law-and-sufficient-statistics">1. Conditional law and sufficient statistics</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#which-m-step-needs-which-moments">Which M-step needs which moments?</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#class-layout-and-naming">2. Class layout and naming</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#em-expectation-parameters-and-factors">3. EM, expectation parameters and factors</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-fitting">4. Compiled fitting</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exact-boundaries-and-current-numerical-behavior">5. Exact boundaries and current numerical behavior</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#student-parameters-and-the-degrees-of-freedom-update">6. Student parameters and the degrees-of-freedom update</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#independent-validation-and-ecosystem-comparison">7. Independent validation and ecosystem comparison</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#risks-and-delivery-order">8. Risks and delivery order</a></li>
+</ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section class="tex2jax_ignore mathjax_ignore" id="symmetric-normal-mixtures-and-the-multivariate-student-t">
+<h1>Symmetric normal mixtures and the multivariate Student-t<a class="headerlink" href="#symmetric-normal-mixtures-and-the-multivariate-student-t" title="Link to this heading">#</a></h1>
+<section id="recommendations">
+<h2>Recommendations<a class="headerlink" href="#recommendations" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Decision</p></th>
+<th class="head"><p>Proposed choice</p></th>
+<th class="head"><p>Reason</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>First release</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">StudentT</span></code> with a weighted fit for location, scatter and degrees of freedom</p></td>
+<td><p>Its normal and shape updates remain defined at Cauchy degrees of freedom.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Other mixtures</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fit(...,</span> <span class="pre">symmetric=True)</span></code> on the existing families</p></td>
+<td><p>A single constraint removes drift from every normal block. Each mixer keeps its own M-step.</p></td>
+</tr>
+<tr class="row-even"><td><p>Factors and skew t</p></td>
+<td><p>Add <code class="docutils literal notranslate"><span class="pre">FactorStudentT</span></code>. Give dense and factor normal–inverse-gamma models Student-parameter constructors and conversions.</p></td>
+<td><p>Factor scatter needs its own regression. The unrestricted inverse-gamma mixture already spans the generalized hyperbolic (GH) skew-t family.<a class="footnote-reference brackets" href="#ninvg" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>EM</p></td>
+<td><p>Share posterior construction and iteration. Evaluate exact boundary laws and solve the normal M-step under the constraint.</p></td>
+<td><p>A moment can be infinite even when every statistic needed for the fit is finite.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>These are proposed interfaces. Source references describe revision <code class="docutils literal notranslate"><span class="pre">d2cfb4c</span></code>. The current marginal M-steps estimate <span class="math notranslate nohighlight">\(\gamma\)</span>, including when initialization sets it to zero. The multivariate normal already fits a symmetric law.<a class="footnote-reference brackets" href="#normalfit" id="id2" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#gauss" id="id3" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p>
+</section>
+<section id="conditional-law-and-sufficient-statistics">
+<h2>1. Conditional law and sufficient statistics<a class="headerlink" href="#conditional-law-and-sufficient-statistics" title="Link to this heading">#</a></h2>
+<p>Let <span class="math notranslate nohighlight">\(Z\sim N_d(0,I)\)</span> independently of <span class="math notranslate nohighlight">\(Y&gt;0\)</span> and let <span class="math notranslate nohighlight">\(\Sigma=AA^\top\)</span> be positive definite. Write <span class="math notranslate nohighlight">\(X=\mu+\gamma Y+\sqrt Y\,AZ\)</span>. In normix the generalized inverse Gaussian (GIG) parameters are ordered as <span class="math notranslate nohighlight">\((p,a,b)=(p,\psi,\chi)\)</span>, where <span class="math notranslate nohighlight">\(\psi\)</span> multiplies <span class="math notranslate nohighlight">\(y\)</span> and <span class="math notranslate nohighlight">\(\chi\)</span> multiplies <span class="math notranslate nohighlight">\(1/y\)</span>. Write <span class="math notranslate nohighlight">\(Z_p(a,b)\)</span> for the integral of <span class="math notranslate nohighlight">\(y^{p-1}\exp[-(ay+b/y)/2]\)</span> over <span class="math notranslate nohighlight">\(y&gt;0\)</span>. The GIG prior has <span class="math notranslate nohighlight">\(a,b&gt;0\)</span>, or <span class="math notranslate nohighlight">\(a=0,b&gt;0,p&lt;0\)</span>, or <span class="math notranslate nohighlight">\(b=0,a&gt;0,p&gt;0\)</span>. The Gamma, inverse-gamma and inverse-Gaussian parameters below are positive.<a class="footnote-reference brackets" href="#prior" id="id4" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p>
+<p>Put <span class="math notranslate nohighlight">\(r=x-\mu\)</span>, <span class="math notranslate nohighlight">\(Q=r^\top\Sigma^{-1}r\)</span> and <span class="math notranslate nohighlight">\(G=\gamma^\top\Sigma^{-1}\gamma\)</span>. At every <span class="math notranslate nohighlight">\(x\)</span> of finite, positive density, the posterior parameters are</p>
+<div class="math notranslate nohighlight">
+\[
+(p_*,a_*,b_*)=(p-d/2,\ \psi+G,\ \chi+Q).
+\]</div>
+<p>Indeed, the conditional Gaussian contributes <span class="math notranslate nohighlight">\(y^{-d/2}\)</span> and its exponent contains</p>
+<div class="math notranslate nohighlight">
+\[
+-\frac{(r-y\gamma)^\top\Sigma^{-1}(r-y\gamma)}{2y}
+=-\frac{Q}{2y}+\gamma^\top\Sigma^{-1}r-\frac{yG}{2}.
+\]</div>
+<p>Multiplication by the prior gives the stated GIG kernel. Integration gives the marginal density</p>
+<div class="math notranslate nohighlight">
+\[
+f(x)=\frac{\exp(\gamma^\top\Sigma^{-1}r)}
+              {(2\pi)^{d/2}\sqrt{\det\Sigma}}\,
+      \frac{Z_{p_*}(a_*,b_*)}{Z_p(\psi,\chi)} .
+\]</div>
+<p>Thus setting <span class="math notranslate nohighlight">\(\gamma=0\)</span> removes only <span class="math notranslate nohighlight">\(G\)</span> <strong>from the posterior parameters</strong>. It also removes the linear tilt from the marginal. The same derivation applies to factor scatter.<a class="footnote-reference brackets" href="#posterior" id="id5" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#factor" id="id6" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Marginal and mixer</p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\((p_*,a_*,b_*)\)</span> for any <span class="math notranslate nohighlight">\(\gamma\)</span></p></th>
+<th class="head"><p>At <span class="math notranslate nohighlight">\(\gamma=0\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>GH, interior GIG</p></td>
+<td><p><span class="math notranslate nohighlight">\((p-d/2,\psi+G,\chi+Q)\)</span></p></td>
+<td><p>Interior GIG for every <span class="math notranslate nohighlight">\(x\)</span> if <span class="math notranslate nohighlight">\(\psi,\chi&gt;0\)</span>. A GH prior on a proper face follows the corresponding row below.<a class="footnote-reference brackets" href="#gh" id="id7" role="doc-noteref"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>NIG, inverse Gaussian of mean <span class="math notranslate nohighlight">\(m\)</span> and shape <span class="math notranslate nohighlight">\(\lambda\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\((-(d+1)/2,\lambda/m^2+G,\lambda+Q)\)</span></p></td>
+<td><p>Both rates stay positive. The posterior is an interior GIG of order <span class="math notranslate nohighlight">\(-(d+1)/2\)</span>.<a class="footnote-reference brackets" href="#nig" id="id8" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a></p></td>
+</tr>
+<tr class="row-even"><td><p>VG, Gamma of shape <span class="math notranslate nohighlight">\(\alpha\)</span> and rate <span class="math notranslate nohighlight">\(\beta\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\((\alpha-d/2,2\beta+G,Q)\)</span></p></td>
+<td><p>Interior GIG for <span class="math notranslate nohighlight">\(Q&gt;0\)</span>. At <span class="math notranslate nohighlight">\(x=\mu\)</span> the Gamma integral exists exactly when <span class="math notranslate nohighlight">\(\alpha&gt;d/2\)</span>.<a class="footnote-reference brackets" href="#vg" id="id9" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>NInvG, inverse Gamma of shape <span class="math notranslate nohighlight">\(\alpha\)</span> and scale <span class="math notranslate nohighlight">\(\beta\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\((-\alpha-d/2,G,2\beta+Q)\)</span></p></td>
+<td><p>Inverse Gamma at <strong>every</strong> <span class="math notranslate nohighlight">\(x\)</span>. This includes Student-t and GH on its inverse-gamma face.<a class="footnote-reference brackets" href="#ninvg" id="id10" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The prior <span class="math notranslate nohighlight">\(\psi\)</span> is independent of drift. The posterior <span class="math notranslate nohighlight">\(a_*\)</span> vanishes only on the inverse-gamma prior face with <span class="math notranslate nohighlight">\(\gamma=0\)</span>. The posterior <span class="math notranslate nohighlight">\(b_*\)</span> vanishes only on the Gamma prior face at <span class="math notranslate nohighlight">\(x=\mu\)</span>, for any drift.</p>
+<p>For <span class="math notranslate nohighlight">\(a_*,b_*&gt;0\)</span>, <span class="math notranslate nohighlight">\(Z_p(a,b)=2(b/a)^{p/2}K_p(\sqrt{ab})\)</span>. Multiplying the kernel by <span class="math notranslate nohighlight">\(y^k\)</span> shifts its order by <span class="math notranslate nohighlight">\(k\)</span>. Differentiation in <span class="math notranslate nohighlight">\(p\)</span> inserts <span class="math notranslate nohighlight">\(\log y\)</span>. Hence, with <span class="math notranslate nohighlight">\(z=\sqrt{a_*b_*}\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[
+E[Y^k\mid x]=\left(\frac{b_*}{a_*}\right)^{k/2}
+\frac{K_{p_*+k}(z)}{K_{p_*}(z)},\qquad
+E[\log Y\mid x]=\tfrac12\log(b_*/a_*)+\partial_{p_*}\log K_{p_*}(z).
+\]</div>
+<p>All three moments exist in the interior. Only NInvG and the same GH face become inverse gamma for every observation in every dimension at zero drift. VG also has an analytic Gamma posterior at a regular center. Special orders simplify the interior ratios independently of symmetry. For NIG with even <span class="math notranslate nohighlight">\(d\)</span>, the adjacent <span class="math notranslate nohighlight">\(K\)</span> orders are half-integers, so both power moments are elementary, even with skew. The log moment still requires an order derivative if requested. <a class="reference external" href="https://dlmf.nist.gov/10.49">DLMF, explicit formulas for half-integer orders</a></p>
+<section id="which-m-step-needs-which-moments">
+<h3>Which M-step needs which moments?<a class="headerlink" href="#which-m-step-needs-which-moments" title="Link to this heading">#</a></h3>
+<p>For weights <span class="math notranslate nohighlight">\(w_i\ge0\)</span> summing to one, let <span class="math notranslate nohighlight">\(u_i=E[1/Y\mid x_i]\)</span>, <span class="math notranslate nohighlight">\(v_i=E[Y\mid x_i]\)</span>, and <span class="math notranslate nohighlight">\(\ell_i=E[\log Y\mid x_i]\)</span>. Write <span class="math notranslate nohighlight">\(U,V,L\)</span> for their respective weighted averages. All conditional expectations here use the previous model. Up to terms constant in the mixing parameters, the expected log prior is</p>
+<div class="math notranslate nohighlight">
+\[
+(p-1)L-\tfrac12(\psi V+\chi U)-\log Z_p(\psi,\chi).
+\]</div>
+<p>On a face, omit the zero-rate term before taking expectations. For Gamma and inverse Gamma the expected log priors are respectively</p>
+<div class="math notranslate nohighlight">
+\[
+\alpha\log\beta-\log\Gamma(\alpha)+(\alpha-1)L-\beta V,\qquad
+\alpha\log\beta-\log\Gamma(\alpha)-(\alpha+1)L-\beta U .
+\]</div>
+<p>Setting the <span class="math notranslate nohighlight">\(\beta\)</span> derivative to zero and substituting into the shape score gives the two scalar equations below. Write <span class="math notranslate nohighlight">\(\psi_0\)</span> for digamma and assume an interior maximizer.<a class="footnote-reference brackets" href="#gh" id="id11" role="doc-noteref"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#nig" id="id12" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#vg" id="id13" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#ninvg" id="id14" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Free mixer parameters</p></th>
+<th class="head"><p>Needed by mixer</p></th>
+<th class="head"><p>Equation from maximizing the expected log prior</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>GH <span class="math notranslate nohighlight">\((p,\psi,\chi)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(L,V,U\)</span></p></td>
+<td><p>Match <span class="math notranslate nohighlight">\(\partial_p\log Z=L\)</span>, <span class="math notranslate nohighlight">\(-2\partial_\psi\log Z=V\)</span>, <span class="math notranslate nohighlight">\(-2\partial_\chi\log Z=U\)</span>. With fixed <span class="math notranslate nohighlight">\(p\)</span>, the rate updates omit <span class="math notranslate nohighlight">\(L\)</span>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>VG <span class="math notranslate nohighlight">\((\alpha,\beta)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(V,L\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\beta=\alpha/V\)</span>, then <span class="math notranslate nohighlight">\(\log\alpha-\psi_0(\alpha)=\log V-L\)</span>.</p></td>
+</tr>
+<tr class="row-even"><td><p>NIG <span class="math notranslate nohighlight">\((m,\lambda)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(V,U\)</span></p></td>
+<td><p>The variable terms are <span class="math notranslate nohighlight">\(\frac12\log\lambda-\frac{\lambda}{2}(V/m^2-2/m+U)\)</span>. Thus <span class="math notranslate nohighlight">\(m=V\)</span> and <span class="math notranslate nohighlight">\(\lambda=1/(U-1/V)\)</span>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>NInvG <span class="math notranslate nohighlight">\((\alpha,\beta)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(U,L\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(\beta=\alpha/U\)</span>, then <span class="math notranslate nohighlight">\(\log\alpha-\psi_0(\alpha)=L+\log U\)</span>.</p></td>
+</tr>
+<tr class="row-even"><td><p>Student <span class="math notranslate nohighlight">\(\alpha=\beta=\nu/2\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(U,L\)</span> through <span class="math notranslate nohighlight">\(U+L\)</span></p></td>
+<td><p>One scalar equation in section 6. Fixed <span class="math notranslate nohighlight">\(\nu\)</span> removes the mixer update entirely.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>For the normal block, the same Gaussian expansion gives the free-drift normal equations</p>
+<div class="math notranslate nohighlight">
+\[
+U\mu+\gamma=\sum_i w_i u_i x_i,\qquad
+\mu+V\gamma=\sum_i w_i x_i .
+\]</div>
+<p>With <span class="math notranslate nohighlight">\(\gamma\)</span> fixed at zero, the first equation suffices. The expected normal log likelihood in <span class="math notranslate nohighlight">\((\mu,\Sigma)\)</span> reduces, up to a constant, to</p>
+<div class="math notranslate nohighlight">
+\[
+-\tfrac12\log\det\Sigma
+-\tfrac12\operatorname{tr}\!\left(\Sigma^{-1}
+             \sum_i w_i u_i(x_i-\mu)(x_i-\mu)^\top\right).
+\]</div>
+<p>Setting its location and precision derivatives to zero gives</p>
+<div class="math notranslate nohighlight">
+\[
+\mu^+=\frac{\sum_i w_i u_i x_i}{U},\qquad
+\Sigma^+=\sum_i w_i u_i(x_i-\mu^+)(x_i-\mu^+)^\top .
+\]</div>
+<p>Only location divides by <span class="math notranslate nohighlight">\(U\)</span>. The scatter’s log-determinant coefficient is <span class="math notranslate nohighlight">\(\sum_i w_i=1\)</span>. The required normal statistics are <span class="math notranslate nohighlight">\(U\)</span>, the <span class="math notranslate nohighlight">\(u_i\)</span>-weighted first moment and the <span class="math notranslate nohighlight">\(u_i\)</span>-weighted second moment. The Gaussian term <span class="math notranslate nohighlight">\(-dL/2\)</span> is constant in this update. Scoring the observed likelihood needs the normalizer, even for a mixer whose update omits <span class="math notranslate nohighlight">\(L\)</span>. The free normal solve also uses <span class="math notranslate nohighlight">\(V\)</span> and the ordinary sample mean. Zeroing its fitted <span class="math notranslate nohighlight">\(\gamma\)</span> afterwards generally yields the wrong location and scatter.<a class="footnote-reference brackets" href="#normalfit" id="id15" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#posterior" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p>
+<p><strong>Only the unrestricted GIG mixer needs all three moments for its own M-step.</strong> For a complete symmetric iteration, free GH and VG need all three, NIG needs <span class="math notranslate nohighlight">\(U,V\)</span>, and NInvG and Student-t need <span class="math notranslate nohighlight">\(U,L\)</span>. With fixed Student <span class="math notranslate nohighlight">\(\nu\)</span>, only the <span class="math notranslate nohighlight">\(u_i\)</span> are needed. An unrestricted skew-t normal update also needs <span class="math notranslate nohighlight">\(V\)</span>.</p>
+</section>
+</section>
+<section id="class-layout-and-naming">
+<h2>2. Class layout and naming<a class="headerlink" href="#class-layout-and-naming" title="Link to this heading">#</a></h2>
+<p>Define <code class="docutils literal notranslate"><span class="pre">StudentT</span></code> and <code class="docutils literal notranslate"><span class="pre">FactorStudentT</span></code> in a proposed <code class="docutils literal notranslate"><span class="pre">normix/distributions/student_t.py</span></code> as immutable <code class="docutils literal notranslate"><span class="pre">MarginalMixture</span></code> implementations. <code class="docutils literal notranslate"><span class="pre">StudentT</span></code> stores <span class="math notranslate nohighlight">\((\mu,L_S,\nu)\)</span>, where <span class="math notranslate nohighlight">\(S=L_SL_S^\top\)</span> is positive-definite Student scatter. Its <code class="docutils literal notranslate"><span class="pre">joint</span></code> property constructs a <code class="docutils literal notranslate"><span class="pre">JointNormalInverseGamma</span></code> in Student units. <code class="docutils literal notranslate"><span class="pre">FactorStudentT</span></code> stores <span class="math notranslate nohighlight">\((\mu,F,D,\nu)\)</span> with <span class="math notranslate nohighlight">\(S=FF^\top+\operatorname{diag}(D)\)</span> and <span class="math notranslate nohighlight">\(D_j&gt;0\)</span>. Its complete data include latent factors. Reuse the factor solves and sampler with these fields. Both types derive the mixer from <span class="math notranslate nohighlight">\(\nu\)</span> and omit drift from their leaves.<a class="footnote-reference brackets" href="#views" id="id17" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#factor" id="id18" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Existing family</p></th>
+<th class="head"><p>Dense marginal</p></th>
+<th class="head"><p>Scalar marginal</p></th>
+<th class="head"><p>Factor marginal</p></th>
+<th class="head"><p>Observed <span class="math notranslate nohighlight">\((X,Y)\)</span> joint</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>GH</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">GeneralizedHyperbolic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">UnivariateGeneralizedHyperbolic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">FactorGeneralizedHyperbolic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic</span></code><a class="footnote-reference brackets" href="#gh" id="id19" role="doc-noteref"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>NIG</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NormalInverseGaussian</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">UnivariateNormalInverseGaussian</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">FactorNormalInverseGaussian</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">JointNormalInverseGaussian</span></code><a class="footnote-reference brackets" href="#nig" id="id20" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a></p></td>
+</tr>
+<tr class="row-even"><td><p>NInvG / GH skew t</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NormalInverseGamma</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">UnivariateNormalInverseGamma</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">FactorNormalInverseGamma</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">JointNormalInverseGamma</span></code><a class="footnote-reference brackets" href="#ninvg" id="id21" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>VG</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">VarianceGamma</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">UnivariateVarianceGamma</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">FactorVarianceGamma</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">JointVarianceGamma</span></code><a class="footnote-reference brackets" href="#vg" id="id22" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>For every marginal column, accept <code class="docutils literal notranslate"><span class="pre">model.fit(X,</span> <span class="pre">symmetric=True)</span></code> and the same keyword on <code class="docutils literal notranslate"><span class="pre">BatchEMFitter.fit</span></code> and <code class="docutils literal notranslate"><span class="pre">IncrementalEMFitter.fit</span></code>. The default for these existing families is <code class="docutils literal notranslate"><span class="pre">False</span></code>. Return the same concrete type with exact zero drift. To refit that value under the constraint, pass the option again. A caller can already construct a zero-drift law with <code class="docutils literal notranslate"><span class="pre">from_classical(...,</span> <span class="pre">gamma=zeros(d))</span></code> or change drift with <code class="docutils literal notranslate"><span class="pre">replace</span></code>.<a class="footnote-reference brackets" href="#views" id="id23" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#driver" id="id24" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p>
+<p>On a joint, symmetry refers to reflection of <span class="math notranslate nohighlight">\(X\)</span> about <span class="math notranslate nohighlight">\(\mu\)</span> at each <span class="math notranslate nohighlight">\(y\)</span>. Support <code class="docutils literal notranslate"><span class="pre">fit</span></code> and <code class="docutils literal notranslate"><span class="pre">fit_mle</span></code> with observed positive <span class="math notranslate nohighlight">\(y_i\)</span> by aggregating <span class="math notranslate nohighlight">\(u_i=1/y_i\)</span>, <span class="math notranslate nohighlight">\(v_i=y_i\)</span>, <span class="math notranslate nohighlight">\(\ell_i=\log y_i\)</span> directly and using the same constrained M-step. The current joint fitter averages flat sufficient statistics. Latent-scale rescaling is appropriate only when <span class="math notranslate nohighlight">\(Y\)</span> is unobserved.<a class="footnote-reference brackets" href="#jointfit" id="id25" role="doc-noteref"><span class="fn-bracket">[</span>12<span class="fn-bracket">]</span></a></p>
+<p><code class="docutils literal notranslate"><span class="pre">Gamma</span></code>, <code class="docutils literal notranslate"><span class="pre">InverseGamma</span></code>, <code class="docutils literal notranslate"><span class="pre">InverseGaussian</span></code> and <code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian</span></code> (alias <code class="docutils literal notranslate"><span class="pre">GIG</span></code>) are positive mixing laws with no drift parameter. <code class="docutils literal notranslate"><span class="pre">MultivariateNormal</span></code> is symmetric about <span class="math notranslate nohighlight">\(\mu\)</span> throughout its parameter space. These five need no additional fit mode. <code class="docutils literal notranslate"><span class="pre">JointNormalMixture</span></code>, <code class="docutils literal notranslate"><span class="pre">MarginalMixture</span></code>, <code class="docutils literal notranslate"><span class="pre">NormalMixture</span></code> and <code class="docutils literal notranslate"><span class="pre">FactorNormalMixture</span></code> supply shared methods for the concrete families. The scalar mixture mixin supplies scalar scores, draws and quantiles.<a class="footnote-reference brackets" href="#prior" id="id26" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#gauss" id="id27" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#views" id="id28" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#factor" id="id29" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a></p>
+<p><strong>Option A</strong> would make symmetry survive arbitrary refits and remove a length-<span class="math notranslate nohighlight">\(d\)</span> leaf from each model. It would also duplicate four families across dense, scalar, joint and factor interfaces, including conversions, parameter reconstruction, documentation and transformation tests. Specializing a mixer already buys a different statistic set, sampler or inversion. Fixing drift leaves the interior GIG integral and the mixer inversion in place.<a class="footnote-reference brackets" href="#prior" id="id30" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#gh" id="id31" role="doc-noteref"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#nig" id="id32" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#vg" id="id33" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#ninvg" id="id34" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p>
+<p><strong>Option B</strong> gives all four families a constrained estimator through one static fit option. Ordinary density and sampling still carry <span class="math notranslate nohighlight">\(\gamma\)</span> on the returned general models. The name <code class="docutils literal notranslate"><span class="pre">SkewedGeneralizedHyperbolic</span></code> would also describe distributions with zero skew. Keep the current names. Give Student-t its own classes because an identified scatter, one <span class="math notranslate nohighlight">\(\nu\)</span>, symmetry-preserving <code class="docutils literal notranslate"><span class="pre">replace</span></code> and a Bessel-free density are part of the distribution’s contract.</p>
+<p>In the proposed Student API, <code class="docutils literal notranslate"><span class="pre">sigma</span></code> denotes <span class="math notranslate nohighlight">\(S\)</span> and <code class="docutils literal notranslate"><span class="pre">nu</span></code> is a positive finite scalar.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">StudentT.from_classical(*,</span> <span class="pre">mu,</span> <span class="pre">sigma,</span> <span class="pre">nu)</span></code> and <code class="docutils literal notranslate"><span class="pre">FactorStudentT.from_classical(*,</span> <span class="pre">mu,</span> <span class="pre">F,</span> <span class="pre">D,</span> <span class="pre">nu)</span></code>. Supply <code class="docutils literal notranslate"><span class="pre">default_init(X,</span> <span class="pre">...,</span> <span class="pre">nu=8)</span></code> from weighted sample location and scatter, with a requested rank for factors. Expose <code class="docutils literal notranslate"><span class="pre">log_prob</span></code>, <code class="docutils literal notranslate"><span class="pre">pdf</span></code>, <code class="docutils literal notranslate"><span class="pre">rvs</span></code>, moments, <code class="docutils literal notranslate"><span class="pre">replace</span></code> and <code class="docutils literal notranslate"><span class="pre">fit</span></code>. Each draw shares one mixing value across coordinates. A dense event has shape <span class="math notranslate nohighlight">\((d,)\)</span> at <span class="math notranslate nohighlight">\(d=1\)</span> too.<a class="footnote-reference brackets" href="#views" id="id35" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">StudentT.to_normal_inverse_gamma()</span></code> and <code class="docutils literal notranslate"><span class="pre">StudentT.from_normal_inverse_gamma(model)</span></code> convert a symmetric law exactly. Give <code class="docutils literal notranslate"><span class="pre">FactorStudentT</span></code> the same method names for factor models. Reject nonzero drift on import. A scalar projection can use <code class="docutils literal notranslate"><span class="pre">UnivariateNormalInverseGamma</span></code> at zero drift, with scatter <span class="math notranslate nohighlight">\(v^\top S v\)</span> and location <span class="math notranslate nohighlight">\(v^\top\mu\)</span> for <span class="math notranslate nohighlight">\(v\ne0\)</span>.<a class="footnote-reference brackets" href="#views" id="id36" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NormalInverseGamma.from_skew_student_t(*,</span> <span class="pre">mu,</span> <span class="pre">sigma,</span> <span class="pre">gamma,</span> <span class="pre">nu)</span></code> and <code class="docutils literal notranslate"><span class="pre">to_skew_student_t_params()</span></code> import and export the GH skew t. Give <code class="docutils literal notranslate"><span class="pre">FactorNormalInverseGamma</span></code> the corresponding methods with <code class="docutils literal notranslate"><span class="pre">F,D</span></code>, and the scalar class its scalar form. Use the existing unrestricted fit between import and export. The conversion in section 6 absorbs any change of latent units. A separate <code class="docutils literal notranslate"><span class="pre">SkewStudentT</span></code> class would cover exactly the same marginal laws.<a class="footnote-reference brackets" href="#ninvg" id="id37" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></li>
+</ul>
+</section>
+<section id="em-expectation-parameters-and-factors">
+<h2>3. EM, expectation parameters and factors<a class="headerlink" href="#em-expectation-parameters-and-factors" title="Link to this heading">#</a></h2>
+<p><strong>Fit dispatch.</strong> Resolve symmetry before centering, constructing a prior or taking the first E-step. For a constrained fit, set even a skewed starting model’s drift to zero. Run dense and factor GH initialization candidates under the same constraint when <code class="docutils literal notranslate"><span class="pre">default_init(...,</span> <span class="pre">symmetric=True)</span></code> is requested. Both initializers currently fit NIG, VG and NInvG candidates. Thread a static mode through batch EM, both conditional updates of multi-cycle ECM (MCECM), and incremental minibatches including inner iterations. Keep the choice of moments and both normal solves on the model. Preserve the scalar concrete type through rescaling. Intrinsic Student models always use the constrained path.<a class="footnote-reference brackets" href="#init" id="id38" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#driver" id="id39" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p>
+<p><strong>Expectation parameters.</strong> The complete-data sufficient statistic in ambient GH coordinates is</p>
+<div class="math notranslate nohighlight">
+\[
+t(x,y)=(\log y,\ 1/y,\ y,\ x,\ x/y,\ \operatorname{vec}(xx^\top)/y).
+\]</div>
+<p>The natural coefficient of <span class="math notranslate nohighlight">\(x\)</span> is <span class="math notranslate nohighlight">\(\Sigma^{-1}\gamma\)</span>, hence zero under symmetry. The coefficient of <span class="math notranslate nohighlight">\(y\)</span> becomes <span class="math notranslate nohighlight">\(-\psi/2\)</span>, which can still be nonzero. In expectation coordinates the constraint gives <span class="math notranslate nohighlight">\(E[X]=\mu\)</span> and <span class="math notranslate nohighlight">\(E[X/Y]=\mu E[1/Y]\)</span> whenever the respective moments exist. Only the second relation supplies a location estimating equation for empirical statistics. The observed Student family with unknown <span class="math notranslate nohighlight">\((\mu,S,\nu)\)</span> has no such finite-dimensional exponential-family representation in <span class="math notranslate nohighlight">\(x\)</span> alone. In the joint Student model the tied shape multiplies <span class="math notranslate nohighlight">\(-(\log y+1/y)\)</span>, explaining the single mixer statistic <span class="math notranslate nohighlight">\(L+U\)</span>.<a class="footnote-reference brackets" href="#eta" id="id40" role="doc-noteref"><span class="fn-bracket">[</span>14<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#ninvg" id="id41" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p>
+<p>The existing joint special cases expose ambient <span class="math notranslate nohighlight">\(E[t]\)</span>. A gradient of their restricted log partition need not equal those moments. The named <code class="docutils literal notranslate"><span class="pre">NormalMixtureEta</span></code> stores <span class="math notranslate nohighlight">\((U,V,L)\)</span> followed by location statistics measured from an explicit origin <span class="math notranslate nohighlight">\(o\)</span>. Its normal M-step checks every leaf for finiteness and uses <span class="math notranslate nohighlight">\(1-UV\)</span>. Passing it an infinite, unused <span class="math notranslate nohighlight">\(V\)</span> would reject a valid Student fit. See <a class="reference internal" href="exponential_family.html"><span class="doc">Exponential Family Core</span></a> and <a class="reference internal" href="mixtures.html"><span class="doc">Mixture Architecture</span></a>.<a class="footnote-reference brackets" href="#eta" id="id42" role="doc-noteref"><span class="fn-bracket">[</span>14<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#normalfit" id="id43" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a></p>
+<p>For constrained EM, use an internal statistic pytree with <code class="docutils literal notranslate"><span class="pre">E_inv_Y</span></code>, <code class="docutils literal notranslate"><span class="pre">E_X_inv_Y</span></code>, <code class="docutils literal notranslate"><span class="pre">E_XXT_inv_Y</span></code> and <code class="docutils literal notranslate"><span class="pre">origin</span></code>. Include <code class="docutils literal notranslate"><span class="pre">E_Y</span></code> or <code class="docutils literal notranslate"><span class="pre">E_log_Y</span></code> only when the chosen mixer update uses them. Fix the presence of each leaf at trace time. Keep the public joint moment queries exact, including divergent entries. Compute spatial moments about <span class="math notranslate nohighlight">\(o\)</span>, solve for <span class="math notranslate nohighlight">\(\mu^+-o\)</span> and restore <span class="math notranslate nohighlight">\(o\)</span>. Rebase priors and running statistics before blending them. Adapt the existing rebase and finite-statistic checks to the reduced layout. This avoids <span class="math notranslate nohighlight">\(0\cdot\infty\)</span> and cancellation at large locations.<a class="footnote-reference brackets" href="#eta" id="id44" role="doc-noteref"><span class="fn-bracket">[</span>14<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#shrink" id="id45" role="doc-noteref"><span class="fn-bracket">[</span>15<span class="fn-bracket">]</span></a></p>
+<p><strong>Factor regression.</strong> In the symmetric model let</p>
+<div class="math notranslate nohighlight">
+\[
+X=\mu+\sqrt Y(FZ_f+\operatorname{diag}(\sqrt D)\,\varepsilon),
+\]</div>
+<p>where <span class="math notranslate nohighlight">\(Z_f\sim N_k(0,I)\)</span> and <span class="math notranslate nohighlight">\(\varepsilon\sim N_d(0,I)\)</span> are independent of each other and of <span class="math notranslate nohighlight">\(Y\)</span>. Use the old <span class="math notranslate nohighlight">\(F,D,\mu\)</span> in the E-step. Gaussian conditioning gives <span class="math notranslate nohighlight">\(Z_f\mid x,y\sim N(B(x-\mu)/\sqrt y,C)\)</span>, with <span class="math notranslate nohighlight">\(B=F^\top\Sigma^{-1}\)</span> and <span class="math notranslate nohighlight">\(C=I-BF\)</span>. Thus</p>
+<div class="math notranslate nohighlight">
+\[
+h_i=E[Z_f/\sqrt Y\mid x_i]=u_i B(x_i-\mu),\qquad
+H_i=E[Z_f Z_f^\top\mid x_i]=C+u_i B(x_i-\mu)(x_i-\mu)^\top B^\top .
+\]</div>
+<p>Regress <span class="math notranslate nohighlight">\((x_i-o)/\sqrt Y\)</span> on <span class="math notranslate nohighlight">\((1/\sqrt Y,Z_f)\)</span> in the expected Gaussian residual sum of squares. With <span class="math notranslate nohighlight">\(s_i=x_i-o\)</span>, the normal equations for <span class="math notranslate nohighlight">\(P=[\mu^+-o,\ F^+]\)</span> and the diagonal residual are</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}
+N=\sum_i w_i\begin{pmatrix}u_i&amp;h_i^\top\\ h_i&amp;H_i\end{pmatrix},\qquad
+M=\sum_i w_i[\,u_i s_i,\ s_i h_i^\top\,],\qquad PN=M,
+\end{split}\]</div>
+<div class="math notranslate nohighlight">
+\[
+D^+=\operatorname{diag}\!\left(\sum_i w_i u_i s_i s_i^\top-MP^\top\right).
+\]</div>
+<p>Here <span class="math notranslate nohighlight">\(\operatorname{diag}\)</span> extracts the diagonal. Solve the positive-definite system and check residual variances. This removes the drift regressor <span class="math notranslate nohighlight">\(\sqrt Y\)</span> and its statistic <span class="math notranslate nohighlight">\(E[Z_f\sqrt Y]\)</span>. The surviving factor fields are <code class="docutils literal notranslate"><span class="pre">E_XZT_inv_sqrtY</span></code>, <code class="docutils literal notranslate"><span class="pre">E_Z_inv_sqrtY</span></code> and <code class="docutils literal notranslate"><span class="pre">E_ZZT</span></code>. Reuse the Woodbury solve and determinant. The current factor E-step builds a dense <span class="math notranslate nohighlight">\(d\times d\)</span> second moment, and its convergence diagnostic reconstructs <span class="math notranslate nohighlight">\(\Sigma\)</span>. Accumulating the diagonal and the <span class="math notranslate nohighlight">\(d\times k\)</span> cross term directly is possible here. Measure peak memory across the whole fit before promising factor-scale storage. See <a class="reference internal" href="../distributions/factor_variants.html"><span class="doc">Factor variants</span></a>.<a class="footnote-reference brackets" href="#factor" id="id46" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a></p>
+<p><strong>Priors and shrinkage.</strong> Apply a scalar prior of strength <span class="math notranslate nohighlight">\(\tau\)</span> through <span class="math notranslate nohighlight">\((\hat\eta+\tau\eta_0)/(1+\tau)\)</span> in the same origin, mixer units and retained fields. For a symmetric dense target at origin <span class="math notranslate nohighlight">\(\mu_0\)</span>, its inverse-<span class="math notranslate nohighlight">\(Y\)</span>-weighted first spatial moment is zero and its second is the prior dispersion <span class="math notranslate nohighlight">\(\Sigma_0\)</span>, provided these moments exist. The restricted joint penalty uses only active natural coordinates. Project targets and per-field weights before validating or blending. Keep tied mixer weights consistent and build factor targets in the factor statistic layout. A prior with nonzero drift contributes through its projected moments. Preserve the effective batch size <span class="math notranslate nohighlight">\(1/\sum_i w_i^2\)</span> for update rules. A post-fit scatter blend is a different estimator.<a class="footnote-reference brackets" href="#shrink" id="id47" role="doc-noteref"><span class="fn-bracket">[</span>15<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#driver" id="id48" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p>
+<p>Today <code class="docutils literal notranslate"><span class="pre">Shrinkage</span></code> requires finite targets, model-based initialization can use a finite substitute for a divergent mixing moment, and the dense scatter-substitution helper rejects factor models. The tracked MAP objective requires a dense joint, scalar shrinkage and an identity base update. Carry this objective to the reduced dense layout explicitly. For factor or per-field shrinkage report the observed likelihood and the rule used. MCECM currently applies the rule before the normal update and refreshes the E-step for the mixer. A penalized mixer step needs the same prior contribution on that refresh to claim a common MAP objective.<a class="footnote-reference brackets" href="#shrink" id="id49" role="doc-noteref"><span class="fn-bracket">[</span>15<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#driver" id="id50" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p>
+</section>
+<section id="compiled-fitting">
+<h2>4. Compiled fitting<a class="headerlink" href="#compiled-fitting" title="Link to this heading">#</a></h2>
+<p>Keep one iteration driver. Select the normal update, factor rank, mixer family and requested statistics from the model type and static fit configuration. The parameter arrays, sample and observation weights remain dynamic. An unrestricted fit can start with <span class="math notranslate nohighlight">\(\gamma=0\)</span> and leave it on the first update. Its <strong>numerical</strong> boundary branch must therefore work at runtime, independently of the static symmetry constraint.</p>
+<p>Currently batch EM selects the compiled scan for plain EM with both backends set to <code class="docutils literal notranslate"><span class="pre">'jax'</span></code>, verbosity at most one and no expectation-update rule. The public result trims its history and converts flags on the host. Dense NInvG defaults to a host E-step. The planned <code class="docutils literal notranslate"><span class="pre">fit(trim=False)</span></code> with padded histories and a mask is a separate milestone. Ship the Student fit on the available driver, then exercise that public contract when it lands. Keep the explicit CPU backend eager and the JAX path on the input device. Check compilation, batching and differentiation separately. Differentiate an interior, converged shape root implicitly when supporting differentiable fits. See <a class="reference internal" href="em_framework.html"><span class="doc">EM Framework</span></a>.<a class="footnote-reference brackets" href="#jit" id="id51" role="doc-noteref"><span class="fn-bracket">[</span>16<span class="fn-bracket">]</span></a></p>
+</section>
+<section id="exact-boundaries-and-current-numerical-behavior">
+<h2>5. Exact boundaries and current numerical behavior<a class="headerlink" href="#exact-boundaries-and-current-numerical-behavior" title="Link to this heading">#</a></h2>
+<p>At <span class="math notranslate nohighlight">\(a_*=0\)</span>, <span class="math notranslate nohighlight">\(b_*&gt;0\)</span>, set <span class="math notranslate nohighlight">\(h=-p_*\)</span> and <span class="math notranslate nohighlight">\(c=b_*/2\)</span>. Substituting <span class="math notranslate nohighlight">\(t=c/y\)</span> gives <span class="math notranslate nohighlight">\(Z_{p_*}(0,b_*)=\Gamma(h)c^{-h}\)</span> for <span class="math notranslate nohighlight">\(h&gt;0\)</span>. Then <span class="math notranslate nohighlight">\(1/Y\mid x\)</span> is Gamma with shape <span class="math notranslate nohighlight">\(h\)</span> and rate <span class="math notranslate nohighlight">\(c\)</span>. The moments are</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}
+u=h/c,\qquad \ell=\log c-\psi_0(h),\qquad
+v=\begin{cases}c/(h-1)&amp;h&gt;1,\\+\infty&amp;0&lt;h\le1.\end{cases}
+\end{split}\]</div>
+<p>This is the symmetric NInvG branch for all <span class="math notranslate nohighlight">\(x\)</span>. At <span class="math notranslate nohighlight">\(d=\nu=1\)</span>, <span class="math notranslate nohighlight">\(h=1\)</span> for <strong>every</strong> observation. For an unrestricted NInvG fit starting at zero drift with <span class="math notranslate nohighlight">\(h\le1\)</span>, the normal equations lack a finite <span class="math notranslate nohighlight">\(V\)</span>. Require a nonzero drift start for that update, or return a diagnostic. The constrained fit can proceed.</p>
+<p>At <span class="math notranslate nohighlight">\(b_*=0\)</span>, <span class="math notranslate nohighlight">\(a_*&gt;0\)</span>, let <span class="math notranslate nohighlight">\(s=p_*\)</span> and <span class="math notranslate nohighlight">\(c=a_*/2\)</span>. The kernel becomes <span class="math notranslate nohighlight">\(y^{s-1}e^{-cy}\)</span>. For <span class="math notranslate nohighlight">\(s&gt;0\)</span> its integral is <span class="math notranslate nohighlight">\(\Gamma(s)c^{-s}\)</span>, giving</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}
+v=s/c,\qquad \ell=\psi_0(s)-\log c,\qquad
+u=\begin{cases}c/(s-1)&amp;s&gt;1,\\+\infty&amp;0&lt;s\le1.\end{cases}
+\end{split}\]</div>
+<p>For VG this occurs precisely at <span class="math notranslate nohighlight">\(x=\mu\)</span>, with or without drift. If <span class="math notranslate nohighlight">\(\alpha\le d/2\)</span>, the density at the center is infinite and the posterior kernel there cannot be normalized. Equality gives a logarithmic divergence. If <span class="math notranslate nohighlight">\(d/2&lt;\alpha\le d/2+1\)</span>, the density is finite and the inverse moment needed for a free location update diverges. Diagnose either case for a positive-weight center observation in an exact fit. For regular center updates one can choose <code class="docutils literal notranslate"><span class="pre">alpha_min=&quot;inverse_moment&quot;</span></code> and start inside that restriction. The existing <code class="docutils literal notranslate"><span class="pre">&quot;density&quot;</span></code> option alone guarantees only a finite center density. Mask zero-weight rows <strong>before</strong> evaluating a singular posterior or multiplying its moments by a weight.<a class="footnote-reference brackets" href="#vg" id="id52" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#floors" id="id53" role="doc-noteref"><span class="fn-bracket">[</span>17<span class="fn-bracket">]</span></a></p>
+<p><strong>One-observation check.</strong> With <span class="math notranslate nohighlight">\(d=1\)</span>, <span class="math notranslate nohighlight">\(x=\mu=\gamma=0\)</span> and <span class="math notranslate nohighlight">\(\Sigma=1\)</span>, the following are float64 results from <code class="docutils literal notranslate"><span class="pre">log_prob</span></code> and <code class="docutils literal notranslate"><span class="pre">e_step</span></code> at the cited revision. Each E-step value below is the statistic itself, before an M-step.<a class="footnote-reference brackets" href="#ninvg" id="id54" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#vg" id="id55" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#floors" id="id56" role="doc-noteref"><span class="fn-bracket">[</span>17<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#kernel" id="id57" role="doc-noteref"><span class="fn-bracket">[</span>18<span class="fn-bracket">]</span></a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Exact result</p></th>
+<th class="head"><p>Current JAX E-step</p></th>
+<th class="head"><p>Current CPU E-step</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>NInvG, <span class="math notranslate nohighlight">\(\alpha=\beta=1/2\)</span> (Cauchy)</p></td>
+<td><p><span class="math notranslate nohighlight">\(v=+\infty\)</span>, <span class="math notranslate nohighlight">\(u=2\)</span>, <span class="math notranslate nohighlight">\(\log f(0)=-\log\pi\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(v=34.654708\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(v=345.503695\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>VG, <span class="math notranslate nohighlight">\(\alpha=\beta=1\)</span></p></td>
+<td><p>Proper Gamma posterior, <span class="math notranslate nohighlight">\(u=+\infty\)</span>, <span class="math notranslate nohighlight">\(\log f(0)=-0.346574\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(u=1414.213562\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(u=1414.213562\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>VG, <span class="math notranslate nohighlight">\(\alpha=1/2,\ \beta=1\)</span></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">log_prob</span></code> gives <span class="math notranslate nohighlight">\(+\infty\)</span>, no normalized posterior</p></td>
+<td><p>E-step log likelihood <span class="math notranslate nohighlight">\(1.100530\)</span></p></td>
+<td><p>E-step log likelihood <span class="math notranslate nohighlight">\(1.100530\)</span></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The current density uses a log-partition ratio with analytic Gamma and inverse-gamma faces. Even for positive rates, the normalizer of order <span class="math notranslate nohighlight">\(q\)</span> uses its face limit when <span class="math notranslate nohighlight">\(z&lt;10^{-10}\)</span> and <span class="math notranslate nohighlight">\(|q|\log(2/z)&gt;40\)</span>. The dense and factor E-steps floor <span class="math notranslate nohighlight">\(b_*\)</span> at <span class="math notranslate nohighlight">\(10^{-6}\)</span> when the prior <span class="math notranslate nohighlight">\(\chi=0\)</span>. The interior moment routines then floor rates at <span class="math notranslate nohighlight">\(10^{-30}\)</span> on JAX and <span class="math notranslate nohighlight">\(10^{-300}\)</span> on CPU. They obtain the adjacent-order moments and log moment from one centered Bessel quadrature. At <span class="math notranslate nohighlight">\(p_*=-1\)</span>, the numerator for <span class="math notranslate nohighlight">\(v\)</span> contains <span class="math notranslate nohighlight">\(K_0(z)\)</span>, which grows logarithmically as <span class="math notranslate nohighlight">\(z\downarrow0\)</span>. A finite floor produces a finite answer that depends on the floor. The fitted objective can also disagree with direct density evaluation, as in the last row.<a class="footnote-reference brackets" href="#floors" id="id58" role="doc-noteref"><span class="fn-bracket">[</span>17<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#kernel" id="id59" role="doc-noteref"><span class="fn-bracket">[</span>18<span class="fn-bracket">]</span></a> <a class="reference external" href="https://dlmf.nist.gov/10.30">DLMF, small-argument limits</a></p>
+<p>Use one posterior evaluator for scalar queries, dense and factor batches, both backends and the E-step log normalizer. Select the exact face on structural zeros. As <span class="math notranslate nohighlight">\(a_*\downarrow0\)</span> at fixed <span class="math notranslate nohighlight">\(b_*&gt;0\)</span>, <span class="math notranslate nohighlight">\(v\)</span> diverges for <span class="math notranslate nohighlight">\(-1\le p_*&lt;0\)</span>. As <span class="math notranslate nohighlight">\(b_*\downarrow0\)</span> at fixed <span class="math notranslate nohighlight">\(a_*&gt;0\)</span>, <span class="math notranslate nohighlight">\(u\)</span> diverges for <span class="math notranslate nohighlight">\(0&lt;p_*\le1\)</span>. At the respective endpoints <span class="math notranslate nohighlight">\(p_*=-1\)</span> and <span class="math notranslate nohighlight">\(p_*=1\)</span> the divergence is logarithmic. For positive rates, form <span class="math notranslate nohighlight">\(\log z=(\log a_*+\log b_*)/2\)</span> to avoid underflow in the product. Use scaled or log-domain Bessel evaluation and the cancellation-aware partition ratio. A density limit alone cannot certify a moment. Keep inactive inputs safe under batching and autodiff. Reserve the current VG floor for an explicitly approximate fit.<a class="footnote-reference brackets" href="#posterior" id="id60" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#kernel" id="id61" role="doc-noteref"><span class="fn-bracket">[</span>18<span class="fn-bracket">]</span></a></p>
+</section>
+<section id="student-parameters-and-the-degrees-of-freedom-update">
+<h2>6. Student parameters and the degrees-of-freedom update<a class="headerlink" href="#student-parameters-and-the-degrees-of-freedom-update" title="Link to this heading">#</a></h2>
+<p>For <span class="math notranslate nohighlight">\(Y\sim\operatorname{InvGamma}(\alpha,\beta)\)</span> set <span class="math notranslate nohighlight">\(\nu=2\alpha\)</span>, <span class="math notranslate nohighlight">\(c=\beta/\alpha\)</span>, <span class="math notranslate nohighlight">\(W=Y/c\)</span>, <span class="math notranslate nohighlight">\(S=c\Sigma\)</span> and <span class="math notranslate nohighlight">\(g=c\gamma\)</span>. A change of variable in the mixing density gives <span class="math notranslate nohighlight">\(W\sim\operatorname{InvGamma}(\nu/2,\nu/2)\)</span> and</p>
+<div class="math notranslate nohighlight">
+\[
+X\mid W=w\sim N_d(\mu+wg,wS).
+\]</div>
+<p>Conversely choose <span class="math notranslate nohighlight">\(\alpha=\beta=\nu/2\)</span>, <span class="math notranslate nohighlight">\(\gamma=g\)</span>, <span class="math notranslate nohighlight">\(\Sigma=S\)</span>. A factor export uses <span class="math notranslate nohighlight">\(\sqrt c\,F\)</span> and <span class="math notranslate nohighlight">\(cD\)</span>. Dense NInvG can already export the exact GH face with <code class="docutils literal notranslate"><span class="pre">to_generalized_hyperbolic()</span></code>. Scaling <span class="math notranslate nohighlight">\(Y\)</span> changes the joint law but gives the same marginal after this conversion. Student units fix that ambiguity even for <span class="math notranslate nohighlight">\(\nu\le2\)</span>, where a unit-mean mixer is impossible. Use <code class="docutils literal notranslate"><span class="pre">regularization=&quot;none&quot;</span></code> for the identified Student fits. Reject determinant rescaling there since it would change Student scatter at fixed <span class="math notranslate nohighlight">\(\nu\)</span>. In all four general families, replacing <span class="math notranslate nohighlight">\(Y\)</span> by <span class="math notranslate nohighlight">\(kY\)</span> sends <span class="math notranslate nohighlight">\((\psi,\chi,\gamma,\Sigma)\)</span> to <span class="math notranslate nohighlight">\((\psi/k,k\chi,\gamma/k,\Sigma/k)\)</span>. Symmetry preserves this ambiguity. Existing fits can choose a representative by fixing the determinant. See <a class="reference internal" href="../distributions/ghyp_comparison.html"><span class="doc">Comparing normix with the R package ghyp</span></a>.<a class="footnote-reference brackets" href="#ninvg" id="id62" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#scale" id="id63" role="doc-noteref"><span class="fn-bracket">[</span>19<span class="fn-bracket">]</span></a></p>
+<p>At <span class="math notranslate nohighlight">\(g=0\)</span>, the posterior has <span class="math notranslate nohighlight">\(h=(\nu+d)/2\)</span>, <span class="math notranslate nohighlight">\(c_i=(\nu+Q_i)/2\)</span>, where <span class="math notranslate nohighlight">\(Q_i=(x_i-\mu)^\top S^{-1}(x_i-\mu)\)</span>. Thus <span class="math notranslate nohighlight">\(u_i=h/c_i\)</span> and <span class="math notranslate nohighlight">\(\ell_i=\log c_i-\psi_0(h)\)</span>. Inserting the inverse-gamma integrals of section 5 into the marginal density gives</p>
+<div class="math notranslate nohighlight">
+\[
+\log f(x_i)=\log\Gamma(h)-\log\Gamma(\nu/2)
+-\tfrac12\{\log\det S+d\log(\nu\pi)\}-h\log(1+Q_i/\nu).
+\]</div>
+<p>Score with a triangular or Woodbury solve and <code class="docutils literal notranslate"><span class="pre">log1p</span></code>, and use the same score for convergence. At <span class="math notranslate nohighlight">\(g\ne0\)</span> use the interior posterior with <span class="math notranslate nohighlight">\(a_*=g^\top S^{-1}g\)</span> and <span class="math notranslate nohighlight">\(b_*=\nu+Q_i\)</span>.<a class="footnote-reference brackets" href="#posterior" id="id64" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#factor" id="id65" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a></p>
+<p><strong>ECM first.</strong> After the normal update, keep the E-step averages <span class="math notranslate nohighlight">\(U,L\)</span> fixed. For <span class="math notranslate nohighlight">\(t=\nu/2\)</span> the tied inverse-gamma expected log likelihood per observation is</p>
+<div class="math notranslate nohighlight">
+\[
+t\log t-\log\Gamma(t)-(t+1)L-tU.
+\]</div>
+<p>Its derivative <span class="math notranslate nohighlight">\(s(t)=\log t-\psi_0(t)+1-L-U\)</span> decreases strictly because <span class="math notranslate nohighlight">\(\psi_1(t)&gt;1/t\)</span> for trigamma <span class="math notranslate nohighlight">\(\psi_1\)</span> (compare its series with the integral of <span class="math notranslate nohighlight">\((t+x)^{-2}\)</span> on <span class="math notranslate nohighlight">\(x\ge0\)</span>). Also <span class="math notranslate nohighlight">\(L+U\ge1\)</span> since <span class="math notranslate nohighlight">\(\log w+1/w\ge1\)</span>. For <span class="math notranslate nohighlight">\(L+U&gt;1\)</span> the score changes sign from positive to negative and has one root. In the symmetric case compute the small target as</p>
+<div class="math notranslate nohighlight">
+\[
+L+U-1=\log h-\psi_0(h)+\sum_i w_i\{u_i-1-\log u_i\}.
+\]</div>
+<p>Use a stable log-minus-digamma difference at large <span class="math notranslate nohighlight">\(h\)</span> and a series or <code class="docutils literal notranslate"><span class="pre">log1p</span></code> near <span class="math notranslate nohighlight">\(u_i=1\)</span>. Equality is the infinite-shape limit of this conditional objective.</p>
+<p>Reuse the scalar Newton equation for <span class="math notranslate nohighlight">\(\psi_0(t)-\log t\)</span> with target <span class="math notranslate nohighlight">\(1-L-U\)</span>. Add a positive bracket, bisection fallback and residual check to the existing scalar routines. The free inverse-gamma solver profiles <span class="math notranslate nohighlight">\(\beta=t/U\)</span> and feeds a <strong>different</strong> target, <span class="math notranslate nohighlight">\(-L-\log U\)</span>, to that same primitive. Calling its two-parameter inverse directly would break the Student tie. For skew NInvG in free latent units, the profiled equation is appropriate. There <code class="docutils literal notranslate"><span class="pre">fixed_nu</span></code> fixes <span class="math notranslate nohighlight">\(\alpha\)</span> and still updates <span class="math notranslate nohighlight">\(\beta\)</span>.<a class="footnote-reference brackets" href="#root" id="id66" role="doc-noteref"><span class="fn-bracket">[</span>20<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#ninvg" id="id67" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p>
+<p>Expose <code class="docutils literal notranslate"><span class="pre">model.fit(X,</span> <span class="pre">fixed_nu=...)</span></code> or <code class="docutils literal notranslate"><span class="pre">model.fit(X,</span> <span class="pre">nu_bounds=(lo,</span> <span class="pre">hi))</span></code>, allowing any finite <span class="math notranslate nohighlight">\(0&lt;\mathrm{lo}&lt;\mathrm{hi}\)</span>, with the full positive domain by default. The options are mutually exclusive. Apply the fixed value or bounds from initialization. Return the lower endpoint when <span class="math notranslate nohighlight">\(s(\mathrm{lo}/2)\le0\)</span>, the upper when <span class="math notranslate nohighlight">\(s(\mathrm{hi}/2)\ge0\)</span>, otherwise twice the interior root. Distinguish an active bound, a flat observed likelihood toward the Gaussian limit and failure to solve. At a regular interior root, <span class="math notranslate nohighlight">\(dt=(dL+dU)/(1/t-\psi_1(t))\)</span>.</p>
+<p><strong>ECME</strong> holds the updated <span class="math notranslate nohighlight">\(\mu,S\)</span> fixed and maximizes the <em>observed</em> weighted log likelihood over <span class="math notranslate nohighlight">\(\nu\)</span>. Differentiate the symmetric log density above, reusing the <span class="math notranslate nohighlight">\(Q_i\)</span> at that updated normal block. The score is</p>
+<div class="math notranslate nohighlight">
+\[
+2\ell_{\rm obs}'(\nu)=\psi_0((\nu+d)/2)-\psi_0(\nu/2)-d/\nu
++\sum_i w_i\left[\frac{(\nu+d)Q_i}{\nu(\nu+Q_i)}-\log(1+Q_i/\nu)\right].
+\]</div>
+<p>Compare bounded observed-likelihood maximization with ECM on flat profiles using likelihood evaluations and elapsed time to the same accuracy. MCECM refreshes conditional expectations between the normal and mixer updates and still maximizes an expected complete likelihood.<a class="footnote-reference brackets" href="#driver" id="id68" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a> <a class="reference external" href="https://www3.stat.sinica.edu.tw/statistica/j5n1/j5n12/j5n12.htm">Liu and Rubin (1995)</a></p>
+<p><strong>Moment and skew conventions.</strong> For a projection <span class="math notranslate nohighlight">\(v^\top X\)</span>, <span class="math notranslate nohighlight">\(v\ne0\)</span>, inverse-gamma integration gives <span class="math notranslate nohighlight">\(E[W^a]=(\nu/2)^a\Gamma(\nu/2-a)/\Gamma(\nu/2)\)</span> for <span class="math notranslate nohighlight">\(a&lt;\nu/2\)</span>. When <span class="math notranslate nohighlight">\(v^\top g=0\)</span>, <span class="math notranslate nohighlight">\(E[|v^\top(X-\mu)|^j]\)</span> is proportional to <span class="math notranslate nohighlight">\(E[W^{j/2}]\)</span> and is finite exactly when <span class="math notranslate nohighlight">\(\nu&gt;j\)</span>, for <span class="math notranslate nohighlight">\(j&gt;0\)</span>. When <span class="math notranslate nohighlight">\(v^\top g\ne0\)</span>, the conditional drift dominates as <span class="math notranslate nohighlight">\(W\)</span> grows and the condition is <span class="math notranslate nohighlight">\(\nu&gt;2j\)</span>. Equality diverges. For the symmetric law the mean is <span class="math notranslate nohighlight">\(\mu\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;1\)</span>, covariance is <span class="math notranslate nohighlight">\(\nu S/(\nu-2)\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>, and excess kurtosis is <span class="math notranslate nohighlight">\(6/(\nu-4)\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;4\)</span>. With nonzero drift, total expectation gives <span class="math notranslate nohighlight">\(E[X]=\mu+\nu g/(\nu-2)\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>. Total covariance gives, for <span class="math notranslate nohighlight">\(\nu&gt;4\)</span>,</p>
+<div class="math notranslate nohighlight">
+\[
+\operatorname{Cov}(X)=\frac{\nu}{\nu-2}S+
+\frac{2\nu^2}{(\nu-2)^2(\nu-4)}gg^\top .
+\]</div>
+<p>Location and scatter remain meaningful below the moment thresholds. The existing componentwise skewness method can return zero by symmetry even when the third absolute moment diverges.<a class="footnote-reference brackets" href="#moments" id="id69" role="doc-noteref"><span class="fn-bracket">[</span>21<span class="fn-bracket">]</span></a></p>
+<p>The skew construction is the GH skew Student-t with <span class="math notranslate nohighlight">\((p,\psi,\chi)=(-\nu/2,0,\nu)\)</span>. In a skew projection the tail in the drift direction is polynomial and the opposite tail is exponential. Azzalini–Capitanio generate skew through a skew-normal variate and Hansen’s scalar law uses a different standardized density. Compare them only in their common symmetric parametrization. <a class="reference external" href="https://doi.org/10.1093/jjfinec/nbj006">Aas and Haff</a> · <a class="reference external" href="https://doi.org/10.1111/1467-9868.00391">Azzalini and Capitanio</a> · <a class="reference external" href="https://arch.readthedocs.io/en/stable/univariate/generated/arch.univariate.SkewStudent.html">Hansen law in arch</a></p>
+</section>
+<section id="independent-validation-and-ecosystem-comparison">
+<h2>7. Independent validation and ecosystem comparison<a class="headerlink" href="#independent-validation-and-ecosystem-comparison" title="Link to this heading">#</a></h2>
+<p>CopulAX already offers a standalone multivariate t fit in JAX. The proposed <code class="docutils literal notranslate"><span class="pre">StudentT</span></code> estimates location and scatter jointly with <span class="math notranslate nohighlight">\(\nu\)</span>, with case weights and support for small <span class="math notranslate nohighlight">\(\nu\)</span>. The factor model also estimates loadings and residual variances. <a class="reference external" href="https://copulax.readthedocs.io/en/latest/_modules/copulax/_src/multivariate/mvt_student_t.html">CopulAX multivariate t implementation</a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Reference</p></th>
+<th class="head"><p>What to compare</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>R <strong>ghyp</strong></p></td>
+<td><p>Use <code class="docutils literal notranslate"><span class="pre">fit.tmv(...,</span> <span class="pre">symmetric=TRUE)</span></code>, <code class="docutils literal notranslate"><span class="pre">fit.ghypmv(...,</span> <span class="pre">symmetric=TRUE)</span></code>, <code class="docutils literal notranslate"><span class="pre">fit.NIGmv</span></code> and <code class="docutils literal notranslate"><span class="pre">fit.VGmv</span></code> with the same constraint. Use <code class="docutils literal notranslate"><span class="pre">fit.tmv(...,</span> <span class="pre">symmetric=FALSE)</span></code> for GH skew t. Export <code class="docutils literal notranslate"><span class="pre">coef(fit,</span> <span class="pre">type=&quot;chi.psi&quot;)</span></code>. For t, convert via <span class="math notranslate nohighlight">\(S=(\chi/\nu)\Sigma\)</span>, <span class="math notranslate nohighlight">\(g=(\chi/\nu)\gamma\)</span> before comparing. Its default <code class="docutils literal notranslate"><span class="pre">student.t</span></code> uses <span class="math notranslate nohighlight">\(\chi=\nu-2\)</span> for <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>. Set <span class="math notranslate nohighlight">\(\chi=\nu\)</span> for Student-unit density checks. Square scalar <code class="docutils literal notranslate"><span class="pre">sigma</span></code> and copy a multivariate <code class="docutils literal notranslate"><span class="pre">sigma</span></code> matrix. <a class="reference external" href="https://search.r-project.org/CRAN/refmans/ghyp/html/fit.ghypmv.html">Fit manual</a> · <a class="reference external" href="https://search.r-project.org/CRAN/refmans/ghyp/html/ghyp-constructors.html">Constructors</a></p></td>
+</tr>
+<tr class="row-odd"><td><p>R <strong>QRM</strong>, <strong>fitHeavyTail</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">QRM::fit.mst</span></code> fits a symmetric t by MCECM and returns <code class="docutils literal notranslate"><span class="pre">df,</span> <span class="pre">mu,</span> <span class="pre">Sigma</span></code>. Compare its scatter <code class="docutils literal notranslate"><span class="pre">Sigma</span></code> separately from its covariance. <code class="docutils literal notranslate"><span class="pre">fitHeavyTail::fit_mvt</span></code> supplies dense and factor fits, <code class="docutils literal notranslate"><span class="pre">fit_mvst</span></code> a GH skew-t fit. Compare the factor fit at a common rank and fixed <span class="math notranslate nohighlight">\(\nu\)</span>. In version 0.2.0 the dense free-<span class="math notranslate nohighlight">\(\nu\)</span> update omits case weights, so compare that path with unit weights. Check weighted <span class="math notranslate nohighlight">\(\nu\)</span> independently. <a class="reference external" href="https://github.com/cran/QRM/blob/0.4-35/R/Student.R#L46-L95">QRM source</a> · <a class="reference external" href="https://cran.r-project.org/web/packages/fitHeavyTail/refman/fitHeavyTail.html">fitHeavyTail manual</a> · <a class="reference external" href="https://github.com/cran/fitHeavyTail/blob/0.2.0/R/fit_mvt.R#L248-L296">Shape update</a></p></td>
+</tr>
+<tr class="row-even"><td><p><strong>SciPy</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">scipy.stats.multivariate_t(loc=mu,</span> <span class="pre">shape=S,</span> <span class="pre">df=nu)</span></code> supplies symmetric scoring and sampling. Its multivariate object has no fit method. Scalar <code class="docutils literal notranslate"><span class="pre">t.fit</span></code> and the multivariate fit are different comparisons. Use <code class="docutils literal notranslate"><span class="pre">dghyp</span></code> and independent integration for skew t. <a class="reference external" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.multivariate_t.html">Multivariate API</a> · <a class="reference external" href="https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.t.html">Scalar API</a></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>TensorFlow Probability on JAX</strong>, <strong>NumPyro</strong></p></td>
+<td><p>TFP’s <code class="docutils literal notranslate"><span class="pre">MultivariateStudentTLinearOperator</span></code> takes a scale operator <span class="math notranslate nohighlight">\(L_S\)</span>, and NumPyro’s <code class="docutils literal notranslate"><span class="pre">MultivariateStudentT</span></code> takes <code class="docutils literal notranslate"><span class="pre">scale_tril</span></code> <span class="math notranslate nohighlight">\(=L_S\)</span>. Both expose <code class="docutils literal notranslate"><span class="pre">log_prob</span></code> and <code class="docutils literal notranslate"><span class="pre">sample</span></code>. TFP 0.25.0 inherits <code class="docutils literal notranslate"><span class="pre">experimental_fit</span></code> but its multivariate t does not implement the MLE hook. NumPyro’s distribution API supplies no dedicated fit. Benchmark their density and sampler in compatible environments. <a class="reference external" href="https://www.tensorflow.org/probability/api_docs/python/tfp/substrates/jax/distributions/MultivariateStudentTLinearOperator">TFP class</a> · <a class="reference external" href="https://github.com/tensorflow/probability/blob/v0.25.0/tensorflow_probability/python/distributions/distribution.py#L1692-L1716">Fit hook</a> · <a class="reference external" href="https://num.pyro.ai/en/stable/distributions.html#numpyro.distributions.continuous.MultivariateStudentT">NumPyro class</a></p></td>
+</tr>
+<tr class="row-even"><td><p><strong>CopulAX</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">mvt_student_t.fit</span></code> fits the multivariate distribution through its inherited low-dimensional likelihood routine. Its symmetric implementation optimizes <span class="math notranslate nohighlight">\(\nu\)</span>, retains the supplied location estimate and rescales the estimated scatter shape. Include its achieved likelihood as a JAX fitting comparison and identify the estimator used. <a class="reference external" href="https://copulax.readthedocs.io/en/latest/_modules/copulax/_src/multivariate/mvt_student_t.html">Distribution source</a> · <a class="reference external" href="https://github.com/tfm000/copulax/blob/main/copulax/_src/multivariate/mvt_student_t.py#L158-L190">Parameter reconstruction</a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>In the other surveyed JAX APIs, core JAX 0.9.1 exports scalar t densities, Distrax 0.1.7 has no native multivariate t, and the FlowJAX 17.2.1 vector <code class="docutils literal notranslate"><span class="pre">StudentT</span></code> has independent coordinates. The last differs even for diagonal <span class="math notranslate nohighlight">\(S\)</span>, since an elliptical t shares <span class="math notranslate nohighlight">\(W\)</span>. The efax 2.6 catalogue covers exponential families, and Dynamax 0.1.5 offers model-specific state-space EM. <a class="reference external" href="https://github.com/jax-ml/jax/blob/jax-v0.9.1/jax/scipy/stats/__init__.py">JAX exports</a> · <a class="reference external" href="https://github.com/google-deepmind/distrax/blob/v0.1.7/distrax/__init__.py">Distrax exports</a> · <a class="reference external" href="https://github.com/danielward27/flowjax/blob/v17.2.1/flowjax/distributions.py#L526-L563">FlowJAX source</a> · <a class="reference external" href="https://pypi.org/project/efax/2.6.0/">efax</a> · <a class="reference external" href="https://github.com/probml/dynamax/blob/0.1.5/dynamax/ssm.py#L314">Dynamax</a></p>
+<p>R’s <code class="docutils literal notranslate"><span class="pre">mvnfast::dmvt</span></code> and <code class="docutils literal notranslate"><span class="pre">rmvt</span></code> give additional dense scoring and sampling references. <code class="docutils literal notranslate"><span class="pre">MixMatrix::MLmatrixt</span></code> fits a matrix t with row and column scales. The <code class="docutils literal notranslate"><span class="pre">fit.mst</span></code> reference belongs to QRM, a separate package from qrmtools. <a class="reference external" href="https://cran.r-project.org/web/packages/mvnfast/refman/mvnfast.html">mvnfast</a> · <a class="reference external" href="https://cran.r-project.org/web/packages/MixMatrix/refman/MixMatrix.html">MixMatrix</a> · <a class="reference external" href="https://cran.r-project.org/web/packages/qrmtools/refman/qrmtools.html">qrmtools index</a></p>
+<p>A bivariate check used <span class="math notranslate nohighlight">\(\mu=(0.2,-0.3)\)</span>, <span class="math notranslate nohighlight">\(x=(1.2,-0.7)\)</span>, <span class="math notranslate nohighlight">\((\alpha,\beta)=(2.5,1)\)</span> and <span class="math notranslate nohighlight">\(\Sigma\)</span> with diagonal <span class="math notranslate nohighlight">\((2,0.8)\)</span> and off-diagonal <span class="math notranslate nohighlight">\(0.4\)</span>. At zero drift the NInvG log density was <span class="math notranslate nohighlight">\(-2.523035769708\)</span>, matching SciPy at <span class="math notranslate nohighlight">\(S=0.4\Sigma\)</span>. With <span class="math notranslate nohighlight">\(\gamma=(0.6,-0.2)\)</span> it was <span class="math notranslate nohighlight">\(-2.050345694351\)</span>, within <span class="math notranslate nohighlight">\(10^{-14}\)</span> of independent integration over <span class="math notranslate nohighlight">\(\log Y\)</span>.<a class="footnote-reference brackets" href="#ninvg" id="id70" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p>
+<p><strong>Acceptance checks</strong></p>
+<ol class="arabic simple">
+<li><p><strong>Density and posterior.</strong> Cross-score both directions in float64, including <span class="math notranslate nohighlight">\(d=1,2\)</span>, correlated <span class="math notranslate nohighlight">\(S\)</span>, <span class="math notranslate nohighlight">\(\nu=1,2,4,8,30,100\)</span>, <span class="math notranslate nohighlight">\(x=\mu\)</span>, tails, and arbitrary inverse-gamma scales. For skew check both signs, the zero limit and independent integration over <span class="math notranslate nohighlight">\(\log Y\)</span>. Sweep each GIG rate down to zero, test both sides of <span class="math notranslate nohighlight">\(p_*=0,\pm1\)</span>, and distinguish proper posteriors, divergent moments and divergent densities. Require a regular-grid log-density error below <span class="math notranslate nohighlight">\(10^{-10}(1+|\log f_{\rm ref}|)\)</span>, and absolute near-face log-score error below <span class="math notranslate nohighlight">\(10^{-8}\)</span> against refined quadrature. For a finite reference moment <span class="math notranslate nohighlight">\(m\)</span>, allow <span class="math notranslate nohighlight">\(10^{-10}+10^{-8}|m|\)</span>. Require the E-step mean log likelihood to equal direct weighted scoring.</p></li>
+<li><p><strong>Estimation.</strong> Use saved draws and the <code class="docutils literal notranslate"><span class="pre">smi.stocks</span></code> sample from <a class="reference internal" href="../distributions/ghyp_comparison.html"><span class="doc">Comparing normix with the R package ghyp</span></a>. Its existing fit comparison covers NIG and GH. Score each fitted law in both packages after matching latent units, starts, weights, bounds and penalties. Compare at matched accuracy, targeting <span class="math notranslate nohighlight">\(10^{-6}\)</span> nats per observation on identified interior fixtures. Tighten stopping tolerances and measure the remaining gain. Check parameter recovery over repeated draws and profile <span class="math notranslate nohighlight">\(\nu\)</span> near the Gaussian limit. Compare integer weights with row replication in unpenalized fits. Hand-check one weighted iteration including <span class="math notranslate nohighlight">\(\nu\)</span>, a fixed-<span class="math notranslate nohighlight">\(\nu\)</span> run, and endpoint scores. For a constrained fit starting with nonzero drift, check <span class="math notranslate nohighlight">\(\gamma=0\)</span> after each update and compare with an independent constrained maximum.<a class="footnote-reference brackets" href="#comparison" id="id71" role="doc-noteref"><span class="fn-bracket">[</span>22<span class="fn-bracket">]</span></a></p></li>
+<li><p><strong>Factors, priors and transformations.</strong> Compare factor and dense scores at the same reconstructed <span class="math notranslate nohighlight">\(S\)</span>. Check the restricted normal equations, positive <span class="math notranslate nohighlight">\(D\)</span>, and invariance under rotations of <span class="math notranslate nohighlight">\(F\)</span>. Exercise translated data and priors, zero shrinkage, factor targets, zero-weight center observations and a required infinite moment. Check monotonicity of the objective actually optimized to roundoff on well-conditioned cases. Compare CPU and JAX values, compiled and eager kernels, and eventually padded histories, masks and failure flags.</p></li>
+<li><p><strong>Draws and speed.</strong> Compare projected quantiles and tail frequencies against independent draws with Monte Carlo error bands. Test projected means and covariances only where they exist, using degrees of freedom high enough for the sampling error estimate. Time batched density and draws against TFP and NumPyro. Time E-steps and complete fits separately against packages exposing comparable estimators. Start with <span class="math notranslate nohighlight">\(n=10^3,10^4\)</span>, <span class="math notranslate nohighlight">\(d=5,30,100\)</span>, then <span class="math notranslate nohighlight">\(d=500\)</span> at ranks 5 and 20 where memory permits. Record versions, precision, device, peak memory, iterations, objective and stop reason. Separate compilation and transfers from warm resident execution, synchronize timed outputs, and report medians and spread over repeated runs. <a class="reference external" href="https://docs.jax.dev/en/latest/benchmarking.html">JAX timing guide</a></p></li>
+</ol>
+</section>
+<section id="risks-and-delivery-order">
+<h2>8. Risks and delivery order<a class="headerlink" href="#risks-and-delivery-order" title="Link to this heading">#</a></h2>
+<p>An unconstrained positive <span class="math notranslate nohighlight">\(\nu\)</span> permits singular likelihoods. Put <span class="math notranslate nohighlight">\(\mu\)</span> on observations of total weight <span class="math notranslate nohighlight">\(w&gt;0\)</span> and set <span class="math notranslate nohighlight">\(S=\epsilon^2 I\)</span>. Their combined contribution to the weighted log likelihood is <span class="math notranslate nohighlight">\(-dw\log\epsilon+O(1)\)</span>. The other rows contribute <span class="math notranslate nohighlight">\(\nu(1-w)\log\epsilon+O(1)\)</span>. If <span class="math notranslate nohighlight">\(\nu(1-w)&lt;dw\)</span>, the total tends to <span class="math notranslate nohighlight">\(+\infty\)</span> as <span class="math notranslate nohighlight">\(\epsilon\downarrow0\)</span>. A free-<span class="math notranslate nohighlight">\(\nu\)</span> fit can meet this inequality for any <span class="math notranslate nohighlight">\(w&gt;0\)</span>. Report a regular local fit, boundary or failure, and expose bounds and priors for applications that require them. A small diagonal correction alone does not prove existence of an MLE. Extend the current dense sample-support diagnostic to <code class="docutils literal notranslate"><span class="pre">StudentT</span></code>.<a class="footnote-reference brackets" href="#normalfit" id="id72" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a><a class="footnote-reference brackets" href="#support" id="id73" role="doc-noteref"><span class="fn-bracket">[</span>23<span class="fn-bracket">]</span></a></p>
+<p>Estimated working days include implementation, review and the stated acceptance checks. The first PR delivers a usable dense fit independently of the other families and the public compiled-fit work.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>PR</p></th>
+<th class="head text-right"><p>Working days</p></th>
+<th class="head"><p>Deliverable and acceptance</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1. Dense <code class="docutils literal notranslate"><span class="pre">StudentT</span></code></p></td>
+<td class="text-right"><p>3–5</p></td>
+<td><p>Identified parameters, exact density, sampler, weighted symmetric fit, fixed/free/bounded <span class="math notranslate nohighlight">\(\nu\)</span>, and NInvG conversion. Verify the Cauchy case, weight replication, SciPy scores and a cross-scored R fit.</p></td>
+</tr>
+<tr class="row-odd"><td><p>2. GH skew Student-t</p></td>
+<td class="text-right"><p>1–2</p></td>
+<td><p>Dense/scalar and factor NInvG import/export, profiled or fixed shape, exact inverse-gamma posterior at zero skew. Check both backends, arbitrary latent units, and <code class="docutils literal notranslate"><span class="pre">dghyp</span></code> off symmetry.</p></td>
+</tr>
+<tr class="row-even"><td><p>3. Symmetric dense, scalar and joint families</p></td>
+<td class="text-right"><p>3–5</p></td>
+<td><p>Shared exact boundaries and likelihood, constrained normal update, family-specific moment selection, observed-<span class="math notranslate nohighlight">\(Y\)</span> fitting and GH warm starts. Compare all four families with R and test the VG center explicitly.</p></td>
+</tr>
+<tr class="row-odd"><td><p>4. <code class="docutils literal notranslate"><span class="pre">FactorStudentT</span></code> and symmetric factors</p></td>
+<td class="text-right"><p>3–5</p></td>
+<td><p>Reduced factor regression and all four constrained factor families. Compare reconstructed scatter, density, residuals and rank-matched t fits.</p></td>
+</tr>
+<tr class="row-even"><td><p>5. Priors, incremental and compiled fits</p></td>
+<td class="text-right"><p>3–5</p></td>
+<td><p>Reduced-statistic targets, recentering, both MCECM updates and incremental state. Verify supported objectives. Integrate padded results when the shared driver supports them.</p></td>
+</tr>
+<tr class="row-odd"><td><p>6. Independent comparisons</p></td>
+<td class="text-right"><p>2–3</p></td>
+<td><p>Publish cross-scored fits, parameter recovery and matched-accuracy CPU/GPU timings. Compare ECM with ECME on slow <span class="math notranslate nohighlight">\(\nu\)</span> profiles.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The total is <strong>15–25 working days</strong>, excluding time waiting for devices or a shared-driver release. The open performance questions are whether ECME saves time at large <span class="math notranslate nohighlight">\(\nu\)</span> and whether dense diagnostics dominate memory in low-rank fits.</p>
+</section>
+</section>
+<hr class="footnotes docutils" />
+<aside class="footnote-list brackets">
+<aside class="footnote brackets" id="ninvg" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id1">1</a>,<a role="doc-backlink" href="#id10">2</a>,<a role="doc-backlink" href="#id14">3</a>,<a role="doc-backlink" href="#id21">4</a>,<a role="doc-backlink" href="#id34">5</a>,<a role="doc-backlink" href="#id37">6</a>,<a role="doc-backlink" href="#id41">7</a>,<a role="doc-backlink" href="#id54">8</a>,<a role="doc-backlink" href="#id62">9</a>,<a role="doc-backlink" href="#id67">10</a>,<a role="doc-backlink" href="#id70">11</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::NormalInverseGamma.log_prob</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::UnivariateNormalInverseGamma.from_classical</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::JointNormalInverseGamma.natural_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::JointNormalInverseGamma._subordinator_from_eta</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::FactorNormalInverseGamma.log_prob</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::FactorNormalInverseGamma._subordinator_from_eta</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="normalfit" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id2">1</a>,<a role="doc-backlink" href="#id15">2</a>,<a role="doc-backlink" href="#id43">3</a>,<a role="doc-backlink" href="#id72">4</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.default_init</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.m_step</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture._mstep_normal_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/eta.py::_checked_normal_params</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._mstep_factor_params</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="gauss" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id3">1</a>,<a role="doc-backlink" href="#id27">2</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/normal.py::MultivariateNormal.log_prob</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal.py::MultivariateNormal.from_expectation</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/exponential_family.py::ExponentialFamily.fit</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="prior" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id4">1</a>,<a role="doc-backlink" href="#id26">2</a>,<a role="doc-backlink" href="#id30">3</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/gamma.py::Gamma.to_gig</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/inverse_gamma.py::InverseGamma.to_gig</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/inverse_gaussian.py::InverseGaussian.to_gig</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_inverse_gaussian.py::GeneralizedInverseGaussian.to_gig</span></code> (also exported as <code class="docutils literal notranslate"><span class="pre">GIG</span></code>).</p>
+</aside>
+<aside class="footnote brackets" id="posterior" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id5">1</a>,<a role="doc-backlink" href="#id16">2</a>,<a role="doc-backlink" href="#id60">3</a>,<a role="doc-backlink" href="#id64">4</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture.log_prob_joint</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture._posterior_gig_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._posterior_gig_params</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_inverse_gaussian.py::_log_gig_partition_ratio</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="factor" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id6">1</a>,<a role="doc-backlink" href="#id18">2</a>,<a role="doc-backlink" href="#id29">3</a>,<a role="doc-backlink" href="#id46">4</a>,<a role="doc-backlink" href="#id65">5</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._solve</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._log_det_sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture.rvs</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._aggregate_stats</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._z_stats_from_six</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._mstep_factor_params</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture.em_convergence_params</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="gh" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id7">1</a>,<a role="doc-backlink" href="#id11">2</a>,<a role="doc-backlink" href="#id19">3</a>,<a role="doc-backlink" href="#id31">4</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_hyperbolic.py::GeneralizedHyperbolic.log_prob</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_hyperbolic.py::UnivariateGeneralizedHyperbolic.from_classical</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_hyperbolic.py::JointGeneralizedHyperbolic._subordinator_from_eta</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_hyperbolic.py::FactorGeneralizedHyperbolic.m_step_subordinator</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="nig" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id8">1</a>,<a role="doc-backlink" href="#id12">2</a>,<a role="doc-backlink" href="#id20">3</a>,<a role="doc-backlink" href="#id32">4</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gaussian.py::NormalInverseGaussian.log_prob</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gaussian.py::UnivariateNormalInverseGaussian.from_classical</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gaussian.py::JointNormalInverseGaussian._subordinator_from_eta</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gaussian.py::FactorNormalInverseGaussian._subordinator_from_eta</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/inverse_gaussian.py::InverseGaussian.from_expectation</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="vg" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id9">1</a>,<a role="doc-backlink" href="#id13">2</a>,<a role="doc-backlink" href="#id22">3</a>,<a role="doc-backlink" href="#id33">4</a>,<a role="doc-backlink" href="#id52">5</a>,<a role="doc-backlink" href="#id55">6</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/variance_gamma.py::VarianceGamma.log_prob</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/variance_gamma.py::UnivariateVarianceGamma.from_classical</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/variance_gamma.py::JointVarianceGamma._subordinator_from_eta</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/variance_gamma.py::FactorVarianceGamma._subordinator_from_eta</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/gamma.py::Gamma.from_expectation</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="views" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id17">1</a>,<a role="doc-backlink" href="#id23">2</a>,<a role="doc-backlink" href="#id28">3</a>,<a role="doc-backlink" href="#id35">4</a>,<a role="doc-backlink" href="#id36">5</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::MarginalMixture.fit</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.joint</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.replace</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.project</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::_UnivariateNormalMixtureMixin.quantile_table</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::_UnivariateNormalMixtureMixin.rvs</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture.rvs</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture.replace</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="driver" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id24">1</a>,<a role="doc-backlink" href="#id39">2</a>,<a role="doc-backlink" href="#id48">3</a>,<a role="doc-backlink" href="#id50">4</a>,<a role="doc-backlink" href="#id68">5</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter._fit_validated</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter._em_step</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter._mcecm_step</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::IncrementalEMFitter.fit</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::IncrementalEMFitter._incremental_inner_step_jax</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="jointfit" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id25">12</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/exponential_family.py::ExponentialFamily.fit_mle</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/exponential_family.py::ExponentialFamily.fit</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture.from_expectation</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="init" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id38">13</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_hyperbolic.py::GeneralizedHyperbolic.default_init</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_hyperbolic.py::FactorGeneralizedHyperbolic.default_init</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_hyperbolic.py::GeneralizedHyperbolic.m_step_subordinator</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="eta" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>14<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id40">1</a>,<a role="doc-backlink" href="#id42">2</a>,<a role="doc-backlink" href="#id44">3</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/exponential_family.py::ExponentialFamily.expectation_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture.sufficient_statistics</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture.expectation_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture._assemble_natural_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture._aggregate_eta</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/fitting/eta.py::NormalMixtureEta.rebase</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="shrink" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>15<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id45">1</a>,<a role="doc-backlink" href="#id47">2</a>,<a role="doc-backlink" href="#id49">3</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/fitting/eta_rules.py::Shrinkage.__init__</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/eta_rules.py::Shrinkage.__call__</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/eta.py::FactorMixtureStats.rebase</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/eta.py::affine_combine</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/shrinkage_targets.py::eta0_with_sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/shrinkage_targets.py::_em_reference_eta</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::_recenter_eta_update</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter._map_penalty_applies</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="jit" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id51">16</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter._fit_validated</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter._fit_scan</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::_em_core</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::NormalInverseGamma._fit_defaults</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="floors" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>17<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id53">1</a>,<a role="doc-backlink" href="#id56">2</a>,<a role="doc-backlink" href="#id58">3</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture._floored_posterior_gig_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._floored_posterior_gig_params</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.e_step</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture.e_step</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::MarginalMixture._resolve_alpha_min</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/utils/constants.py::B_POST_FLOOR</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="kernel" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>18<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id57">1</a>,<a role="doc-backlink" href="#id59">2</a>,<a role="doc-backlink" href="#id61">3</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture._compute_posterior_expectations</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture._e_step_subordinator_cpu</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture._e_step_subordinator_cpu</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_inverse_gaussian.py::GeneralizedInverseGaussian._eta_psi_from_pab_jax</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_inverse_gaussian.py::GeneralizedInverseGaussian._expectation_params_batch_cpu</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_inverse_gaussian.py::_log_gig_partition</span></code> <code class="docutils literal notranslate"><span class="pre">normix/distributions/generalized_inverse_gaussian.py::_gig_degeneracy_flags</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/utils/bessel.py::log_kv_moments</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="scale" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id63">19</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.regularize_det_sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/factor.py::FactorNormalMixture.regularize_det_sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::NormalInverseGamma._build_rescaled</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/normal_inverse_gamma.py::NormalInverseGamma.to_generalized_hyperbolic</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/joint.py::JointNormalMixture.to_joint_generalized_hyperbolic</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter._regularize</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="root" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id66">20</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/inverse_gamma.py::InverseGamma.from_expectation</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/gamma.py::Gamma.from_expectation</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/distributions/gamma.py::_newton_digamma</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/distributions/gamma.py::_newton_digamma_cpu</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="moments" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id69">21</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/distributions/inverse_gamma.py::InverseGamma.raw_moments</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.mean</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.cov</span></code>, <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::NormalMixture.skewness</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::_normal_mixture_skew_kurt</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="comparison" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id71">22</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">benchmarks/ghyp_comparison/conversion.py::from_ghyp</span></code>, <code class="docutils literal notranslate"><span class="pre">benchmarks/ghyp_comparison/compare.py::fit_case</span></code>, <code class="docutils literal notranslate"><span class="pre">benchmarks/ghyp_comparison/compare.py::compare</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/mixtures/marginal.py::MarginalMixture.marginal_log_likelihood</span></code>.</p>
+</aside>
+<aside class="footnote brackets" id="support" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id73">23</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::BatchEMFitter.fit</span></code> and <code class="docutils literal notranslate"><span class="pre">normix/fitting/em.py::_validate_fit_data</span></code>.</p>
+</aside>
+</aside>
+
+
+                </article>
+              
+
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="quadrature_scenarios.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Probability measures for portfolio scenarios</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="symmetric_and_student_t_agy.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Design Document: Multivariate Student-<span class="math notranslate nohighlight">\(t\)</span> and Symmetric Normal Variance–Mean Mixtures in <code class="docutils literal notranslate"><span class="pre">normix</span></code></p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item"><div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> Contents
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#recommendations">Recommendations</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#conditional-law-and-sufficient-statistics">1. Conditional law and sufficient statistics</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#which-m-step-needs-which-moments">Which M-step needs which moments?</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#class-layout-and-naming">2. Class layout and naming</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#em-expectation-parameters-and-factors">3. EM, expectation parameters and factors</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-fitting">4. Compiled fitting</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exact-boundaries-and-current-numerical-behavior">5. Exact boundaries and current numerical behavior</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#student-parameters-and-the-degrees-of-freedom-update">6. Student parameters and the degrees-of-freedom update</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#independent-validation-and-ecosystem-comparison">7. Independent validation and ecosystem comparison</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#risks-and-delivery-order">8. Risks and delivery order</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+<div class="bd-footer-content__inner container">
+  
+  <div class="footer-item">
+    
+<p class="component-author">
+By normix developers
+</p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+
+  <p class="copyright">
+    
+      © Copyright 2024–2026, normix developers.
+      <br/>
+    
+  </p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+</div>
+          </footer>
+        
+
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

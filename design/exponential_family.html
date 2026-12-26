@@ -259,6 +259,9 @@
 <li class="toctree-l2"><a class="reference internal" href="solvers_and_bessel.html">Solvers and Bessel Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="why_not_gradient_descent.html">Why not gradient descent</a></li>
 <li class="toctree-l2"><a class="reference internal" href="quadrature_scenarios.html">Probability measures for portfolio scenarios</a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t.html">Symmetric normal mixtures and the multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t_agy.html">Design Document: Multivariate Student-<span class="math notranslate nohighlight">\(t\)</span> and Symmetric Normal Variance–Mean Mixtures in <code class="docutils literal notranslate"><span class="pre">normix</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t_gpt63.html">Student-t distributions and symmetric mixture fitting in normix</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../research/index.html">Research notes</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -642,9 +645,10 @@ A traced <span class="math notranslate nohighlight">\(\eta\)</span> skips the ch
 <span class="math notranslate nohighlight">\(\mathbb{E}[\log Y] &gt; -\log\mathbb{E}[1/Y]\)</span>.
 That is Jensen’s inequality for the Gamma law of <span class="math notranslate nohighlight">\(1/Y\)</span>.
 The inverse-gamma map does not raise when the inequality fails.</p></li>
-<li><p>Normal-inverse-Gaussian needs <span class="math notranslate nohighlight">\(\mathbb{E}[Y] &gt; 0\)</span> and
-<span class="math notranslate nohighlight">\(\mathbb{E}[1/Y] &gt; 1/\mathbb{E}[Y]\)</span>, so <span class="math notranslate nohighlight">\(\lambda &gt; 0\)</span>.
-The current inversion floors the recovered shape at <code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code>. This path awaits repair (§ 4.3).</p></li>
+<li><p>Normal-inverse-Gaussian needs finite moments with <span class="math notranslate nohighlight">\(\mathbb{E}[Y] &gt; 0\)</span> and
+<span class="math notranslate nohighlight">\(\mathbb{E}[1/Y] &gt; 1/\mathbb{E}[Y]\)</span>.
+<code class="docutils literal notranslate"><span class="pre">InverseGaussian.from_expectation</span></code> recovers <span class="math notranslate nohighlight">\(\lambda = 1/(\mathbb{E}[1/Y] - 1/\mathbb{E}[Y])\)</span> without a floor.
+It rejects infeasible moments and requires a finite positive shape.</p></li>
 <li><p>Generalized hyperbolic needs finite moments with
 <span class="math notranslate nohighlight">\(\mathbb{E}[Y] &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\mathbb{E}[1/Y] &gt; 0\)</span>,
 <span class="math notranslate nohighlight">\(\mathbb{E}[Y]\,\mathbb{E}[1/Y] &gt; 1\)</span>, and
@@ -810,9 +814,8 @@ recipe (when JAXopt breaks): wrap <code class="docutils literal notranslate"><sp
 </section>
 <section id="constraints-handling">
 <h3>4.3 Constraints handling<a class="headerlink" href="#constraints-handling" title="Link to this heading">#</a></h3>
-<p>The boundary contract below describes the target behavior. Some constructors and
-moment calculations still apply floors. The <a class="reference internal" href="../development/lint-rules.html"><span class="doc">numerical checks</span></a>
-track the remaining cases during migration.</p>
+<p>The <a class="reference internal" href="../development/lint-rules.html"><span class="doc">numerical checks</span></a> reject unreviewed floors and
+track each approved guard.</p>
 <ul class="simple">
 <li><p><strong>Preserve inputs.</strong> A floor can make a range of valid rates give the same likelihood and a zero derivative.
 Public constructors must preserve valid inputs exactly and reject invalid ones.
@@ -831,8 +834,7 @@ Nonfinite parameters give NaN in mathematical kernels.</p></li>
 Both backends must reject positive subnormal rates. Exact zero remains valid only on supported faces.
 The <a class="reference internal" href="solvers_and_bessel.html"><span class="doc">Bessel argument policy</span></a> is separate.</p>
 <p>On the Gamma face of GIG and for Gamma itself, the endpoint convention sets the mode to zero for <span class="math notranslate nohighlight">\(0&lt;\alpha\le1\)</span>.
-For shape <span class="math notranslate nohighlight">\(\alpha&gt;1\)</span> and rate <span class="math notranslate nohighlight">\(\beta&gt;0\)</span>, the mode is <span class="math notranslate nohighlight">\((\alpha-1)/\beta\)</span> even when it is tiny.
-The current mode routines still have positive lower bounds.</p>
+For shape <span class="math notranslate nohighlight">\(\alpha&gt;1\)</span> and rate <span class="math notranslate nohighlight">\(\beta&gt;0\)</span>, the mode is <span class="math notranslate nohighlight">\((\alpha-1)/\beta\)</span> even when it is tiny.</p>
 <p>Natural-parameter input is validated, not clamped. <code class="docutils literal notranslate"><span class="pre">GIG.from_natural</span></code>
 raises (via <code class="docutils literal notranslate"><span class="pre">eqx.error_if</span></code>, compatible with <code class="docutils literal notranslate"><span class="pre">jit</span></code>, <code class="docutils literal notranslate"><span class="pre">vmap</span></code>, and <code class="docutils literal notranslate"><span class="pre">grad</span></code>)
 when a rate coordinate <code class="docutils literal notranslate"><span class="pre">theta[1]</span></code> or <code class="docutils literal notranslate"><span class="pre">theta[2]</span></code> is positive; zero is still

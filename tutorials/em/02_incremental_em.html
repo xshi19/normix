@@ -259,6 +259,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../../design/solvers_and_bessel.html">Solvers and Bessel Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../design/why_not_gradient_descent.html">Why not gradient descent</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../design/quadrature_scenarios.html">Probability measures for portfolio scenarios</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../design/symmetric_and_student_t.html">Symmetric normal mixtures and the multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../design/symmetric_and_student_t_agy.html">Design Document: Multivariate Student-<span class="math notranslate nohighlight">\(t\)</span> and Symmetric Normal Variance–Mean Mixtures in <code class="docutils literal notranslate"><span class="pre">normix</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../design/symmetric_and_student_t_gpt63.html">Student-t distributions and symmetric mixture fitting in normix</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../research/index.html">Research notes</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -668,7 +671,7 @@ rules:</p>
   step   24/30  LL=-2.769282  |Δparams|=4.5298e-02
   step   27/30  LL=-2.769822  |Δparams|=3.2704e-02
   step   30/30  LL=-2.771450  |Δparams|=7.9296e-02
-  Done (5.52s), final LL=-2.771450
+  Done (4.24s), final LL=-2.771450
 EM [incremental] NormalInverseGaussian: rule=EWMAUpdate, batch_size=512, max_steps=30, inner_iter=1
   step    3/30  LL=-2.801727  |Δparams|=1.3692e-02
   step    6/30  LL=-2.795269  |Δparams|=9.1137e-03
@@ -680,7 +683,7 @@ EM [incremental] NormalInverseGaussian: rule=EWMAUpdate, batch_size=512, max_ste
   step   24/30  LL=-2.776969  |Δparams|=5.9911e-03
   step   27/30  LL=-2.775718  |Δparams|=3.4577e-03
   step   30/30  LL=-2.774264  |Δparams|=4.8815e-03
-  Done (5.28s), final LL=-2.774264
+  Done (4.16s), final LL=-2.774264
 </pre></div>
 </div>
 <img alt="../../_images/08b2f2afb125c74c8e3b688bb23afbb0e4c1410dd5fab0b98b957c49d1392c6a.png" src="../../_images/08b2f2afb125c74c8e3b688bb23afbb0e4c1410dd5fab0b98b957c49d1392c6a.png" />

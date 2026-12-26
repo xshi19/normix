@@ -131,9 +131,10 @@ Subordinator bounds on the pytree path:
   $\mathbb{E}[\log Y] > -\log\mathbb{E}[1/Y]$.
   That is Jensen's inequality for the Gamma law of $1/Y$.
   The inverse-gamma map does not raise when the inequality fails.
-- Normal-inverse-Gaussian needs $\mathbb{E}[Y] > 0$ and
-  $\mathbb{E}[1/Y] > 1/\mathbb{E}[Y]$, so $\lambda > 0$.
-  The current inversion floors the recovered shape at `LOG_EPS`. This path awaits repair (§ 4.3).
+- Normal-inverse-Gaussian needs finite moments with $\mathbb{E}[Y] > 0$ and
+  $\mathbb{E}[1/Y] > 1/\mathbb{E}[Y]$.
+  `InverseGaussian.from_expectation` recovers $\lambda = 1/(\mathbb{E}[1/Y] - 1/\mathbb{E}[Y])$ without a floor.
+  It rejects infeasible moments and requires a finite positive shape.
 - Generalized hyperbolic needs finite moments with
   $\mathbb{E}[Y] > 0$, $\mathbb{E}[1/Y] > 0$,
   $\mathbb{E}[Y]\,\mathbb{E}[1/Y] > 1$, and
@@ -233,9 +234,8 @@ recipe (when JAXopt breaks): wrap `optax.scale_by_lbfgs` in
 
 ### 4.3 Constraints handling
 
-The boundary contract below describes the target behavior. Some constructors and
-moment calculations still apply floors. The {doc}`numerical checks </development/lint-rules>`
-track the remaining cases during migration.
+The {doc}`numerical checks </development/lint-rules>` reject unreviewed floors and
+track each approved guard.
 
 - **Preserve inputs.** A floor can make a range of valid rates give the same likelihood and a zero derivative.
   Public constructors must preserve valid inputs exactly and reject invalid ones.
@@ -256,7 +256,6 @@ The {doc}`Bessel argument policy <solvers_and_bessel>` is separate.
 
 On the Gamma face of GIG and for Gamma itself, the endpoint convention sets the mode to zero for $0<\alpha\le1$.
 For shape $\alpha>1$ and rate $\beta>0$, the mode is $(\alpha-1)/\beta$ even when it is tiny.
-The current mode routines still have positive lower bounds.
 
 Natural-parameter input is validated, not clamped. `GIG.from_natural`
 raises (via `eqx.error_if`, compatible with `jit`, `vmap`, and `grad`)

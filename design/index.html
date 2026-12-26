@@ -59,6 +59,8 @@
     <script src="../_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'design/index';</script>
     <link rel="canonical" href="https://xshi19.github.io/normix/design/index.html" />
     <link rel="index" title="Index" href="../genindex.html" />
@@ -257,6 +259,9 @@
 <li class="toctree-l2"><a class="reference internal" href="solvers_and_bessel.html">Solvers and Bessel Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="why_not_gradient_descent.html">Why not gradient descent</a></li>
 <li class="toctree-l2"><a class="reference internal" href="quadrature_scenarios.html">Probability measures for portfolio scenarios</a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t.html">Symmetric normal mixtures and the multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t_agy.html">Design Document: Multivariate Student-<span class="math notranslate nohighlight">\(t\)</span> and Symmetric Normal Variance–Mean Mixtures in <code class="docutils literal notranslate"><span class="pre">normix</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="symmetric_and_student_t_gpt63.html">Student-t distributions and symmetric mixture fitting in normix</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../research/index.html">Research notes</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -498,6 +503,9 @@ algorithms. For class and method reference see the <a class="reference internal"
 <li class="toctree-l1"><a class="reference internal" href="solvers_and_bessel.html">Solvers and Bessel Functions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="why_not_gradient_descent.html">Why not gradient descent</a></li>
 <li class="toctree-l1"><a class="reference internal" href="quadrature_scenarios.html">Probability measures for portfolio scenarios</a></li>
+<li class="toctree-l1"><a class="reference internal" href="symmetric_and_student_t.html">Symmetric normal mixtures and the multivariate Student-t</a></li>
+<li class="toctree-l1"><a class="reference internal" href="symmetric_and_student_t_agy.html">Design Document: Multivariate Student-<span class="math notranslate nohighlight">\(t\)</span> and Symmetric Normal Variance–Mean Mixtures in <code class="docutils literal notranslate"><span class="pre">normix</span></code></a></li>
+<li class="toctree-l1"><a class="reference internal" href="symmetric_and_student_t_gpt63.html">Student-t distributions and symmetric mixture fitting in normix</a></li>
 </ul>
 </div>
 <section id="quick-lookups">
@@ -529,6 +537,9 @@ algorithms. For class and method reference see the <a class="reference internal"
 </tr>
 <tr class="row-even"><td><p>Why not Adam / L-BFGS on the observed NLL?</p></td>
 <td><p><a class="reference internal" href="why_not_gradient_descent.html"><span class="doc">Why not gradient descent</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>How should normix fit symmetric mixtures and the multivariate Student-t?</p></td>
+<td><p><a class="reference internal" href="symmetric_and_student_t.html"><span class="doc">Symmetric normal mixtures and the multivariate Student-t</span></a>; independent second design: <a class="reference internal" href="symmetric_and_student_t_agy.html"><span class="doc">Design Document: Multivariate Student-t and Symmetric Normal Variance–Mean Mixtures in normix</span></a>; independent third design: <a class="reference internal" href="symmetric_and_student_t_gpt63.html"><span class="doc">Student-t distributions and symmetric mixture fitting in normix</span></a></p></td>
 </tr>
 </tbody>
 </table>

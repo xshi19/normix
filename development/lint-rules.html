@@ -256,6 +256,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../design/solvers_and_bessel.html">Solvers and Bessel Functions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../design/why_not_gradient_descent.html">Why not gradient descent</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../design/quadrature_scenarios.html">Probability measures for portfolio scenarios</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../design/symmetric_and_student_t.html">Symmetric normal mixtures and the multivariate Student-t</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../design/symmetric_and_student_t_agy.html">Design Document: Multivariate Student-<span class="math notranslate nohighlight">\(t\)</span> and Symmetric Normal Variance–Mean Mixtures in <code class="docutils literal notranslate"><span class="pre">normix</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../design/symmetric_and_student_t_gpt63.html">Student-t distributions and symmetric mixture fitting in normix</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../research/index.html">Research notes</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -559,7 +562,12 @@ tests.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">scipy.special</span> <span class="pre">import</span> <span class="pre">kve</span></code> in a distribution</p></td>
 <td><p>Import <code class="docutils literal notranslate"><span class="pre">log_kv</span></code> or <code class="docutils literal notranslate"><span class="pre">log_kv_moments</span></code> from <code class="docutils literal notranslate"><span class="pre">normix.utils.bessel</span></code>. Tests may use SciPy for comparison.</p></td>
 </tr>
-<tr class="row-even"><td><p>RUF100 (unused suppression)</p></td>
+<tr class="row-even"><td><p>TID251 (retired floors)</p></td>
+<td><p>Importing <code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code> or <code class="docutils literal notranslate"><span class="pre">TINY</span></code> can reintroduce a generic floor.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">normix.utils</span> <span class="pre">import</span> <span class="pre">LOG_EPS</span></code> in the package</p></td>
+<td><p>Preserve mathematical inputs. The compatibility export <code class="docutils literal notranslate"><span class="pre">normix.utils.LOG_EPS</span></code> emits a <code class="docutils literal notranslate"><span class="pre">DeprecationWarning</span></code> on access.</p></td>
+</tr>
+<tr class="row-odd"><td><p>RUF100 (unused suppression)</p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">noqa</span></code> comment tells Ruff to ignore a warning. A leftover suppression makes the reader look for an exception that no longer exists.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">return</span> <span class="pre">value</span>&#160; <span class="pre">#</span> <span class="pre">noqa:</span> <span class="pre">F401</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">return</span> <span class="pre">value</span></code></p></td>
@@ -654,7 +662,7 @@ Both backends can agree on the wrong value.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>NF001</p></td>
-<td><p>Select <code class="docutils literal notranslate"><span class="pre">TINY</span></code> or <code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code> in a conditional expression or opposite assignment branches.</p></td>
+<td><p>Select between two epsilon guards in a conditional expression or opposite assignment branches.</p></td>
 </tr>
 <tr class="row-odd"><td><p>NF002</p></td>
 <td><p>Declare a <code class="docutils literal notranslate"><span class="pre">floor</span></code> parameter, pass <code class="docutils literal notranslate"><span class="pre">floor=</span></code> or pass a generic epsilon directly to a function.</p></td>
@@ -674,20 +682,17 @@ Both backends can agree on the wrong value.</p>
 </tbody>
 </table>
 </div>
-<p>Generic epsilons include the literals <code class="docutils literal notranslate"><span class="pre">1e-30</span></code> and <code class="docutils literal notranslate"><span class="pre">1e-300</span></code>.
+<p>The checker tracks the retired names <code class="docutils literal notranslate"><span class="pre">LOG_EPS</span></code> and <code class="docutils literal notranslate"><span class="pre">TINY</span></code>, the literals <code class="docutils literal notranslate"><span class="pre">1e-30</span></code> and <code class="docutils literal notranslate"><span class="pre">1e-300</span></code>, and the solver guard <code class="docutils literal notranslate"><span class="pre">SOLVER_LOG_MIN</span></code>.
 The protected bounds also include <code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_LO</span></code>, <code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_HI</span></code>, <code class="docutils literal notranslate"><span class="pre">THETA_FLOOR</span></code>,
 <code class="docutils literal notranslate"><span class="pre">B_POST_FLOOR</span></code>, <code class="docutils literal notranslate"><span class="pre">SAFE_DENOMINATOR</span></code> and <code class="docutils literal notranslate"><span class="pre">D_FLOOR</span></code>. Update the checker when renaming a safeguard.
 Use a valid dummy such as <code class="docutils literal notranslate"><span class="pre">1.0</span></code> only for a discarded branch. Test the selected value and derivative.</p>
 <p>The baseline in <code class="docutils literal notranslate"><span class="pre">tests/test_lint_contracts.py</span></code> matches the relative path, qualified function,
 rule and normalized expression. It counts occurrences. Moving an expression to a different line is harmless.
 Copying it, moving it to another function or leaving a stale entry fails the check.</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">PERMITTED_FLOORS</span></code> freezes reviewed solver, model and dummy exceptions with a reason or decision.
+<p><code class="docutils literal notranslate"><span class="pre">PERMITTED_FLOORS</span></code> lists the only exceptions. Each solver, model or dummy guard needs a reason or decision.
 Each model exception needs a named policy and a behavioral test.
-For example, E12 permits the posterior floor only for a zero prior scale.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">LEGACY_FLOORS</span></code> can only shrink. Remove the matching entry with each repair.
-Add an independent regression test. Never exempt a whole file or function.</p></li>
-</ul>
+For example, E12 permits the posterior floor only for a zero prior scale.
+Never exempt a whole file or function.</p>
 <p>Syntax alone cannot establish that a limit or derivative is accurate.
 Use <code class="docutils literal notranslate"><span class="pre">tests/contracts/boundary.py</span></code> for approach grids, exact endpoints and independent references.
 Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">pytest</span> <span class="pre">tests/</span> <span class="pre">-m</span> <span class="pre">&quot;contract</span> <span class="pre">and</span> <span class="pre">boundary&quot;</span></code> for the focused checks.
