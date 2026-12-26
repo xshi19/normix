@@ -403,7 +403,7 @@ def m_step_ecme_subordinator(self, X, *, sample_weight=None, **kwargs) -> Margin
   returning `(_mu + eta.origin, jnp.zeros_like(_mu), cholesky(Sigma_new))` (or `(_mu + eta.origin, cholesky(Sigma_new))` for `JointStudentT`).
   - **Validator (`_checked_symmetric_normal_params`)**: checks ONLY `s_1 > 0` and finiteness of `(s_1, s_5, s_6, origin)` — **never** inspects `E_Y` or `1 - E_inv_Y * E_Y` (unlike `normix/fitting/eta.py::_checked_normal_params`).
 - **`FactorNormalMixture._mstep_factor_params_symmetric(eta)`** (also called by `FactorStudentT`):
-  Implements the symmetric FA formulas of Section 2.3; validator checks `s_1 > 0`, `-q1 > SAFE_DENOMINATOR`, and finiteness of `(s_1, s_5, s_6, s_7, s_8, s_10, origin)`.
+  Implements the symmetric FA formulas of Section 2.3; validator checks `s_1 > 0`, `-q1 > MSTEP_DENOM_MIN`, and finiteness of `(s_1, s_5, s_6, s_7, s_8, s_10, origin)`.
 - **PX-EM vs exact EM on `StudentT` / `FactorStudentT`**:
   - Under unpenalized MLE (`eta_update is None`), divide $\Sigma_{\mathrm{new}}$ by $s_1$ (for `FactorStudentT`, $F_{\mathrm{new}} / \sqrt{s_1}$ and $D_{\mathrm{new}} / s_1$) before the $\nu$ update.
   - Under `eta_update is not None` (including `Shrinkage` and `IncrementalEMFitter`), use `px=False` (exact constrained EM on `StudentTEta`), because the joint-KL MAP penalty is **not** scale-orbit invariant (Section 6.1).

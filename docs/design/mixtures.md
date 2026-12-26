@@ -207,8 +207,8 @@ def _beta(self):        # β = Fᵀ Σ⁻¹, used per E-step pass
 
 ### 6.3 `D` positivity and `F` gauge
 
-- `D = jnp.maximum(D, D_FLOOR)` after each M-step
-  (`D_FLOOR = 1e-8` in `utils/constants.py`).
+- `D = jnp.maximum(D, FACTOR_FIT_D_MIN)` after each M-step
+  (`FACTOR_FIT_D_MIN = 1e-8` in `utils/constants.py`).
 - `F` is identifiable only up to a right $r \times r$ orthogonal
   rotation, so `(μ, γ, F, D)` would never converge in norm. The
   hybrid-RMS diagnostic `em_convergence_params` returns

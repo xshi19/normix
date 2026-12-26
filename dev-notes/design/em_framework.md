@@ -442,7 +442,7 @@ This matches VG and NInvG. Raising would interrupt EM, which applies the request
 Clipping would change the distribution even at $s=1$.
 
 At `b72bbea8` on 2026-12-13, the identity rescale moved $b=0$ to $10^{-6}$.
-The factor example reimposed `D_FLOOR` on a positive diagonal near $10^{-10}$.
+The factor example reimposed `FACTOR_FIT_D_MIN` on a positive diagonal near $10^{-10}$.
 See `test_gh_face_rescaling` and `test_factor_rescaling` in the [CPU boundary run](../../tests/test_boundary_contract.py).
 Reopen if regularization must report an unattainable target explicitly or the EM call contract changes.
 

@@ -145,7 +145,7 @@ def test_gig_cdf_ppf_jittable(p, a, b):
 def test_gig_degenerate_neg_p_with_b_le_a_uses_invgamma():
     """p<0 never takes the Gamma limit, even when b≤a.
 
-    Form is by sign(p); the limit also requires z < GIG_DEGEN_THRESHOLD
+    Form is by sign(p); the limit also requires z < GIG_PSI_SMALL_Z_MAX
     and |p| log(2/z) > BESSEL_QUAD_LOG_DROP.
     """
     p, a, b = -2.0, 1.0, 1e-22
