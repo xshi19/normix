@@ -28,3 +28,5 @@ https://xshi19.github.io/normix/ — nothing in this tree is built by Sphinx.
 - Published docs source: `docs/` (built to the public website)
 - Agent context map: `AGENTS.md`
 - Docs refactor plan: [`plans/docs_refactor.md`](plans/docs_refactor.md)
+- Diagnostic roadmap, steps A–F: [`plans/diagnostic_roadmap.md`](plans/diagnostic_roadmap.md)
+- JIT-compilable fitting roadmap: [`plans/jit_fit_roadmap.md`](plans/jit_fit_roadmap.md)
