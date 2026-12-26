@@ -126,8 +126,8 @@ Both backends can agree on the wrong value.
 | NF006 | Compare with a generic epsilon, for example `total > LOG_EPS`, which excludes small positive totals. |
 
 The checker tracks the retired names `LOG_EPS` and `TINY`, the literals `1e-30` and `1e-300`, and the solver guard `SOLVER_LOG_MIN`.
-The protected bounds also include `GIG_CLAMP_LO`, `GIG_CLAMP_HI`, `THETA_FLOOR`,
-`B_POST_FLOOR`, `SAFE_DENOMINATOR` and `D_FLOOR`. Update the checker when renaming a safeguard.
+The protected bounds also include `GIG_FIT_RATE_MIN`, `GIG_FIT_RATE_MAX`, `GIG_INIT_RATE_THETA_MAX`,
+`B_POST_FLOOR`, `MSTEP_DENOM_MIN` and `FACTOR_FIT_D_MIN`. Update the checker when renaming a safeguard.
 Use a valid dummy such as `1.0` only for a discarded branch. Test the selected value and derivative.
 
 The baseline in `tests/test_lint_contracts.py` matches the relative path, qualified function,

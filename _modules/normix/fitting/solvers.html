@@ -479,7 +479,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">normix.utils.constants</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">SOLVER_LOG_MIN</span><span class="p">,</span> <span class="n">HESSIAN_DAMPING</span><span class="p">,</span> <span class="n">THETA_FLOOR</span><span class="p">,</span> <span class="n">KKT_NEAR_GAP</span><span class="p">,</span> <span class="n">BREGMAN_INVERT_ATOL</span><span class="p">,</span>
+    <span class="n">SOLVER_LOG_MIN</span><span class="p">,</span> <span class="n">HESSIAN_DAMPING</span><span class="p">,</span> <span class="n">KKT_ACTIVE_GAP</span><span class="p">,</span> <span class="n">KKT_NEAR_GAP</span><span class="p">,</span> <span class="n">BREGMAN_INVERT_ATOL</span><span class="p">,</span>
 <span class="p">)</span>
 
 
@@ -869,7 +869,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_kkt_residual</span><span class="p">(</span>
-    <span class="n">g</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">theta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">bounds</span><span class="p">,</span> <span class="n">gap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="o">-</span><span class="n">THETA_FLOOR</span><span class="p">,</span>
+    <span class="n">g</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">theta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">bounds</span><span class="p">,</span> <span class="n">gap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">KKT_ACTIVE_GAP</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Infinity norm of :math:`g_\theta` after dropping bound-active components.</span>
 
@@ -878,7 +878,7 @@
 <span class="sd">    upper bound, :math:`g_i \ge 0` on a lower bound. That entry is the</span>
 <span class="sd">    multiplier. The free residual is what can still be driven to ``tol``.</span>
 
-<span class="sd">    The iteration uses ``gap = -THETA_FLOOR``. ``from_expectation`` also</span>
+<span class="sd">    The iteration uses ``gap = KKT_ACTIVE_GAP``. ``from_expectation`` also</span>
 <span class="sd">    consults :data:`~normix.utils.constants.KKT_NEAR_GAP` for acceptance.</span>
 
 <span class="sd">    The reported ``grad_norm`` stays :math:`\lVert g_\theta\rVert_\infty`,</span>

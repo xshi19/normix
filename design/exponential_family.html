@@ -630,7 +630,7 @@ That GH solve is still numerical.</p>
 <p>The normal block needs <span class="math notranslate nohighlight">\(\mathbb{E}[Y] &gt; 0\)</span>, <span class="math notranslate nohighlight">\(\mathbb{E}[1/Y] &gt; 0\)</span>, and
 <span class="math notranslate nohighlight">\(\mathbb{E}[Y]\,\mathbb{E}[1/Y] \ge 1\)</span>.
 The update sets <span class="math notranslate nohighlight">\(D = 1 - \mathbb{E}[Y]\,\mathbb{E}[1/Y]\)</span> and floors <span class="math notranslate nohighlight">\(|D|\)</span> at
-<code class="docutils literal notranslate"><span class="pre">SAFE_DENOMINATOR</span></code>.
+<code class="docutils literal notranslate"><span class="pre">MSTEP_DENOM_MIN</span></code>.
 Nonfinite statistics or a product below one beyond roundoff raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
 on concrete inputs and trigger <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> under tracing.
 The scatter must stay positive definite, or the Cholesky factor fails.</p>
@@ -839,7 +839,7 @@ For shape <span class="math notranslate nohighlight">\(\alpha&gt;1\)</span> and 
 raises (via <code class="docutils literal notranslate"><span class="pre">eqx.error_if</span></code>, compatible with <code class="docutils literal notranslate"><span class="pre">jit</span></code>, <code class="docutils literal notranslate"><span class="pre">vmap</span></code>, and <code class="docutils literal notranslate"><span class="pre">grad</span></code>)
 when a rate coordinate <code class="docutils literal notranslate"><span class="pre">theta[1]</span></code> or <code class="docutils literal notranslate"><span class="pre">theta[2]</span></code> is positive; zero is still
 allowed so the Gamma and InverseGamma limits remain reachable. This is
-separate from the M-step <code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_LO</span></code>/<code class="docutils literal notranslate"><span class="pre">GIG_CLAMP_HI</span></code> window, which is unchanged.</p>
+separate from the M-step <code class="docutils literal notranslate"><span class="pre">GIG_FIT_RATE_MIN</span></code>/<code class="docutils literal notranslate"><span class="pre">GIG_FIT_RATE_MAX</span></code> window, which is unchanged.</p>
 <p>Commit <code class="docutils literal notranslate"><span class="pre">9346ad6</span></code> selected one Bessel regime with <code class="docutils literal notranslate"><span class="pre">lax.cond</span></code>.
 <a class="reference external" href="https://github.com/xshi19/normix/pull/113">PR #113</a> removed that dispatch and the rest of the four-regime kernel.</p>
 </section>

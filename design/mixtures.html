@@ -727,8 +727,8 @@ def _beta(self):        # β = Fᵀ Σ⁻¹, used per E-step pass
 <section id="d-positivity-and-f-gauge">
 <h3>6.3 <code class="docutils literal notranslate"><span class="pre">D</span></code> positivity and <code class="docutils literal notranslate"><span class="pre">F</span></code> gauge<a class="headerlink" href="#d-positivity-and-f-gauge" title="Link to this heading">#</a></h3>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">=</span> <span class="pre">jnp.maximum(D,</span> <span class="pre">D_FLOOR)</span></code> after each M-step
-(<code class="docutils literal notranslate"><span class="pre">D_FLOOR</span> <span class="pre">=</span> <span class="pre">1e-8</span></code> in <code class="docutils literal notranslate"><span class="pre">utils/constants.py</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">=</span> <span class="pre">jnp.maximum(D,</span> <span class="pre">FACTOR_FIT_D_MIN)</span></code> after each M-step
+(<code class="docutils literal notranslate"><span class="pre">FACTOR_FIT_D_MIN</span> <span class="pre">=</span> <span class="pre">1e-8</span></code> in <code class="docutils literal notranslate"><span class="pre">utils/constants.py</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">F</span></code> is identifiable only up to a right <span class="math notranslate nohighlight">\(r \times r\)</span> orthogonal
 rotation, so <code class="docutils literal notranslate"><span class="pre">(μ,</span> <span class="pre">γ,</span> <span class="pre">F,</span> <span class="pre">D)</span></code> would never converge in norm. The
 hybrid-RMS diagnostic <code class="docutils literal notranslate"><span class="pre">em_convergence_params</span></code> returns

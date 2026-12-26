@@ -739,7 +739,7 @@ all warm-started solves.</p>
 <p>The GH M-step uses the iteration budget of <code class="docutils literal notranslate"><span class="pre">GIG.from_expectation</span></code>.
 A warm start can still take many steps when a rate approaches zero in log coordinates.
 Pass <code class="docutils literal notranslate"><span class="pre">m_step_kwargs={&quot;maxiter&quot;:</span> <span class="pre">100}</span></code> to <code class="docutils literal notranslate"><span class="pre">fit</span></code> to set a separate limit for each GIG solve.</p>
-<p>JAX Newton stops at <code class="docutils literal notranslate"><span class="pre">tol</span></code> on the free residual with the strict <code class="docutils literal notranslate"><span class="pre">THETA_FLOOR</span></code> gap.
+<p>JAX Newton stops at <code class="docutils literal notranslate"><span class="pre">tol</span></code> on the free residual with the strict <code class="docutils literal notranslate"><span class="pre">KKT_ACTIVE_GAP</span></code> gap.
 On the CPU, SciPy’s trust-exact solver tests the gradient in transformed coordinates.
 Both backends accept a strict solve or a free residual below <code class="docutils literal notranslate"><span class="pre">BREGMAN_INVERT_ATOL</span></code> (<span class="math notranslate nohighlight">\(10^{-5}\)</span>).
 The latter check drops a coordinate within <code class="docutils literal notranslate"><span class="pre">KKT_NEAR_GAP</span></code> (<span class="math notranslate nohighlight">\(10^{-2}\)</span>) of a bound if the descent direction points outside the domain.</p>

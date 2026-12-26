@@ -844,7 +844,7 @@ moments must be finite.
 A material violation raises <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a> for concrete inputs
 and raises via <code class="docutils literal notranslate"><span class="pre">equinox.error_if</span></code> under tracing. The tolerance on
 <span class="math notranslate nohighlight">\(1-E[Y]E[1/Y]\)</span> is <span class="math notranslate nohighlight">\(8\epsilon\max(1,E[Y]E[1/Y])\)</span>.
-Near zero the denominator is floored in magnitude at <code class="docutils literal notranslate"><span class="pre">SAFE_DENOMINATOR</span></code>.
+Near zero the denominator is floored in magnitude at <code class="docutils literal notranslate"><span class="pre">MSTEP_DENOM_MIN</span></code>.
 The scatter must stay positive definite.</p>
 <p>Variance-gamma needs <span class="math notranslate nohighlight">\(E[Y] &gt; 0\)</span> and
 <span class="math notranslate nohighlight">\(E[\log Y] &lt; \log E[Y]\)</span>.
