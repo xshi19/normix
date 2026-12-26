@@ -23,7 +23,7 @@ from normix.fitting.solvers import (
     solve_bregman,
     solve_bregman_multistart,
 )
-from normix.utils.constants import KKT_NEAR_GAP, THETA_FLOOR
+from normix.utils.constants import KKT_NEAR_GAP, GIG_INIT_RATE_THETA_MAX
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -873,7 +873,7 @@ class TestSolveBregmanMultistart:
         seeds = np.asarray(initial_guesses(jnp.array([0.0, geom, geom])))
 
         assert np.isfinite(seeds).all()
-        assert np.all(seeds[:, 1:] <= THETA_FLOOR)
+        assert np.all(seeds[:, 1:] <= GIG_INIT_RATE_THETA_MAX)
 
     def test_jax_newton_vmap(self):
         """vmap multi-start on quadratic — all starts should converge."""

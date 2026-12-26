@@ -356,9 +356,9 @@ class TestMStepDenominatorSign:
     :math:`\le 0` by Cauchy–Schwarz.
 
     The closed-form :math:`\mu, \gamma` update divides by ``D``; the fix floors
-    :math:`|D|` at ``SAFE_DENOMINATOR`` but keeps the negative sign, so a tiny
+    :math:`|D|` at ``MSTEP_DENOM_MIN`` but keeps the negative sign, so a tiny
     :math:`|D|` in the near-Gaussian limit cannot flip the recovered sign. The
-    old guard clipped to :math:`+`\ ``SAFE_DENOMINATOR``, which negated both.
+    old guard clipped to :math:`+`\ ``MSTEP_DENOM_MIN``, which negated both.
     """
 
     @staticmethod
@@ -377,7 +377,7 @@ class TestMStepDenominatorSign:
 
     def test_safe_D_sign_preserved_near_gaussian(self):
         from normix.mixtures.joint import JointNormalMixture
-        # SAFE_DENOMINATOR = 1e-10: |D|=1e-8 is well-conditioned (no floor);
+        # MSTEP_DENOM_MIN = 1e-10: |D|=1e-8 is well-conditioned (no floor);
         # |D|=1e-12 triggers the floor, where the old +floor flipped the sign.
         mu_ref, gamma_ref, _ = JointNormalMixture._mstep_normal_params(
             self._eta_with_D(1e-8))

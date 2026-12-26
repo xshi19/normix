@@ -86,7 +86,7 @@ from normix.fitting.eta import (
 from normix.exponential_family import ExponentialFamily, _check_backend
 
 
-from normix.utils.constants import B_POST_FLOOR, SAFE_DENOMINATOR, SIGMA_REG
+from normix.utils.constants import B_POST_FLOOR, MSTEP_DENOM_MIN, SIGMA_REG
 
 
 class _JointLocationScaleMixture(ExponentialFamily):
@@ -694,7 +694,7 @@ class JointNormalMixture(_JointLocationScaleMixture):
         A material violation raises :class:`ValueError` for concrete inputs
         and raises via ``equinox.error_if`` under tracing. The tolerance on
         :math:`1-E[Y]E[1/Y]` is :math:`8\epsilon\max(1,E[Y]E[1/Y])`.
-        Near zero the denominator is floored in magnitude at ``SAFE_DENOMINATOR``.
+        Near zero the denominator is floored in magnitude at ``MSTEP_DENOM_MIN``.
         The scatter must stay positive definite.
 
         Variance-gamma needs :math:`E[Y] > 0` and
@@ -781,7 +781,7 @@ class JointNormalMixture(_JointLocationScaleMixture):
         symmetric = cls._allow_infinite_mean & jnp.isposinf(eta.E_Y)
         mean_y = jnp.where(jnp.isposinf(eta.E_Y), 0.0, eta.E_Y)
         D = 1.0 - eta.E_inv_Y * mean_y
-        safe_D = -jnp.maximum(jnp.abs(D), SAFE_DENOMINATOR)
+        safe_D = -jnp.maximum(jnp.abs(D), MSTEP_DENOM_MIN)
 
         mu_new = (eta.E_X - mean_y * eta.E_X_inv_Y) / safe_D
         gamma_new = (eta.E_X_inv_Y - eta.E_inv_Y * eta.E_X) / safe_D

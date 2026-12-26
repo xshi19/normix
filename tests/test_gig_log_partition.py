@@ -1,6 +1,6 @@
 """N2: GIG log-partition small-z predicate.
 
-The small-z form is used iff ``z < GIG_DEGEN_THRESHOLD`` and
+The small-z form is used iff ``z < GIG_PSI_SMALL_Z_MAX`` and
 ``|p| log(2/z) > BESSEL_QUAD_LOG_DROP``, with Gamma vs InverseGamma by
 ``sign(p)``. Off-domain ``θ`` returns ``+∞``.
 """
@@ -14,7 +14,7 @@ from numpy.testing import assert_allclose
 from scipy.special import gammaln, kve
 
 from normix.distributions.generalized_inverse_gaussian import GIG
-from normix.utils.constants import BESSEL_QUAD_LOG_DROP, GIG_DEGEN_THRESHOLD
+from normix.utils.constants import BESSEL_QUAD_LOG_DROP, GIG_PSI_SMALL_Z_MAX
 
 pytestmark = pytest.mark.contract
 
@@ -97,7 +97,7 @@ class TestGIGLimitTruncationGrid:
 
     def test_limit_boundary_uses_threshold_constants(self):
         """The predicate is z < z_max and |p| log(2/z) > C, not z alone."""
-        z = GIG_DEGEN_THRESHOLD
+        z = GIG_PSI_SMALL_Z_MAX
         log_2z = math.log(2.0 / z)
         p_star = BESSEL_QUAD_LOG_DROP / log_2z
         assert p_star > 1.0
