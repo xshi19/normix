@@ -287,8 +287,9 @@ class JointNormalMixture(_JointLocationScaleMixture):
 
         Law of total covariance on :math:`b = (\log Y, 1/Y, Y)`: the
         subordinator supplies :math:`\mathrm{Cov}(b)`, and this class adds
-        :math:`E[\mathrm{Cov}(t\mid Y)]`. An entry touched by a nonexistent
-        second moment of :math:`Y` is :math:`+\infty`.
+        :math:`E[\mathrm{Cov}(t\mid Y)]`. The covariance blocks of :math:`X`
+        and :math:`X/Y` require moments of :math:`Y` and :math:`1/Y`,
+        respectively, of the orders given in :doc:`/theory/gh`.
 
         Raises
         ------
@@ -308,7 +309,19 @@ class JointNormalMixture(_JointLocationScaleMixture):
         cond = self._expected_conditional_cov(
             self.mu, self.gamma, self.sigma(), moments["E_inv_Y"], moments["E_Y"],
         )
-        return between + cond
+        fisher = between + cond
+        ix = slice(3, 3 + self.d)
+        iv = slice(3 + self.d, 3 + 2 * self.d)
+        x_exists = sub._moment_exists(self._covariance_orders(self.gamma))
+        v_exists = sub._moment_exists(-self._covariance_orders(self.mu))
+        fisher = fisher.at[ix, ix].set(jnp.where(x_exists, fisher[ix, ix], jnp.inf))
+        return fisher.at[iv, iv].set(jnp.where(v_exists, fisher[iv, iv], jnp.inf))
+
+    @staticmethod
+    def _covariance_orders(drift: jax.Array) -> jax.Array:
+        r"""Each factor grows as :math:`Y^{1/2}` without drift and :math:`Y` otherwise."""
+        power = jnp.where(drift == 0, 0.5, 1.)
+        return power[:, None] + power[None, :]
 
     @staticmethod
     def _direction_matrix(mu: jax.Array, gamma: jax.Array) -> jax.Array:

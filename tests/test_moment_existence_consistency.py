@@ -36,7 +36,8 @@ def _expected_moments(mu, sigma, gamma, nu):
     var_y = 2 * mean_y**2 / (nu - 4) if nu > 4 else 0.0
     mean = np.where(nu > np.where(symmetric, 1, 2), mu + gamma * mean_y, np.inf)
     gg = np.outer(gamma, gamma)
-    cov = np.where(nu > np.where(gg == 0, 2, 4), mean_y * sigma + var_y * gg, np.inf)
+    powers = np.where(symmetric, 1, 2)
+    cov = np.where(nu > np.add.outer(powers, powers), mean_y * sigma + var_y * gg, np.inf)
 
     skew = np.where(symmetric & (nu > 3), 0.0, np.inf)
     kurt = np.full_like(mu, np.inf)

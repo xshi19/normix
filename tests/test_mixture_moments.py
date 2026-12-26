@@ -207,7 +207,38 @@ def test_structural_zero_moment_slopes():
 def test_only_exact_drift_zeros_remove_divergent_variance():
     model = NormalInverseGamma.from_classical(
         mu=jnp.zeros(2), gamma=jnp.array([0., 1e-200]), sigma=jnp.eye(2), alpha=1.5, beta=1.)
-    np.testing.assert_array_equal(model.cov(), [[2., 0.], [0., np.inf]])
+    np.testing.assert_array_equal(model.cov(), [[2., np.inf], [np.inf, np.inf]])
+
+
+@pytest.mark.contract
+def test_mixed_drift_covariance_threshold():
+    def covariance(alpha):
+        model = NormalInverseGamma.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.array([1., 0.]), sigma=jnp.eye(2), alpha=alpha, beta=1.)
+        return model.cov()[0, 1]
+
+    alpha = jnp.array([1.25, np.nextafter(1.5, 0.), 1.5, np.nextafter(1.5, 2.), 1.75])
+    np.testing.assert_array_equal(jax.jit(jax.vmap(covariance))(alpha), [np.inf, np.inf, np.inf, 0., 0.])
+
+
+@pytest.mark.contract
+def test_mixed_drift_covariance_scale_derivative():
+    def covariance(beta):
+        model = NormalInverseGamma.from_classical(
+            mu=jnp.zeros(2), gamma=jnp.array([1., 0.]), sigma=jnp.array([[1., .5], [.5, 1.]]),
+            alpha=1.75, beta=beta)
+        return model.cov()[0, 1]
+
+    for derivative in (jax.jacfwd, jax.grad):
+        np.testing.assert_allclose(jax.jit(derivative(covariance))(1.), 2 / 3, rtol=1e-12)
+
+
+@pytest.mark.contract
+def test_nig_mixed_drift_covariance_overflowing_variance():
+    model = NormalInverseGaussian.from_classical(
+        mu=jnp.zeros(2), gamma=jnp.array([1., 0.]), sigma=jnp.array([[1., .5], [.5, 1.]]),
+        mu_ig=1e200, lam=1.)
+    np.testing.assert_allclose(model.cov(), [[np.inf, 5e199], [5e199, 1e200]], rtol=1e-12)
 
 
 @pytest.mark.contract

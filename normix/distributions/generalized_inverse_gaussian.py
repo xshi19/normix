@@ -702,12 +702,15 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         """
         return self.raw_moments(k)
 
+    def _moment_exists(self, k: jax.Array) -> jax.Array:
+        return ((self.a > 0) | (k < -self.p)) & ((self.b > 0) | (k > -self.p))
+
     def raw_moments(self, ks: jax.Array) -> jax.Array:
         r"""Vectorised :meth:`raw_moment` over orders with one shared prior."""
         ks = jnp.asarray(ks, dtype=jnp.float64)
         interior, gamma, inverse = self._domain(self.p, self.a, self.b, jnp)
         valid = jnp.isfinite(ks) & (interior | gamma | inverse)
-        exists = valid & (~gamma | (ks > -self.p)) & (~inverse | (ks < -self.p))
+        exists = valid & self._moment_exists(ks)
         order = jnp.where(exists, ks, 0.)
         ratio = self._log_partition_diff(self.p, self.a, self.b, order, 0., 0.)
         overflow = ratio > np.log(np.finfo(float).max)

@@ -148,10 +148,13 @@ class InverseGamma(ExponentialFamily):
         """
         return self.raw_moments(jnp.asarray(k, dtype=jnp.float64))
 
+    def _moment_exists(self, k: jax.Array) -> jax.Array:
+        return k < self.alpha
+
     def raw_moments(self, ks: jax.Array) -> jax.Array:
         r"""Vectorised :meth:`raw_moment` over orders ``ks``."""
         ks = jnp.asarray(ks, dtype=jnp.float64)
-        exists = ks < self.alpha
+        exists = self._moment_exists(ks)
         ks_safe = jnp.where(exists, ks, 0.0)
         val = jnp.exp(
             ks_safe * jnp.log(self.beta)

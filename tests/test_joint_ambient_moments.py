@@ -73,6 +73,25 @@ def test_nig_review_point_expectation_and_fisher(backend):
 
 
 @pytest.mark.contract
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("alpha", [1., 1.25, 1.5, 1.75, 2., 3.])
+def test_ambient_mixture_covariance_blocks(backend, alpha):
+    r"""Both :math:`X` and :math:`X/Y` have a mixed-drift threshold at :math:`3/2`."""
+    drift = jnp.array([1., 0.])
+    zero = jnp.zeros(2)
+    params = dict(sigma=jnp.eye(2), alpha=alpha, beta=1.)
+    ninvg = JointNormalInverseGamma.from_classical(mu=zero, gamma=drift, **params)
+    vg = JointVarianceGamma.from_classical(mu=drift, gamma=zero, **params)
+    mean = 1 / (alpha - 1) if alpha > 1 else np.inf
+    var = mean**2 / (alpha - 2) if alpha > 2 else np.inf
+    cross = 0. if alpha > 1.5 else np.inf
+    expected = [[mean + var, cross], [cross, mean]]
+    for model, block in ((ninvg, slice(3, 5)), (vg, slice(5, 7))):
+        fisher = model.fisher_information(backend=backend)
+        np.testing.assert_allclose(fisher[block, block], expected, rtol=1e-12)
+
+
+@pytest.mark.contract
 def test_vg_expectation_is_not_restricted_gradient():
     """The frozen 1/y slot is E[Y^{-1}], not the zero partial of ψ_ext."""
     j = _vg()
