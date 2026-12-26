@@ -499,21 +499,20 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">    </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Covariance of :math:`X = \mu + \gamma Y + \sqrt{Y}\,Z`.</span>
 
-<span class="sd">    :math:`\mathrm{Cov}[X] = E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top`.</span>
-<span class="sd">    When :math:`E[Y]` diverges the whole matrix is :math:`+\infty`. A zero</span>
-<span class="sd">    entry of :math:`\gamma\gamma^\top` contributes nothing even if</span>
-<span class="sd">    :math:`\mathrm{Var}[Y]=+\infty` (the :math:`\gamma=0` Student-:math:`t`</span>
-<span class="sd">    case needs only :math:`E[Y]`, i.e. :math:`\alpha&gt;1`).</span>
+<span class="sd">    With one nonzero drift the centered product contains a term of order</span>
+<span class="sd">    :math:`Y^{3/2}` even though the drift product vanishes.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">E_Y</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
     <span class="n">Var_Y</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">var</span><span class="p">()</span>
-    <span class="n">zero</span> <span class="o">=</span> <span class="p">(</span><span class="n">gamma</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="o">|</span> <span class="p">(</span><span class="n">gamma</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="n">orders</span> <span class="o">=</span> <span class="n">JointNormalMixture</span><span class="o">.</span><span class="n">_covariance_orders</span><span class="p">(</span><span class="n">gamma</span><span class="p">)</span>
+    <span class="n">zero</span> <span class="o">=</span> <span class="n">orders</span> <span class="o">&lt;</span> <span class="mi">2</span>
     <span class="n">finite_mean</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">E_Y</span><span class="p">)</span>
     <span class="n">finite_var</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">Var_Y</span><span class="p">)</span>
     <span class="n">scale</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">_masked_moment</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite_mean</span><span class="p">,</span> <span class="n">E_Y</span><span class="p">,</span> <span class="mf">0.</span><span class="p">),</span> <span class="n">Sigma</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">Sigma</span>
     <span class="n">variance</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">_masked_moment</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite_var</span><span class="p">,</span> <span class="n">Var_Y</span><span class="p">,</span> <span class="mf">0.</span><span class="p">),</span> <span class="n">zero</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">variance</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">drift</span> <span class="o">=</span> <span class="n">variance</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">gamma</span><span class="p">,</span> <span class="n">gamma</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite_mean</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">finite_var</span> <span class="o">|</span> <span class="n">zero</span><span class="p">),</span> <span class="n">scale</span> <span class="o">+</span> <span class="n">drift</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
+    <span class="n">finite</span> <span class="o">=</span> <span class="n">subordinator</span><span class="o">.</span><span class="n">_moment_exists</span><span class="p">(</span><span class="n">orders</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">finite_mean</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">finite_var</span> <span class="o">|</span> <span class="n">zero</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">finite</span><span class="p">,</span> <span class="n">scale</span> <span class="o">+</span> <span class="n">drift</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_normal_mixture_skew_kurt</span><span class="p">(</span>
@@ -1053,10 +1052,10 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">cov</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
 <span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;:math:`\mathrm{Cov}[X] = E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top`.</span>
 
-<span class="sd">        When :math:`\gamma=0` only :math:`E[Y]` is required (NInvG:</span>
-<span class="sd">        :math:`\alpha&gt;1`). A zero entry of :math:`\gamma\gamma^\top` contributes</span>
-<span class="sd">        nothing even if :math:`\mathrm{Var}[Y]` diverges. Non-existence is</span>
-<span class="sd">        :math:`+\infty`.</span>
+<span class="sd">        Each entry requires a finite moment of :math:`Y` of order</span>
+<span class="sd">        :math:`1`, :math:`3/2`, or :math:`2` for zero, one, or two nonzero</span>
+<span class="sd">        drifts in :math:`(\gamma_i,\gamma_j)`, respectively. Missing entries</span>
+<span class="sd">        return :math:`+\infty`. See :doc:`/theory/gh`.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="n">j</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_joint</span>
         <span class="k">return</span> <span class="n">_normal_mixture_cov</span><span class="p">(</span><span class="n">j</span><span class="o">.</span><span class="n">gamma</span><span class="p">,</span> <span class="n">j</span><span class="o">.</span><span class="n">sigma</span><span class="p">(),</span> <span class="n">j</span><span class="o">.</span><span class="n">subordinator</span><span class="p">())</span></div>

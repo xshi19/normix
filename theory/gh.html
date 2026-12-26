@@ -607,9 +607,28 @@ in the literature are in the GH note.</p>
 \mathrm{Cov}[X] &amp;= E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top.\end{split}\]</div>
 <p>When <span class="math notranslate nohighlight">\(\gamma_i = 0\)</span>, the mean <span class="math notranslate nohighlight">\(E[X_i] = \mu_i\)</span> exists if and only if
 <span class="math notranslate nohighlight">\(E[\sqrt{Y}] &lt; \infty\)</span>. When <span class="math notranslate nohighlight">\(\gamma_i \ne 0\)</span>, the mean requires
-<span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>. Every covariance entry requires <span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>.
-The term <span class="math notranslate nohighlight">\(\gamma_i\gamma_j\,\mathrm{Var}[Y]\)</span> requires finite variance
-only when <span class="math notranslate nohighlight">\(\gamma_i\gamma_j \ne 0\)</span>.</p>
+<span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>.</p>
+<p>Let <span class="math notranslate nohighlight">\(n_{ij}\)</span> count the nonzero entries in the pair <span class="math notranslate nohighlight">\((\gamma_i,\gamma_j)\)</span>,
+counting the same entry twice when <span class="math notranslate nohighlight">\(i=j\)</span>. Then</p>
+<div class="math notranslate nohighlight">
+\[\mathrm{Cov}(X_i,X_j) \text{ is finite}
+\quad\Longleftrightarrow\quad E[Y^{1+n_{ij}/2}] &lt; \infty.\]</div>
+<p>The required orders are <span class="math notranslate nohighlight">\(1\)</span>, <span class="math notranslate nohighlight">\(3/2\)</span>, and <span class="math notranslate nohighlight">\(2\)</span> for zero, one, and two
+nonzero drifts, respectively. For example, if <span class="math notranslate nohighlight">\(\gamma_i\ne 0\)</span> and
+<span class="math notranslate nohighlight">\(\gamma_j=0\)</span>, the product <span class="math notranslate nohighlight">\((X_i-\mu_i)(X_j-\mu_j)\)</span> equals
+<span class="math notranslate nohighlight">\(\gamma_i Y^{3/2} Z_j + Y Z_i Z_j\)</span>. At each fixed <span class="math notranslate nohighlight">\(Y=y\)</span>, averaging
+the first term over <span class="math notranslate nohighlight">\(Z\)</span> gives zero. Its absolute expectation is
+<span class="math notranslate nohighlight">\(|\gamma_i| E[Y^{3/2}] E[|Z_j|]\)</span>. The second term is integrable when
+<span class="math notranslate nohighlight">\(E[Y] &lt; \infty\)</span>, so the <span class="math notranslate nohighlight">\(3/2\)</span> condition applies even if <span class="math notranslate nohighlight">\(\Sigma_{ij}=0\)</span>.</p>
+<p>For each finite entry, use <a class="reference internal" href="#equation-gh-mean-cov">(4)</a> and omit the variance term
+if either drift is zero.
+<a class="reference internal" href="../api/mixtures.html#normix.mixtures.marginal.NormalMixture.cov" title="normix.mixtures.marginal.NormalMixture.cov"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cov()</span></code></a> returns <span class="math notranslate nohighlight">\(+\infty\)</span>
+for each entry that fails the moment condition.</p>
+<p>The same test applies to the covariance blocks of <span class="math notranslate nohighlight">\(X\)</span> and <span class="math notranslate nohighlight">\(X/Y\)</span> in
+<a class="reference internal" href="../api/mixtures.html#normix.mixtures.joint.JointNormalMixture.fisher_information" title="normix.mixtures.joint.JointNormalMixture.fisher_information"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fisher_information()</span></code></a>
+for the restricted families. Since
+<span class="math notranslate nohighlight">\(X/Y=\gamma+\mu/Y+\sqrt{1/Y}\,Z\)</span>, the second block uses moments of
+<span class="math notranslate nohighlight">\(1/Y\)</span> and counts nonzero entries in <span class="math notranslate nohighlight">\((\mu_i,\mu_j)\)</span>.</p>
 <p>For inverse-gamma mixing with shape <span class="math notranslate nohighlight">\(\alpha\)</span>, the symmetric Student-<span class="math notranslate nohighlight">\(t\)</span>
 law has <span class="math notranslate nohighlight">\(\nu=2\alpha\)</span> degrees of freedom. Its mean requires <span class="math notranslate nohighlight">\(\nu&gt;1\)</span>
 and its covariance requires <span class="math notranslate nohighlight">\(\nu&gt;2\)</span>. In particular, the Cauchy law

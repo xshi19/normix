@@ -660,6 +660,9 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">to_gig</span><span class="p">()</span><span class="o">.</span><span class="n">quadrature</span><span class="p">(</span><span class="n">n_nodes</span><span class="p">)</span></div>
 
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_moment_exists</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+
 <div class="viewcode-block" id="InverseGaussian.raw_moment">
 <a class="viewcode-back" href="../../../api/distributions.html#normix.distributions.inverse_gaussian.InverseGaussian.raw_moment">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">raw_moment</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>

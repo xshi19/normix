@@ -717,8 +717,9 @@ the moment does not exist.</p>
 <dd><p>Ambient <span class="math notranslate nohighlight">\(\mathrm{Cov}[t]\)</span> for VG, NInvG, and NIG; <span class="math notranslate nohighlight">\(\nabla^2\psi\)</span> for Joint GH.</p>
 <p>Law of total covariance on <span class="math notranslate nohighlight">\(b = (\log Y, 1/Y, Y)\)</span>: the
 subordinator supplies <span class="math notranslate nohighlight">\(\mathrm{Cov}(b)\)</span>, and this class adds
-<span class="math notranslate nohighlight">\(E[\mathrm{Cov}(t\mid Y)]\)</span>. An entry touched by a nonexistent
-second moment of <span class="math notranslate nohighlight">\(Y\)</span> is <span class="math notranslate nohighlight">\(+\infty\)</span>.</p>
+<span class="math notranslate nohighlight">\(E[\mathrm{Cov}(t\mid Y)]\)</span>. The covariance blocks of <span class="math notranslate nohighlight">\(X\)</span>
+and <span class="math notranslate nohighlight">\(X/Y\)</span> require moments of <span class="math notranslate nohighlight">\(Y\)</span> and <span class="math notranslate nohighlight">\(1/Y\)</span>,
+respectively, of the orders given in <a class="reference internal" href="../theory/gh.html"><span class="doc">The Generalized Hyperbolic Distribution</span></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – <code class="docutils literal notranslate"><span class="pre">backend</span></code> is not <code class="docutils literal notranslate"><span class="pre">'jax'</span></code> or <code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>.</p>
@@ -1218,10 +1219,10 @@ therefore returns <span class="math notranslate nohighlight">\(+\infty\)</span>,
 <dt class="sig sig-object py" id="normix.mixtures.marginal.NormalMixture.cov">
 <span class="sig-name descname"><span class="pre">cov</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/mixtures/marginal.html#NormalMixture.cov"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.mixtures.marginal.NormalMixture.cov" title="Link to this definition">#</a></dt>
 <dd><p><span class="math notranslate nohighlight">\(\mathrm{Cov}[X] = E[Y]\,\Sigma + \mathrm{Var}[Y]\,\gamma\gamma^\top\)</span>.</p>
-<p>When <span class="math notranslate nohighlight">\(\gamma=0\)</span> only <span class="math notranslate nohighlight">\(E[Y]\)</span> is required (NInvG:
-<span class="math notranslate nohighlight">\(\alpha&gt;1\)</span>). A zero entry of <span class="math notranslate nohighlight">\(\gamma\gamma^\top\)</span> contributes
-nothing even if <span class="math notranslate nohighlight">\(\mathrm{Var}[Y]\)</span> diverges. Non-existence is
-<span class="math notranslate nohighlight">\(+\infty\)</span>.</p>
+<p>Each entry requires a finite moment of <span class="math notranslate nohighlight">\(Y\)</span> of order
+<span class="math notranslate nohighlight">\(1\)</span>, <span class="math notranslate nohighlight">\(3/2\)</span>, or <span class="math notranslate nohighlight">\(2\)</span> for zero, one, or two nonzero
+drifts in <span class="math notranslate nohighlight">\((\gamma_i,\gamma_j)\)</span>, respectively. Missing entries
+return <span class="math notranslate nohighlight">\(+\infty\)</span>. See <a class="reference internal" href="../theory/gh.html"><span class="doc">The Generalized Hyperbolic Distribution</span></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
