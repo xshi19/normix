@@ -69,12 +69,15 @@ H_\alpha = H - \tfrac{1}{2} V_H\,(\alpha - 1) + \mathcal{O}\!\left((\alpha-1)^2\
 ```
 
 is the slope of the Rényi spectrum at $\alpha = 1$. The
-cumulant-generator identification is in the varentropy note.
+cumulant-generator identification is in the varentropy note. The default
+implementations of
 {meth}`~normix.exponential_family.ExponentialFamily.entropy`,
 {meth}`~normix.exponential_family.ExponentialFamily.varentropy`, and
 {meth}`~normix.exponential_family.ExponentialFamily.renyi`
 differentiate
 {meth}`~normix.exponential_family.ExponentialFamily.log_density_power`.
+GIG and joint GH evaluate the entropy directly to preserve finite
+derivatives at a zero rate.
 
 ## Exponential family
 
@@ -179,7 +182,56 @@ including in the inverse-gamma limit $a \to 0$ where the kurtosis
 diverges. The tail comparison is in the
 [GIG note](https://xshi19.github.io/math/normix-theory/normix-generalized-inverse-gaussian/).
 
+### Entropy at a zero rate
+
+Integration by parts gives $a E[Y]-b E[1/Y]=2p$. The GIG entropy
+uses this identity in the interior and on both faces. With
+$\psi=\log Z(p,a,b)$, it evaluates
+
+```{math}
+:label: ve-gig-face-entropy
+
+H(Y) = \psi + (1-p) E[\log Y] +
+\begin{cases}
+  a E[Y]-p, & p\ge 0,\\
+  b E[1/Y]+p, & p<0.
+\end{cases}
+```
+
+At $a=0$ this eliminates $a E[Y]$ before differentiation. The
+derivative of $E[Y]$ would require $E[Y^2]$, even though the entropy
+slope only needs the first moment and its logarithmic cross moment.
+At $b=0$ the same argument applies to $1/Y$.
+
+Let $s=|p|$ and let $c$ denote the zero rate. For $s>1$, the inward
+derivative is
+
+```{math}
+\left.\partial_c H(Y)\right|_{c=0^+} =
+\begin{cases}
+  0, & b=0,\\
+  -b / \{2(s-1)^2\}, & a=0.
+\end{cases}
+```
+
+For $0<s\le 1$ the slope is $+\infty$ on the Gamma face and
+$-\infty$ on the inverse-gamma face. Tangential derivatives remain
+finite. A finite second derivative in $c$ requires $s>2$.
+
+For the order derivatives of $R(q)$ at one, the change of variable
+$y=qz$ on the Gamma face or $y=z/q$ on the inverse-gamma face moves
+both factors of $q$ onto the nonzero rate. The zero rate stays
+independent of $q$, which avoids the same divergent moment in
+the derivative of $V_H$.
+
 ## Joint law
+
+The conditional Gaussian entropy gives
+
+```{math}
+H(X,Y)=H(Y)+\tfrac{d}{2}\{1+\log(2\pi)+E[\log Y]\}
++\tfrac12\log|\Sigma|.
+```
 
 For the joint law {eq}`gh-joint`, conditionally on $Y$, the quadratic
 form in the Gaussian exponent is $\chi^2_d$ and independent of $Y$.

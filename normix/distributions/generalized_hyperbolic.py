@@ -34,7 +34,7 @@ import jax.numpy as jnp
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
 
 from normix.distributions.generalized_inverse_gaussian import GIG
-from normix.exponential_family import ExponentialFamily, _checked_rate
+from normix.exponential_family import _checked_rate
 from normix.mixtures.factor import FactorNormalMixture
 from normix.mixtures.joint import JointNormalMixture
 from normix.mixtures.marginal import NormalMixture, _UnivariateNormalMixtureMixin
@@ -76,7 +76,7 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
     # JointNormalMixture abstract methods
     # ------------------------------------------------------------------
 
-    def subordinator(self) -> ExponentialFamily:
+    def subordinator(self) -> GIG:
         return GIG(p=self.p, a=self.a, b=self.b)
 
     def to_joint_generalized_hyperbolic(self, *, boundary_eps: float = 0.0):
@@ -126,7 +126,7 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
     def log_density_power(self, alpha: jax.Array) -> jax.Array:
         r"""Log joint density-power integral, preserving exact GIG boundaries.
 
-        For :math:`q>0`, put :math:`p_q=q(p-1)+(1-q)d/2+1`.
+        For :math:`q>0`, put :math:`p_q=qp+(1-q)(1+d/2)`.
         The integral is finite for all orders if :math:`a,b>0`.
         At :math:`b=0` it requires :math:`p_q>0`; at :math:`a=0`
         it requires :math:`p_q<0`. Equality diverges. Returns
@@ -135,21 +135,22 @@ class JointGeneralizedHyperbolic(JointNormalMixture):
         """
 
         q = jnp.asarray(alpha, dtype=jnp.float64)
-        p_q = q * (self.p - 1.0) + (1.0 - q) * self.d / 2.0 + 1.0
+        p_q = q * self.p + (1.0 - q) * (1.0 + self.d / 2.0)
         in_domain = ((q > 0.0) & ((self.b > 0.0) | (p_q > 0.0))
                      & ((self.a > 0.0) | (p_q < 0.0)))
         q_safe = jnp.where(in_domain, q, 1.0)
         p_safe = jnp.where(in_domain, p_q, self.p)
-        theta = self.subordinator().natural_params()
-        a = GIG._powered_rate(self.a, q_safe, p_safe)
-        b = GIG._powered_rate(self.b, q_safe, p_safe)
-        powered = jnp.array([p_safe - 1.0, -b / 2.0, -a / 2.0])
+        gig = self.subordinator()
         normal = ((1.0 - q_safe) / 2.0
                   * (self.d * jnp.log(2.0 * jnp.pi) + self.log_det_sigma())
                   - self.d / 2.0 * jnp.log(q_safe))
-        value = (normal + GIG._log_partition_from_theta(powered)
-                 - q_safe * GIG._log_partition_from_theta(theta))
+        value = normal + gig._powered_partition(q_safe, p_safe) - q_safe * gig.log_partition()
         return jnp.where(in_domain, value, jnp.inf)
+
+    def entropy(self) -> jax.Array:
+        r"""Joint entropy :math:`H(Y) + E[H(X\mid Y)]` for the conditional normal law."""
+        normal = self.d * (1. + jnp.log(2. * jnp.pi)) + self.log_det_sigma()
+        return self.subordinator()._entropy_with_log_moment(self.d / 2.) + .5 * normal
 
     @classmethod
     def from_classical(cls, *, mu, gamma, sigma, p, a, b):
