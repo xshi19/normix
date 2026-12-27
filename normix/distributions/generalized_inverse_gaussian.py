@@ -1187,16 +1187,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             raise ValueError("GIG.from_expectation requires three target moments")
         if theta0 is not None:
             theta0 = jnp.asarray(theta0, dtype=eta.dtype)
-        moments = _unpack_gig_eta(eta)
-        ell, m_minus, m_plus = moments["E_log_Y"], moments["E_inv_Y"], moments["E_Y"]
-        conditions = jnp.array([
-            jnp.all(jnp.isfinite(eta)),
-            m_minus > 0.0,
-            m_plus > 0.0,
-            m_minus * m_plus > 1.0,
-            ell > -jnp.log(m_minus),
-            ell < jnp.log(m_plus),
-        ])
+        conditions = cls._expectation_conditions(eta)
         traced = any(isinstance(x, jax.core.Tracer) for x in (eta, theta0, conditions, tol))
         kwargs = dict(theta0=theta0, maxiter=maxiter, tol=tol, backend=backend,
                       method=method, verbose=verbose, require_match=require_match, traced=traced)
@@ -1223,6 +1214,22 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         return result if return_info else result[0]
 
     @staticmethod
+    @jax.jit
+    def _expectation_conditions(eta: jax.Array) -> jax.Array:
+        """Return the necessary moment conditions in validation order."""
+        moments = _unpack_gig_eta(eta)
+        ell, m_minus, m_plus = moments["E_log_Y"], moments["E_inv_Y"], moments["E_Y"]
+        return jnp.array([
+            jnp.all(jnp.isfinite(eta)),
+            m_minus > 0.0,
+            m_plus > 0.0,
+            m_minus * m_plus > 1.0,
+            ell > -jnp.log(m_minus),
+            ell < jnp.log(m_plus),
+        ])
+
+    @staticmethod
+    @jax.jit
     def _projection_faces(eta, k, rounding):
         r"""Compare each Jensen gap with :math:`\log k-\psi_0(k)`.
 
@@ -1239,6 +1246,20 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         candidates = margin >= -rounding
         faces = candidates & ~jnp.all(candidates)
         return faces, jnp.any(faces & (margin > rounding))
+
+    @staticmethod
+    @jax.jit
+    def _projection_info(eta, theta, fitted, solved, faces, tol, rounding) -> ExpectationInfo:
+        """Check KKT conditions and matching in original units in one dispatch."""
+        active = jnp.array([False, faces[0], faces[1]])
+        residual = fitted - eta
+        free = jnp.where(active, 0., residual)
+        scale = eta.at[0].set(1.)
+        limit = (jnp.maximum(tol, BREGMAN_INVERT_ATOL) + rounding) * scale
+        converged = (solved & jnp.all(jnp.isfinite(theta)) & jnp.all(jnp.isfinite(residual))
+                     & jnp.all(jnp.abs(free) <= limit) & jnp.all(residual <= limit))
+        matched = converged & jnp.all(jnp.abs(residual) <= (tol + rounding) * scale)
+        return ExpectationInfo(converged, matched, residual, jnp.max(jnp.abs(free)), active)
 
     @classmethod
     def _project_expectation(cls, target, *, backend, theta0, tol, require_match, traced, valid=True, **kwargs):
@@ -1278,23 +1299,16 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         else:
             theta, solved = on_face() if bool(jnp.any(faces)) else inside()
 
-        active = jnp.array([False, faces[0], faces[1]])
-        residual = cls._from_shifted_natural(theta).expectation_params(backend) - eta
-        free = jnp.where(active, 0., residual)
-        scale = eta.at[0].set(1.)
-        limit = (jnp.maximum(tol, BREGMAN_INVERT_ATOL) + rounding) * scale
-        converged = (solved & jnp.all(jnp.isfinite(theta)) & jnp.all(jnp.isfinite(residual))
-                     & jnp.all(jnp.abs(free) <= limit) & jnp.all(residual <= limit))
-        matched = converged & jnp.all(jnp.abs(residual) <= (tol + rounding) * scale)
-        info = ExpectationInfo(converged, matched, residual, jnp.max(jnp.abs(free)), active)
-        theta = _require_solved_theta(theta, converged, grad_norm=info.kkt_residual, traced=traced)
+        fitted = cls._from_shifted_natural(theta).expectation_params(backend)
+        info = cls._projection_info(eta, theta, fitted, solved, faces, tol, rounding)
+        theta = _require_solved_theta(theta, info.converged, grad_norm=info.kkt_residual, traced=traced)
         if require_match:
-            if not traced and not bool(matched):
+            if not traced and not bool(info.moment_matched):
                 raise ValueError("GIG projection does not match all target moments within tolerance")
-            theta = jnp.where(matched, theta, jnp.nan)
+            theta = jnp.where(info.moment_matched, theta, jnp.nan)
         if backend == "jax":
             theta = cls._implicit_natural_params(
-                target, theta, active_bounds=active & stable,
+                target, theta, active_bounds=info.active_bounds & stable,
                 hessian_fn=lambda t: cls._from_shifted_natural(t).fisher_information(),
             )
         return cls._from_shifted_natural(theta), info
