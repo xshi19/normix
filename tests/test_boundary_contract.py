@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 from scipy import stats
 from scipy.integrate import quad_vec
-from scipy.special import digamma, gammaln, kve, ndtr, polygamma
+from scipy.special import digamma, exp1, gammaln, kve, ndtr, polygamma
 
 from normix import (
     GIG, FactorGeneralizedHyperbolic, FactorMixtureStats, FactorNormalMixture, FactorVarianceGamma,
-    Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointNormalInverseGaussian,
-    JointNormalInverseGamma, JointVarianceGamma,
+    Gamma, GeneralizedHyperbolic, InverseGamma, InverseGaussian, JointGeneralizedHyperbolic,
+    JointNormalInverseGamma, JointNormalInverseGaussian, JointVarianceGamma,
 )
 from normix.utils.constants import FACTOR_FIT_D_MIN, GIG_FIT_RATE_MAX, GIG_FIT_RATE_MIN
 from tests.contracts.boundary import (
@@ -214,11 +214,91 @@ def test_gig_face_entropy(law):
 
 @pytest.mark.contract
 @pytest.mark.boundary
-def test_gig_face_entropy_inward_slope():
+def test_gig_entropy_inward_slope():
+    r"""The half-order recurrence gives the slope via :math:`e^{2z} E_1(2z)`."""
     def entropy(a):
-        return GIG(-2., a, 2.).entropy()
+        return GIG(-1.5, a, 2.).entropy()
 
-    np.testing.assert_allclose(jax.grad(entropy)(0.), -1., rtol=1e-12)
+    rates = np.array([1e-4, 1e-8, 1e-14, 1e-20, 1e-30])
+    z = np.sqrt(2 * rates)
+    expected = (5 * z * np.exp(2 * z) * exp1(2 * z) - 4) / (1 + z)**2
+    for derivative in (jax.jacfwd, jax.grad):
+        slope = derivative(entropy)
+        np.testing.assert_allclose(slope(0.), -4., rtol=1e-12)
+        actual = jax.jit(jax.vmap(slope))(jnp.asarray(rates))
+        np.testing.assert_allclose(actual, expected, rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_entropy_face_curvature():
+    """The normal curvature is finite above shape two, even without a third moment."""
+    def entropy(params):
+        return GIG(*params).entropy()
+
+    points = jnp.array([[-1.5, 0., 2.], [-2.5, 0., 2.], [2.5, 2., 0.]])
+    hess = jax.jit(jax.vmap(jax.hessian(entropy)))(points)
+    np.testing.assert_allclose(hess[0, 1, jnp.array([0, 2])], [-16., -2.], rtol=1e-12)
+    np.testing.assert_allclose([hess[1, 1, 1], hess[2, 2, 2]], [52. / 27., 4. / 9.], rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_renyi_entropy_inward_slope():
+    def measures(a):
+        law = GIG(-1.5, a, 2.)
+        return jnp.array([law.renyi(1.), law.varentropy()])
+
+    for derivative in (jax.jacfwd, jax.jacrev):
+        np.testing.assert_allclose(jax.jit(derivative(measures))(0.), [-4., -32.], rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_joint_gh_power_at_one_preserves_small_shape():
+    """Shifting the shape by one can round a valid face onto the partition pole."""
+    def log_power(p):
+        a, b = jnp.where(p > 0, 2., 0.), jnp.where(p < 0, 2., 0.)
+        law = JointGeneralizedHyperbolic(jnp.zeros(1), jnp.zeros(1), jnp.eye(1), p, a, b)
+        return law.log_density_power(1.)
+
+    actual = jax.vmap(log_power)(jnp.array([-1e-20, 1e-20]))
+    np.testing.assert_array_equal(actual, jnp.zeros(2))
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_joint_gh_entropy_inward_slope():
+    """The conditional Gaussian adds half the slope of the mean log subordinator."""
+    def entropy(a):
+        return JointGeneralizedHyperbolic(
+            jnp.zeros(1), jnp.zeros(1), jnp.eye(1), -1.5, a, 2.).entropy()
+
+    np.testing.assert_allclose(jax.jit(jax.jacfwd(entropy))(0.), -5., rtol=1e-12)
+    np.testing.assert_allclose(jax.jit(jax.grad(entropy))(0.), -5., rtol=1e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_face_entropy_gradients():
+    """The entropy slope needs the first tail moment even when the second diverges."""
+    def entropy(params):
+        return GIG(*params).entropy()
+
+    shapes = np.array([.5, *_neighbors(1.), 1. + 1e-9, 1.5, *_neighbors(2.), 2.5])
+    zeros = np.zeros_like(shapes)
+    rates = np.where(shapes < 1.5, 3.1, 2.)
+    points = np.vstack((np.column_stack((-shapes, zeros, rates)),
+                        np.column_stack((shapes, rates, zeros))))
+    trigamma = polygamma(1, shapes)
+    u = np.where(shapes > 1, shapes - 1, 1.)
+    inverse = np.column_stack(((shapes + 1) * trigamma - 1,
+                               np.where(shapes > 1, -rates / (2 * u**2), -np.inf), 1 / rates))
+    gamma = np.column_stack((1 + (1 - shapes) * trigamma, -1 / rates,
+                             np.where(shapes > 1, 0., np.inf)))
+    for derivative in (jax.jacfwd, jax.grad):
+        actual = jax.jit(jax.vmap(derivative(entropy)))(jnp.asarray(points))
+        np.testing.assert_allclose(actual, np.vstack((inverse, gamma)), rtol=1e-12, atol=2e-15)
 
 
 @pytest.mark.contract

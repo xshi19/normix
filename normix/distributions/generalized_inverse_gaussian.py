@@ -413,21 +413,59 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     def natural_params(self) -> jax.Array:
         return jnp.array([self.p - 1.0, -self.b / 2.0, -self.a / 2.0])
 
-    @staticmethod
-    def _powered_rate(rate, q, p_q):
-        """Hold the multiplier fixed at a zero rate only when the inward partition slope diverges."""
-        pole = (rate == 0.) & (jnp.abs(p_q) <= 1.)
-        return jnp.where(pole, 1., q) * rate
+    def _powered_partition(self, q, p_q):
+        r"""Keep the zero rate independent of the order on exact faces.
+
+        At order one, use :math:`y=qz` on the Gamma face and
+        :math:`y=z/q` on the inverse-Gamma face. The nonzero rate
+        absorbs both factors of :math:`q`. Away from one the original
+        rates avoid squaring extreme orders.
+        """
+        gamma, inverse = self.b == 0., self.a == 0.
+        fixed = (q == 1.) | (jnp.abs(p_q) <= 1.)
+        scale = jnp.where((gamma | inverse) & (q == 1.), q, 1.)
+        a = self.a * jnp.where(inverse & fixed, 1., q * scale)
+        b = self.b * jnp.where(gamma & fixed, 1., q * scale)
+        log_scale = jnp.log(scale)
+        return self._log_partition_and_grad(p_q, a, b)[1] + jnp.where(gamma, p_q, -p_q) * log_scale
 
     def log_density_power(self, alpha: jax.Array) -> jax.Array:
         """Compute the log density-power integral along the GIG face or interior."""
         q = jnp.asarray(alpha, dtype=jnp.float64)
         p = q * self.p + (1. - q)
-        a = self._powered_rate(self.a, q, p)
-        b = self._powered_rate(self.b, q, p)
         interior, gamma, inverse = self._domain(self.p, self.a, self.b, jnp)
-        value = self._log_partition_and_grad(p, a, b)[1] - q * self.log_partition()
+        value = self._powered_partition(q, p) - q * self.log_partition()
         return jnp.where(interior | gamma | inverse, value, jnp.nan)
+
+    def _entropy_with_log_moment(self, weight):
+        r"""Compute :math:`H(Y) + w E[\log Y]` for the GIG and joint GH laws.
+
+        Integration by parts gives :math:`a E[Y] - b E[1/Y] = 2p`.
+        Eliminate the tail moment before differentiating so its divergent
+        variance never multiplies a zero rate. At a first-moment pole,
+        separate the signed inward slope from the tangential derivatives.
+        On the Gamma face just above shape one, the zero entropy slope
+        would otherwise subtract terms diverging as :math:`1/(p-1)`.
+        """
+        p, a, b = self.p, self.a, self.b
+        _, gamma, inverse = self._domain(p, a, b, jnp)
+        pole = (gamma | inverse) & (jnp.abs(p) <= 1.)
+        flat = gamma & (p > 1.) & (p <= 2.) & (weight == 0.)
+        normal = jnp.where(gamma, b, a)
+        slope = jnp.where(pole, jnp.where(gamma, jnp.inf, -jnp.inf), 0.)
+        inward = self._scale(slope, normal)
+        offset = jnp.where(flat, b, 0.)
+        inward += self._scale(jnp.where(flat, jnp.inf, 0.), offset, offset)
+        a = jnp.where(pole & inverse, 0., a)
+        b = jnp.where((pole & gamma) | flat, 0., b)
+        eta, psi = self._log_partition_and_grad(p, a, b)
+        rate = jnp.where(p >= 0, a, b)
+        moment = jnp.where(p >= 0, eta[2], eta[1])
+        return psi + (1. + weight - p) * eta[0] + (rate * moment - jnp.abs(p)) + inward
+
+    def entropy(self) -> jax.Array:
+        r"""Differential entropy with one-sided rate derivatives on both faces."""
+        return self._entropy_with_log_moment(0.)
 
     def log_partition(self) -> jax.Array:
         r"""Evaluate :math:`\psi` without rounding through natural coordinates.
