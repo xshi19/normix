@@ -139,6 +139,34 @@ def test_gig_strict_switch_near_divergent_moment(inverse, shape):
 
 
 @pytest.mark.contract
+@pytest.mark.parametrize("backend", ["jax", "cpu"])
+@pytest.mark.parametrize("inverse", [False, True])
+@pytest.mark.parametrize("shape,delta,tol", [
+    (1.0002, 6e-11, 1e-10),
+    (1.0002, 1.9e-10, 1e-10),
+    (1.001, 1.25e-10, 1e-10),
+    (1.03, 3.5e-13, 4e-13),
+])
+def test_gig_face_matching_tolerance(backend, inverse, shape, delta, tol):
+    """The free moments fix a unit-rate Gamma. Only the blocked target changes."""
+    log = digamma(shape)
+    tail = (1. + delta) / (shape - 1.)
+    eta = jnp.array([-log, shape, tail] if inverse else [log, tail, shape])
+    _, info = GIG.from_expectation(eta, backend=backend, tol=tol, return_info=True)
+    assert info.converged
+    expected = -delta / (1. + delta)
+    assert bool(info.moment_matched) == (abs(expected) <= tol)
+    residual = info.moment_residual[2 if inverse else 1] / tail
+    np.testing.assert_allclose(residual, expected, rtol=0.,
+                               atol=16 * np.finfo(float).eps / (shape - 1.))
+    if abs(expected) <= tol:
+        GIG.from_expectation(eta, backend=backend, tol=tol, require_match=True)
+    else:
+        with pytest.raises(ValueError, match="does not match"):
+            GIG.from_expectation(eta, backend=backend, tol=tol, require_match=True)
+
+
+@pytest.mark.contract
 def test_gig_strict_jit_closed_target():
     target = jnp.array([digamma(3.), 1., 3.])
 
@@ -162,19 +190,24 @@ def test_gig_strict_projection_info_jit_vmap():
     matched = jnp.array([digamma(3.), 0.5, 3.])
     projected = matched.at[1].set(1.)
     invalid = matched.at[1].set(-1.)
-    targets = jnp.stack([interior.expectation_params(), matched, projected, invalid])
-    starts = jnp.stack([interior.natural_params(), face, face, face])
+    shape = 1.0002
+    near = jnp.array([digamma(shape), (1. + 6e-11) / (shape - 1.), shape])
+    outside = jnp.array([-digamma(shape), shape, (1. + 1.9e-10) / (shape - 1.)])
+    targets = jnp.stack([interior.expectation_params(), matched, near, projected, outside, invalid])
+    starts = jnp.stack([interior.natural_params(), face, face, face, face, face])
     (_, (theta, info)), grad = jax.jit(jax.vmap(jax.value_and_grad(invert, has_aux=True)))(targets, starts)
     np.testing.assert_allclose(theta[:2], starts[:2], rtol=1e-10, atol=0.)
-    assert np.isnan(theta[2:]).all()
+    np.testing.assert_allclose(theta[2], [shape - 1., 0., -1.], rtol=0., atol=4e-15)
+    assert np.isnan(theta[3:]).all()
     np.testing.assert_allclose(grad[0], np.linalg.inv(interior.fisher_information())[0], rtol=1e-10)
-    assert np.isnan(grad[1:]).all()
-    np.testing.assert_array_equal(info.converged, [True, True, True, False])
-    np.testing.assert_array_equal(info.moment_matched, [True, True, False, False])
-    np.testing.assert_array_equal(info.active_bounds[:3], starts[:3] == 0.)
+    assert np.isnan(grad[1]).all() and np.isnan(grad[3:]).all()
+    assert np.isfinite(grad[2]).all() and grad[2, 1] == 0.
+    np.testing.assert_array_equal(info.converged, [True, True, True, True, True, False])
+    np.testing.assert_array_equal(info.moment_matched, [True, True, True, False, False, False])
+    np.testing.assert_array_equal(info.active_bounds[:4], starts[:4] == 0.)
     np.testing.assert_allclose(info.moment_residual[:2], 0., atol=1e-10)
-    np.testing.assert_allclose(info.moment_residual[2], [0., -0.5, 0.], rtol=1e-10, atol=1e-10)
-    assert np.all(info.kkt_residual[:3] < 1e-10)
+    np.testing.assert_allclose(info.moment_residual[3], [0., -0.5, 0.], rtol=1e-10, atol=1e-10)
+    assert np.all(info.kkt_residual[:5] < 1e-10)
 
 
 @pytest.mark.contract

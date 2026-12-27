@@ -72,7 +72,7 @@ from normix.utils.constants import (
     SCENARIO_WINDOW_TILTS, SCENARIO_LOG_Y_MAX,
     BESSEL_WINDOW_TILT, GIG_PSI_SMALL_Z_MAX, GIG_PINV_NODES, BESSEL_QUAD_LOG_DROP,
     BESSEL_QUAD_NODES, BESSEL_WINDOW_ITERS,
-    BREGMAN_INVERT_ATOL, GIG_INIT_RATE_THETA_MAX, GIG_THETA_PERTURB,
+    BREGMAN_INVERT_ATOL, GAMMA_NEWTON_TOL, GIG_INIT_RATE_THETA_MAX, GIG_THETA_PERTURB,
 )
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
 from normix.fitting.solvers import (
@@ -1245,14 +1245,18 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         from normix.distributions.gamma import Gamma
 
         eta = jax.lax.stop_gradient(target)
-        k = 1. + 1. / (eta[1] * eta[2] - 1.)
-        rounding = 16 * jnp.finfo(eta.dtype).eps * (1. + jnp.abs(eta[0]))
+        product = eta[1] * eta[2]
+        k = 1. + 1. / (product - 1.)
+        eps = jnp.finfo(eta.dtype).eps
+        rounding = 16 * eps * (1. + jnp.abs(eta[0]))
         faces, stable = cls._projection_faces(eta, k, rounding)
 
         def on_face():
+            r"""At the optimum, :math:`|d\log m_{\rm blocked}/d(\log h-\psi_0(h))|\le 2m_-m_+`."""
             gamma = faces[0]
             pair = jnp.array([jnp.where(gamma, eta[0], -eta[0]), jnp.where(gamma, eta[2], eta[1])])
-            shape, _ = Gamma._params_from_expectation(pair, backend)
+            shape_tol = jnp.clip(0.5 * jnp.minimum(tol, rounding) / product, eps, GAMMA_NEWTON_TOL)
+            shape, _ = Gamma._params_from_expectation(pair, backend, tol=shape_tol)
             shape = jnp.where(stable, shape, k)
             rate = shape / pair[1]
             theta = jnp.where(gamma, jnp.array([shape, 0., -rate]),
