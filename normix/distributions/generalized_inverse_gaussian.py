@@ -662,8 +662,29 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         r"""GIG parameters after the quadratic tilt for conditional moments."""
         p = self.p - d / 2
         w2 = self._quadratic_tilt(self.a, w2, -p)
-        w2 = self._quadratic_tilt(self.a, w2, -p - 1)
         return p, self.a + w2, self.b + q
+
+    def _posterior_expectations(self, p, a, b, gamma):
+        r"""Keep the drift curvature of each finite posterior projection.
+
+        At zero drift with inverse-Gamma shape :math:`3/2<h\le 2`,
+        only the mean has an infinite rate derivative. Its drift slope
+        vanishes and its curvature tends to :math:`-\infty` along every
+        nonzero direction. Positive definite scatter preserves this sign,
+        so the divergent term can use the original drift coordinates.
+        Scale both drift factors equally to keep non-unit tangents
+        finite until they meet the zero drift.
+        """
+        eta, psi = self._log_partition_and_grad(p, a, b)
+        moments = _unpack_gig_eta(eta)
+        _, _, inverse = self._domain(p, a, b, jnp)
+        pole = inverse & jnp.all(gamma == 0.) & (-p > 1.5) & (-p <= 2.)
+        slope = jnp.where(pole, -jnp.inf, 0.)
+        mean = b / (2. * jnp.where(pole, -p - 1., 1.))
+        scale = jnp.where(pole, jnp.sqrt(jnp.finfo(eta.dtype).max), 0.)
+        mean += self._scale(slope, self.a) - scale * jnp.sum(jnp.square(gamma * scale))
+        moments["E_Y"] = jnp.where(pole, mean, moments["E_Y"])
+        return {**moments, "psi_post": psi}
 
     @staticmethod
     def _scaled_partition(p, a, b):
