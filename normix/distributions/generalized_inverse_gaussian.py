@@ -64,13 +64,15 @@ import numpy as np
 from normix.utils.bessel import _ab_coeffs, _edge, _log_kve, _eval_quad, _moments_from_weights, _restore_scale
 from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
-from normix.exponential_family import ExponentialFamily, _check_backend, _checked_rate, _positive_subnormal
+from normix.exponential_family import (
+    ExpectationInfo, ExponentialFamily, _check_backend, _checked_rate, _positive_subnormal,
+)
 from normix.utils.constants import (
     SCENARIO_QUAD_NODES, SCENARIO_QUAD_PANELS,
     SCENARIO_WINDOW_TILTS, SCENARIO_LOG_Y_MAX,
     BESSEL_WINDOW_TILT, GIG_PSI_SMALL_Z_MAX, GIG_PINV_NODES, BESSEL_QUAD_LOG_DROP,
     BESSEL_QUAD_NODES, BESSEL_WINDOW_ITERS,
-    GIG_INIT_RATE_THETA_MAX, GIG_THETA_PERTURB,
+    BREGMAN_INVERT_ATOL, GAMMA_NEWTON_TOL, GIG_INIT_RATE_THETA_MAX, GIG_THETA_PERTURB,
 )
 from normix.fitting.eta import _pack_gig_eta, _unpack_gig_eta
 from normix.fitting.solvers import (
@@ -1097,13 +1099,19 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
     @classmethod
     def _from_natural_unchecked(cls, theta: jax.Array) -> "GeneralizedInverseGaussian":
-        """Convert validated or solver-bounded coordinates, including NaN failures.
+        """Convert validated natural coordinates to the stored shape and rates."""
+        return cls._from_shifted_natural(theta.at[0].add(1.))
 
-        Solvers enforce nonpositive rate bounds; positive rescaling preserves
-        their signs. This path keeps expectation inversion free of callbacks.
+    @classmethod
+    def _from_shifted_natural(cls, theta: jax.Array) -> "GeneralizedInverseGaussian":
+        """Convert validated or solver-bounded (p, -b/2, -a/2), including NaN failures.
+
+        Carrying p directly preserves the inverse-Gamma shape near one.
+        Positive rescaling preserves the rate bounds. This path keeps
+        expectation inversion free of callbacks.
         """
         law = object.__new__(cls)
-        object.__setattr__(law, 'p', theta[0] + 1.)
+        object.__setattr__(law, 'p', theta[0])
         object.__setattr__(law, 'a', -2. * theta[2])
         object.__setattr__(law, 'b', -2. * theta[1])
         return law
@@ -1119,9 +1127,11 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         backend: str = "jax",
         method: str = "newton",
         verbose: int = 0,
-    ) -> "GeneralizedInverseGaussian":
+        return_info: bool = False,
+        require_match: bool = False,
+    ) -> GeneralizedInverseGaussian | tuple[GeneralizedInverseGaussian, ExpectationInfo]:
         r"""
-        :math:`\eta \to \theta` via :math:`\eta`-rescaling + optimization.
+        Project target moments onto the GIG family, including its two faces.
 
         Rescaling balances the forward and inverse target moments before
         optimization, reducing sensitivity to the units of :math:`X`.
@@ -1144,38 +1154,44 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             inverse-Gaussian seed.
         backend : str
             ``'jax'`` (default): supports ``jit``, forward and reverse
-            AD through :math:`d\theta=H(\theta)^{-1}d\eta`. Solves and
-            initial guesses are not differentiated. Singular, nonfinite,
-            or bound-active solutions have NaN derivatives.
+            AD through the free Hessian block. Strictly active coordinates
+            have zero derivatives. Switches, singular free blocks and
+            failed solves have NaN derivatives.
             ``'cpu'``: eager-only optimization, without JAX AD.
         method : str
             ``'newton'``, ``'lbfgs'``, or ``'bfgs'``.
 
+        return_info : bool
+            Return a pair of the model and :class:`~normix.exponential_family.ExpectationInfo`.
+            Diagnostics describe the projection before strict rejection.
+        require_match : bool
+            Require all three moments to match within ``tol`` plus roundoff.
+            Use absolute error for the log moment and relative error for
+            the other two. Keep both flags static when using ``jit``.
+
         Raises
         ------
         ValueError
-            An eager target violates a necessary moment condition, before
-            any solve. Under JAX tracing an invalid target returns a NaN
-            model with NaN derivatives; scalar ``jit`` skips the solve.
+            An eager target violates a necessary moment condition or fails
+            the strict match check. Under JAX tracing either returns a NaN
+            model with NaN derivatives.
         SolverDidNotConverge
             The solve did not converge. Under ``jit`` the natural
             parameters are NaN instead of a silent model.
         """
         _check_backend(backend)
         eta = jnp.asarray(eta, dtype=jnp.float64)
-        moments = _unpack_gig_eta(eta)
-        ell, m_minus, m_plus = moments["E_log_Y"], moments["E_inv_Y"], moments["E_Y"]
-        conditions = jnp.array([
-            jnp.all(jnp.isfinite(eta)),
-            m_minus > 0.0,
-            m_plus > 0.0,
-            m_minus * m_plus > 1.0,
-            ell > -jnp.log(m_minus),
-            ell < jnp.log(m_plus),
-        ])
+        if method not in ("newton", "lbfgs", "bfgs"):
+            raise ValueError(f"Unknown method {method!r}. Choose 'newton', 'lbfgs', 'bfgs'.")
+        if eta.shape != (3,):
+            raise ValueError("GIG.from_expectation requires three target moments")
+        if theta0 is not None:
+            theta0 = jnp.asarray(theta0, dtype=eta.dtype)
+        conditions = cls._expectation_conditions(eta)
+        traced = any(isinstance(x, jax.core.Tracer) for x in (eta, theta0, conditions, tol))
         kwargs = dict(theta0=theta0, maxiter=maxiter, tol=tol, backend=backend,
-                      method=method, verbose=verbose)
-        if not isinstance(eta, jax.core.Tracer):
+                      method=method, verbose=verbose, require_match=require_match, traced=traced)
+        if not traced:
             requirements = (
                 "finite entries", "E[1/X] > 0", "E[X] > 0",
                 "E[X] * E[1/X] > 1", "-log(E[1/X]) < E[log X]",
@@ -1184,13 +1200,118 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             for satisfied, requirement in zip(np.asarray(conditions), requirements, strict=True):
                 if not satisfied:
                     raise ValueError(f"GIG.from_expectation requires {requirement}")
-            return cls._from_expectation_unchecked(eta, **kwargs)
-        return jax.lax.cond(
-            jnp.all(conditions),
-            lambda target: cls._from_expectation_unchecked(target, **kwargs),
-            lambda target: cls._from_natural_unchecked(jnp.full_like(target, jnp.nan) * target),
-            eta,
-        )
+            result = cls._project_expectation(eta, **kwargs)
+        else:
+            def invalid(target):
+                nan = jnp.full_like(target, jnp.nan)
+                info = ExpectationInfo(False, False, nan, jnp.nan, jnp.zeros_like(target, dtype=bool))
+                return cls._from_shifted_natural(nan * target), info
+
+            valid = jnp.all(conditions)
+            result = jax.lax.cond(
+                valid, lambda target: cls._project_expectation(target, valid=valid, **kwargs), invalid, eta,
+            )
+        return result if return_info else result[0]
+
+    @staticmethod
+    @jax.jit
+    def _expectation_conditions(eta: jax.Array) -> jax.Array:
+        """Return the necessary moment conditions in validation order."""
+        moments = _unpack_gig_eta(eta)
+        ell, m_minus, m_plus = moments["E_log_Y"], moments["E_inv_Y"], moments["E_Y"]
+        return jnp.array([
+            jnp.all(jnp.isfinite(eta)),
+            m_minus > 0.0,
+            m_plus > 0.0,
+            m_minus * m_plus > 1.0,
+            ell > -jnp.log(m_minus),
+            ell < jnp.log(m_plus),
+        ])
+
+    @staticmethod
+    @jax.jit
+    def _projection_faces(eta, k, rounding):
+        r"""Compare each Jensen gap with :math:`\log k-\psi_0(k)`.
+
+        On the Gamma face the fitted reciprocal mean cannot exceed
+        the target. This requires shape at least :math:`k=m_-m_+/(m_-m_+-1)`.
+        Apply the same test to the reciprocal law for the other face.
+        """
+        from normix.distributions.gamma import Gamma
+
+        ell, m_minus, m_plus = eta
+        threshold = -Gamma._expected_log(k, k, jnp, jax.scipy.special.digamma)
+        gaps = jnp.array([jnp.log(m_plus) - ell, jnp.log(m_minus) + ell])
+        margin = threshold - gaps
+        candidates = margin >= -rounding
+        faces = candidates & ~jnp.all(candidates)
+        return faces, jnp.any(faces & (margin > rounding))
+
+    @staticmethod
+    @jax.jit
+    def _projection_info(eta, theta, fitted, solved, faces, tol, rounding) -> ExpectationInfo:
+        """Check KKT conditions and matching in original units in one dispatch."""
+        active = jnp.array([False, faces[0], faces[1]])
+        residual = fitted - eta
+        free = jnp.where(active, 0., residual)
+        scale = eta.at[0].set(1.)
+        limit = (jnp.maximum(tol, BREGMAN_INVERT_ATOL) + rounding) * scale
+        converged = (solved & jnp.all(jnp.isfinite(theta)) & jnp.all(jnp.isfinite(residual))
+                     & jnp.all(jnp.abs(free) <= limit) & jnp.all(residual <= limit))
+        matched = converged & jnp.all(jnp.abs(residual) <= (tol + rounding) * scale)
+        return ExpectationInfo(converged, matched, residual, jnp.max(jnp.abs(free)), active)
+
+    @classmethod
+    def _project_expectation(cls, target, *, backend, theta0, tol, require_match, traced, valid=True, **kwargs):
+        from normix.distributions.gamma import Gamma
+
+        eta = jax.lax.stop_gradient(target)
+        product = eta[1] * eta[2]
+        k = 1. + 1. / (product - 1.)
+        eps = jnp.finfo(eta.dtype).eps
+        rounding = 16 * eps * (1. + jnp.abs(eta[0]))
+        faces, stable = cls._projection_faces(eta, k, rounding)
+
+        def on_face():
+            r"""At the optimum, :math:`|d\log m_{\rm blocked}/d(\log h-\psi_0(h))|\le 2m_-m_+`."""
+            gamma = faces[0]
+            pair = jnp.array([jnp.where(gamma, eta[0], -eta[0]), jnp.where(gamma, eta[2], eta[1])])
+            shape_tol = jnp.clip(0.5 * jnp.minimum(tol, rounding) / product, eps, GAMMA_NEWTON_TOL)
+            shape, _ = Gamma._params_from_expectation(pair, backend, tol=shape_tol)
+            shape = jnp.where(stable, shape, k)
+            rate = shape / pair[1]
+            theta = jnp.where(gamma, jnp.array([shape, 0., -rate]),
+                              jnp.array([-shape, -rate, 0.]))
+            return theta, jnp.asarray(shape > 1.)
+
+        def inside():
+            """Under vmap both branches execute. Give discarded lanes an easy symmetric interior solve."""
+            moments, start = eta, theta0
+            if traced:
+                use = valid & ~jnp.any(faces)
+                moments = jnp.where(use, eta, jnp.array([0., 2., 2.]))
+                if theta0 is not None:
+                    start = jnp.where(use, theta0, jnp.array([-1., -.5, -.5]))
+            return cls._from_expectation_unchecked(moments, theta0=start, backend=backend, tol=tol, **kwargs)
+
+        if isinstance(faces, jax.core.Tracer):
+            theta, solved = jax.lax.cond(jnp.any(faces), on_face, inside)
+        else:
+            theta, solved = on_face() if bool(jnp.any(faces)) else inside()
+
+        fitted = cls._from_shifted_natural(theta).expectation_params(backend)
+        info = cls._projection_info(eta, theta, fitted, solved, faces, tol, rounding)
+        theta = _require_solved_theta(theta, info.converged, grad_norm=info.kkt_residual, traced=traced)
+        if require_match:
+            if not traced and not bool(info.moment_matched):
+                raise ValueError("GIG projection does not match all target moments within tolerance")
+            theta = jnp.where(info.moment_matched, theta, jnp.nan)
+        if backend == "jax":
+            theta = cls._implicit_natural_params(
+                target, theta, active_bounds=info.active_bounds & stable,
+                hessian_fn=lambda t: cls._from_shifted_natural(t).fisher_information(),
+            )
+        return cls._from_shifted_natural(theta), info
 
     @classmethod
     def _from_expectation_unchecked(
@@ -1203,17 +1324,15 @@ class GeneralizedInverseGaussian(ExponentialFamily):
         backend: str = "jax",
         method: str = "newton",
         verbose: int = 0,
-    ) -> "GeneralizedInverseGaussian":
-        """Invert a target that passed the public moment-domain check."""
-        eta_target = jnp.asarray(eta, dtype=jnp.float64)
-        eta = jax.lax.stop_gradient(eta_target) if backend == "jax" else eta_target
+    ) -> tuple[jax.Array, jax.Array]:
+        """Solve on stopped inputs and return (p, -b/2, -a/2) in original units."""
         moments = _unpack_gig_eta(eta)
         ell, m_minus, m_plus = moments["E_log_Y"], moments["E_inv_Y"], moments["E_Y"]
 
-        s = jnp.sqrt(m_minus / m_plus)
-        geom = jnp.sqrt(m_minus * m_plus)
+        s = jnp.sqrt(m_minus) / jnp.sqrt(m_plus)
+        geom = jnp.sqrt(m_minus) * jnp.sqrt(m_plus)
         eta_scaled = _pack_gig_eta(
-            E_log_Y=ell + 0.5 * jnp.log(m_minus / m_plus), E_inv_Y=geom, E_Y=geom,
+            E_log_Y=ell + jnp.log(s), E_inv_Y=geom, E_Y=geom,
         )
 
         _GIG_BOUNDS = cls._theta_bounds()
@@ -1229,7 +1348,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             hess_fn = cls._hessian_log_partition
 
         if theta0 is not None:
-            theta0 = jax.lax.stop_gradient(jnp.asarray(theta0, dtype=jnp.float64))
+            theta0 = jax.lax.stop_gradient(theta0)
             theta0_scaled = jnp.array([theta0[0],
                                        theta0[1] * s,
                                        theta0[2] / s])
@@ -1238,8 +1357,8 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             theta0_scaled = theta0_scaled.at[2].set(
                 jnp.minimum(theta0_scaled[2], GIG_INIT_RATE_THETA_MAX))
 
-            if backend == "jax" and method == "newton" and verbose <= 0:
-                theta_scaled, _, grad_norm, converged = _gig_jax_newton_jit(
+            if backend == "jax" and method == "newton" and verbose <= 0 and not isinstance(tol, jax.core.Tracer):
+                theta_scaled, _, _, converged = _gig_jax_newton_jit(
                     eta_scaled, theta0_scaled,
                     max_steps=int(maxiter), tol=float(tol),
                 )
@@ -1258,12 +1377,7 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                     **solver_kwargs,
                 )
                 theta_scaled = result.theta
-                grad_norm = result.grad_norm
                 converged = result.converged
-            theta_scaled = _require_solved_theta(
-                theta_scaled, converged, grad_norm=grad_norm,
-                traced=isinstance(eta_target, jax.core.Tracer),
-            )
         elif backend == "jax":
             theta_scaled, grad_norm, converged, _ = cls._jax_cold_start(
                 eta_scaled, maxiter=maxiter, tol=tol, method=method,
@@ -1271,10 +1385,6 @@ class GeneralizedInverseGaussian(ExponentialFamily):
             if verbose >= 1 and not isinstance(grad_norm, jax.core.Tracer):
                 status = "converged" if bool(converged) else "NOT converged"
                 print(f"GIG cold start [jax/{method}]: {status}, |grad|={float(grad_norm):.2e}")
-            theta_scaled = _require_solved_theta(
-                theta_scaled, converged, grad_norm=grad_norm,
-                traced=isinstance(eta_target, jax.core.Tracer),
-            )
         else:
             result = solve_bregman_multistart(
                 cls._log_partition_cpu, eta_scaled, cls._initial_guesses(eta_scaled),
@@ -1283,16 +1393,12 @@ class GeneralizedInverseGaussian(ExponentialFamily):
                 grad_fn=cls._grad_log_partition_cpu,
                 verbose=verbose,
             )
-            theta_scaled = _require_solved_theta(
-                result.theta, result.converged, grad_norm=result.grad_norm,
-            )
+            theta_scaled, converged = result.theta, result.converged
 
-        theta = jnp.array([theta_scaled[0],
+        theta = jnp.array([theta_scaled[0] + 1.,
                            theta_scaled[1] / s,
                            s * theta_scaled[2]])
-        if backend == "jax":
-            theta = cls._implicit_natural_params(eta_target, theta)
-        return cls._from_natural_unchecked(theta)
+        return theta, jnp.asarray(converged)
 
     @classmethod
     def _theta_bounds(cls):

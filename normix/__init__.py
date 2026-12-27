@@ -37,7 +37,7 @@ warnings.filterwarnings(
     module="jaxopt",
 )
 
-from normix.exponential_family import ExponentialFamily
+from normix.exponential_family import ExponentialFamily, ExpectationInfo
 from normix.utils.bessel import log_kv, log_kv_moments
 
 from normix.distributions.gamma import Gamma
@@ -98,6 +98,7 @@ __version__ = "0.5.1"  # x-release-please-version
 __all__ = [
     # Exponential family base
     "ExponentialFamily",
+    "ExpectationInfo",
     # Bessel
     "log_kv",
     "log_kv_moments",

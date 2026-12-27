@@ -270,6 +270,7 @@ from there. Never define magic numbers locally in distribution files.
 | `GIG_PSI_SMALL_Z_MAX` | `1e-10` | Double the quadrature nodes for GIG statistics below this $\sqrt{ab}$ |
 | `GIG_PINV_NODES` | `131072` | Knots for GIG CDF, PPF and inverse sampling |
 | `HESSIAN_DAMPING` | `1e-6` | Relative Tikhonov coefficient: Newton uses $H+\lambda(\mathrm{tr}\,H/n)I$ |
+| `GAMMA_NEWTON_TOL` | `1e-12` | Default tolerance for the Gamma shape equation. [GIG face fits](design/solvers_and_bessel.md#gig-projection-derivatives-s14) tighten it near divergent moments. |
 | `GIG_INIT_RATE_THETA_MAX` | `-1e-8` | Upper bound for GIG θ₂, θ₃ warm-start |
 | `KKT_ACTIVE_GAP` | `1e-8` | Strict KKT gap; drop a coordinate within this distance of a finite bound |
 | `GIG_THETA_PERTURB` | `1e-4` | Near-zero perturbation for θ₂, θ₃ in GIG multi-start |

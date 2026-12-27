@@ -19,6 +19,9 @@ SOLVER_LOG_MIN: float = 1e-30
 #: Finance QP `hess_reg` reuses this value as an absolute ridge.
 HESSIAN_DAMPING: float = 1e-6
 
+#: Relative tolerance for the Gamma shape equation. GIG faces may need a tighter solve.
+GAMMA_NEWTON_TOL: float = 1e-12
+
 #: Upper bound for GIG θ₂, θ₃ during warm-start initialisation.
 GIG_INIT_RATE_THETA_MAX: float = -1e-8
 

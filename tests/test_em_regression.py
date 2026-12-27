@@ -57,7 +57,7 @@ def test_gh_subordinator_target_uses_named_gig_moments(factor, warm, monkeypatch
 def test_gh_em_solver_rates_stay_nonpositive(backend, factor, monkeypatch):
     from normix import FactorGeneralizedHyperbolic, GIG
 
-    convert = GIG._from_natural_unchecked.__func__
+    convert = GIG._from_shifted_natural.__func__
     observed = []
 
     def checked(cls, theta):
@@ -66,7 +66,7 @@ def test_gh_em_solver_rates_stay_nonpositive(backend, factor, monkeypatch):
         theta = eqx.error_if(theta, jnp.any(theta[1:] > 0.0), "EM solver returned a positive GIG rate")
         return convert(cls, theta)
 
-    monkeypatch.setattr(GIG, "_from_natural_unchecked", classmethod(checked))
+    monkeypatch.setattr(GIG, "_from_shifted_natural", classmethod(checked))
     params = dict(mu=jnp.zeros(1), gamma=jnp.array([0.2]), p=0.5, a=2.0, b=3.0)
     model = (FactorGeneralizedHyperbolic.from_classical(F=jnp.array([[0.5]]), D=jnp.ones(1), **params)
              if factor else GeneralizedHyperbolic.from_classical(sigma=jnp.array([[1.25]]), **params))

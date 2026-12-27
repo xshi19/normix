@@ -34,7 +34,7 @@ Tier 3 defaults to wrapping Tier 2; GIG overrides with native numpy/scipy.
 from __future__ import annotations
 
 import abc
-from typing import Callable, Optional
+from typing import Callable, NamedTuple, Optional
 
 import numpy as np
 
@@ -105,6 +105,21 @@ def _weighted_mean(
         return jnp.mean(values, axis=0)
     weight = sample_weight.reshape((-1,) + (1,) * (values.ndim - 1))
     return jnp.sum(weight * jnp.where(weight > 0, values, 0.0), axis=0)
+
+
+class ExpectationInfo(NamedTuple):
+    """Diagnostics of a moment projection, in the original statistic coordinates.
+
+    The signed moment residual is fitted minus target. The KKT residual
+    measures stationarity on the free coordinates. The active mask follows
+    natural parameter order. All fields are stopped JAX arrays.
+    """
+
+    converged: jax.Array
+    moment_matched: jax.Array
+    moment_residual: jax.Array
+    kkt_residual: jax.Array
+    active_bounds: jax.Array
 
 
 class ExponentialFamily(eqx.Module):
@@ -508,35 +523,44 @@ class ExponentialFamily(eqx.Module):
     @classmethod
     def _implicit_natural_params(
         cls, eta: jax.Array, theta: jax.Array, *, hessian_fn: Callable | None = None,
+        active_bounds: jax.Array | None = None,
     ) -> jax.Array:
-        r"""Attach the interior inverse derivative :math:`H(\theta)^{-1}d\eta`.
+        r"""Solve :math:`H_{FF}d\theta_F=d\eta_F` with zero active derivatives.
 
         ``theta`` is the result of a solve on stopped inputs. For translated
         natural coordinates, supply the Hessian in those coordinates so a
         shift cannot round away a small shape. Diagonal
         equilibration removes units before the positive-definiteness check
-        and Cholesky solve. Unidentifiable, nonfinite, or bound-active
-        solutions have NaN derivatives; no damping changes the inverse.
+        and Cholesky solve. Only certified, strictly complementary bounds
+        belong in ``active_bounds``. A switch or a singular free block
+        has NaN derivatives.
         """
         if hessian_fn is None:
             hessian_fn = cls._hessian_log_partition
 
         @jax.custom_jvp
-        def inverse(target, solved):
+        def inverse(target, solved, active):
             return solved
 
         @inverse.defjvp
         def inverse_jvp(primals, tangents):
-            target, solved = primals
-            d_eta, _ = tangents
-            theta = inverse(target, solved)
+            target, solved, active = primals
+            d_eta, _, _ = tangents
+            theta = inverse(target, solved, active)
             hessian = hessian_fn(theta)
+            if active is not None:
+                free = ~active
+                hessian = jnp.where(free[:, None] & free[None, :], hessian, jnp.eye(theta.size))
             diagonal = jnp.diag(hessian)
             valid = (jnp.all(jnp.isfinite(theta)) & jnp.all(jnp.isfinite(hessian))
                      & jnp.all(diagonal > 0.0))
             bounds = cls._theta_bounds()
             if bounds is not None:
-                valid = valid & jnp.all((theta > bounds[0]) & (theta < bounds[1]))
+                feasible = (theta > bounds[0]) & (theta < bounds[1])
+                if active is not None:
+                    on_bound = (theta == bounds[0]) | (theta == bounds[1])
+                    feasible = jnp.where(active, on_bound, feasible)
+                valid = valid & jnp.all(feasible)
             scale = jnp.sqrt(jnp.where(diagonal > 0.0, diagonal, 1.0))
             scaled = hessian / scale[:, None] / scale[None, :]
             scaled = jnp.where(valid, (scaled + scaled.T) / 2.0, jnp.eye(theta.size))
@@ -544,10 +568,15 @@ class ExponentialFamily(eqx.Module):
             cutoff = theta.size * jnp.finfo(theta.dtype).eps * eigenvalues[-1]
             valid = valid & (eigenvalues[0] > cutoff)
             factor = jnp.linalg.cholesky(jnp.where(valid, scaled, jnp.eye(theta.size)))
-            tangent = jax.scipy.linalg.cho_solve((factor, True), d_eta / scale) / scale
+            rhs = d_eta / scale
+            if active is not None:
+                rhs = jnp.where(valid & active, 0., rhs)
+            tangent = jax.scipy.linalg.cho_solve((factor, True), rhs) / scale
+            if active is not None:
+                tangent = jnp.where(valid & active, 0., tangent)
             return theta, tangent * jnp.where(valid, 1.0, jnp.nan)
 
-        return inverse(eta, jax.lax.stop_gradient(theta))
+        return inverse(eta, jax.lax.stop_gradient(theta), active_bounds)
 
     @classmethod
     def from_expectation(
@@ -570,7 +599,9 @@ class ExponentialFamily(eqx.Module):
         :math:`d\theta=H(\theta)^{-1}d\eta`, in forward and reverse mode.
         Initial guesses and optimizer iterations are not differentiated.
         Singular, numerically rank-deficient, nonfinite, or bound-active
-        solutions have NaN derivatives. The CPU backend is eager-only
+        solutions have NaN derivatives in this implementation. GIG also
+        differentiates stable projections on its two faces.
+        The CPU backend is eager-only
         and does not support JAX transformations.
 
         Parameters

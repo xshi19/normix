@@ -183,9 +183,9 @@ derivative diverges with the sign of $q$ if either condition fails.
 
 ## Likelihood
 
-Given $(\eta_1, \eta_2, \eta_3)$, the classical parameters solve
-{eq}`gig-expectation-params`. For a sample $x_1,\ldots,x_n$ the maximum
-likelihood estimator is
+For attainable moments $(\eta_1, \eta_2, \eta_3)$, the classical parameters
+solve {eq}`gig-expectation-params`. Empirical moments can lie outside this range.
+For a sample $x_1,\ldots,x_n$ the maximum likelihood estimator, when it exists, is
 
 ```{math}
 :label: gig-mle
@@ -193,7 +193,7 @@ likelihood estimator is
 (\hat{p}, \hat{a}, \hat{b}) = \arg\max_{p,a,b} L_{GIG}(p, a, b | \hat{\eta}_1, \hat{\eta}_2, \hat{\eta}_3),
 ```
 
-where the log-likelihood, up to an additive constant, is
+where the interior log-likelihood per observation, up to an additive constant, is
 
 ```{math}
 :label: gig-loglik
@@ -215,7 +215,12 @@ empirical moments. There is no closed form for $\hat{p}$
 {ref}`Hu2005 <hu2005>` reports that the moment equations for $\eta_2$ and
 $\eta_3$ can fail to have a solution when $|p|$ is large.
 {meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.from_expectation`
-is the numerical inversion.
+minimizes $\psi(\theta)-\theta^\top\hat\eta$ over the natural domain, including both faces.
+On the gamma face $b=0$, the log moment and mean match, while the fitted
+reciprocal moment can be smaller than $\hat\eta_2$.
+On the inverse-gamma face $a=0$, the log and reciprocal moments match,
+while the fitted mean can be smaller than $\hat\eta_3$.
+See {ref}`gig-projection` for diagnostics, strict matching and the derivative on each face.
 
 ## Hellinger distance
 

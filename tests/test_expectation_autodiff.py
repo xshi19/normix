@@ -6,7 +6,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from scipy.special import polygamma
+from scipy.special import digamma, polygamma
 
 from normix import GIG, Gamma, InverseGamma, InverseGaussian, VarianceGamma, NormalInverseGamma
 from normix.exponential_family import ExponentialFamily
@@ -37,6 +37,34 @@ _INVERSE_JACOBIAN_DISTS = [
 _GIG_COLD_START_DISTS = [
     GIG(0.5, 1.0, 1.0), GIG(-1.5, 2.0, 0.7), GIG(2.5, 0.5, 3.0),
 ]
+
+
+@pytest.mark.contract
+def test_gig_projection_jacobian():
+    """Strictly active rates have zero sensitivity even with infinite normal curvature."""
+    targets, expected = [], []
+    for shape in (3., 1.5):
+        log = digamma(shape)
+        tail = 1 / (shape - 1)
+        free = np.array([[polygamma(1, shape), 1.], [1., shape]])
+        jac = np.zeros((3, 3))
+        jac[np.ix_([0, 2], [0, 2])] = np.linalg.inv(free)
+        transform = np.array([[-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+        moments = np.diag([1., 0., 1.])
+        moments[1] = np.array([-tail**2, 0., -tail]) @ jac
+        for change in (np.eye(3), transform):
+            targets.append(change @ [log, tail * 2, shape])
+            expected.append(np.vstack([change @ m @ change.T for m in (jac, moments)]))
+        targets.append([log, tail, shape])
+        expected.append(np.full((6, 3), np.nan))
+
+    def project(eta):
+        model = GIG.from_expectation(eta, theta0=jnp.array([2., 0., -1.]))
+        return jnp.concatenate((model.natural_params(), model.expectation_params()))
+
+    for derivative in (jax.jacfwd, jax.jacrev):
+        actual = jax.jit(jax.vmap(derivative(project)))(jnp.array(targets))
+        np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-12, equal_nan=True)
 
 
 @pytest.mark.contract

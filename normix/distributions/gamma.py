@@ -32,7 +32,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from normix.exponential_family import ExponentialFamily, _check_backend, _check_domain, _checked_rate
-from normix.utils.constants import SCENARIO_QUAD_NODES
+from normix.utils.constants import GAMMA_NEWTON_TOL, SCENARIO_QUAD_NODES
 from normix.utils.gammainc import gammaincinv
 from normix.utils.quadrature import DiscreteMeasure
 
@@ -348,16 +348,18 @@ class Gamma(ExponentialFamily):
         )
 
     @classmethod
-    def _params_from_expectation(cls, eta_target: jax.Array, backend: str = "jax") -> tuple[jax.Array, jax.Array]:
+    def _params_from_expectation(
+        cls, eta_target: jax.Array, backend: str = "jax", *, tol: float | jax.Array = GAMMA_NEWTON_TOL,
+    ) -> tuple[jax.Array, jax.Array]:
         r"""Solve in translated natural coordinates :math:`(\alpha,-\beta)`."""
         eta = jax.lax.stop_gradient(eta_target) if backend == "jax" else eta_target
         eta1, eta2 = eta[0], eta[1]
         target = eta1 - jnp.log(eta2)
 
         if backend == "cpu":
-            alpha = _newton_digamma_cpu(float(target))
+            alpha = _newton_digamma_cpu(float(target), tol=float(tol))
             return alpha, alpha / eta2
-        alpha = _newton_digamma(target)
+        alpha = _newton_digamma(target, tol=tol)
         theta = cls._implicit_natural_params(
             eta_target, jnp.array([alpha, -alpha / eta2]),
             hessian_fn=lambda t: cls(t[0], -t[1]).fisher_information(),
@@ -393,7 +395,7 @@ def _reject_inadmissible_gamma_eta(eta: jax.Array) -> jax.Array:
 
 @jax.jit
 def _newton_digamma(
-    target: jax.Array, max_iter: int = 20, tol: float = 1e-12,
+    target: jax.Array, max_iter: int = 20, tol: float | jax.Array = GAMMA_NEWTON_TOL,
 ) -> jax.Array:
     r"""
     Solve :math:`\psi(\alpha) - \log\alpha = \text{target}` for :math:`\alpha > 0`
@@ -427,7 +429,7 @@ def _newton_digamma(
     return alpha
 
 
-def _newton_digamma_cpu(target: float, n_iter: int = 20, tol: float = 1e-12) -> float:
+def _newton_digamma_cpu(target: float, n_iter: int = 20, tol: float = GAMMA_NEWTON_TOL) -> float:
     r"""CPU variant using :func:`scipy.special.digamma` / :func:`scipy.special.polygamma`.
 
     No XLA tracing — suitable for the Python-loop EM path.

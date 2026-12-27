@@ -9,7 +9,7 @@ decided: "unknown"
 authority: "unknown"
 reopen-when: "none identified"
 supersedes: []
-superseded-by: []
+superseded-by: ["S14"]
 ---
 
 # S11 — Implicit expectation inversion
@@ -18,6 +18,8 @@ superseded-by: []
 
 Reverse differentiation through an expectation solve encounters optimizer loops and seed selection. Which equation should supply the derivative?
 
+On 2026-12-26 the owner approved [S14](S14-gig-projection-derivatives.md), which supersedes the blanket NaN rule for stable active GIG bounds. The remaining clauses still apply.
+
 ## Considered Options
 
 * Differentiate the stationarity equation after stopping the primal solve.
@@ -25,7 +27,7 @@ Reverse differentiation through an expectation solve encounters optimizer loops 
 
 ## Decision Outcome
 
-Chosen option: JAX numerical constructors attach one `ExponentialFamily._implicit_natural_params` rule: $H(\theta)d\theta=d\eta$, using the Hessian triad after a stopped primal solve. Diagonally equilibrated Cholesky; NaN derivatives for failed, active-bound, or numerically singular solutions. Gamma's shape projection follows the inverse. GIG cold-start Newton uses traceable multi-start seeds. CPU remains eager-only.
+Chosen option: JAX numerical constructors solve $H(\theta)d\theta=d\eta$ in the interior with diagonally equilibrated Cholesky after stopping the primal solve. Failed or numerically singular inversions have NaN derivatives. [S14](S14-gig-projection-derivatives.md) replaces the active-bound NaN rule for stable GIG projections. Gamma's shape projection follows the inverse. GIG cold starts use traceable seeds. CPU remains eager-only.
 
 ## Evidence and Later History
 

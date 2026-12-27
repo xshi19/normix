@@ -33,6 +33,8 @@ Base Classes
    :undoc-members:
    :show-inheritance:
 
+.. autoclass:: normix.exponential_family.ExpectationInfo
+
 Divergences
 -----------
 
