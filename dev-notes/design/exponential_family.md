@@ -23,13 +23,10 @@ classical (μ, σ², α, β, …)   ←→   natural θ   ←→   expectation �
                                                                 from_expectation
 ```
 
-`from_natural`, `natural_params`, and `from_expectation` are the only three
-constructors a user ever needs. `from_expectation(η)` runs the universal
-Bregman solver `min_θ [ψ(θ) − θ·η]` from `fitting/solvers.py`.
-
-Why it matters: distributions never need to know about parameter
-conversions other than their own classical mapping. The conversion graph
-collapses into derivatives and Bregman minimisation of a single function.
+The reverse arrow is exact for attainable moments.
+For an arbitrary target, minimizing $\psi(\theta)-\theta^\top\eta$
+over the family can give a boundary optimum with unmatched moments.
+See [GIG projection derivatives](solvers_and_bessel.md#gig-projection-derivatives-s14).
 
 ---
 
@@ -369,7 +366,8 @@ Include scalar, batched and compiled differentiation.
 
 **BC7.8. Separate domains.** Document derivative domains separately for restricted families' ambient moments (JEF-1), nonexistent moments (MD1),
 support discontinuities, quantiles, sampling, model constraints and implicit inversion.
-Keep S11's NaN derivatives for failed, singular or active-bound inversions.
+Keep S11's NaN derivatives for failed or singular inversions.
+[S14](../decisions/S14-gig-projection-derivatives.md) distinguishes stable GIG faces from changes of active set.
 
 **BC7.9. Optimization coordinates.** An unconstrained parameterization may keep an optimizer in the interior.
 The public domain and derivative requirements in the original coordinates remain unchanged.

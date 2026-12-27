@@ -94,5 +94,6 @@ assert jnp.isfinite(fit.log_prob(1.0))
 
 - API: {py:class}`~normix.distributions.generalized_inverse_gaussian.GIG`
 - Theory: {doc}`../theory/gig`
+- {ref}`gig-projection` explains which fitted moments can differ from their targets.
 - Tutorial: {doc}`../tutorials/distributions/02_gig` — Bessel log-partition and
   the multi-start solver in depth

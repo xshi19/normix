@@ -119,9 +119,8 @@ For the warm-started Newton path (`backend='jax', method='newton'`),
 the cached `_gig_jax_newton_jit` keeps a single XLA executable across
 all warm-started solves.
 
-When `theta0` is **not** provided, `GeneralizedInverseGaussian.from_expectation`
-runs `solve_bregman_multistart` on the η-rescaled problem, with seeds
-from the Gamma / InverseGamma / InverseGaussian special cases.
+Interior solves without `theta0` use `solve_bregman_multistart` on the rescaled problem.
+The initial guesses come from the gamma, inverse-gamma and inverse-Gaussian special cases.
 
 See `../tech_notes/gig_eta_to_theta.md` for the derivation and
 `../tech_notes/bessel_moment_kernel.md` for the S10 Hessian.
@@ -133,6 +132,48 @@ Commit `cd32363` sent the CPU GIG solve through `normix_numpy`.
 Commit `6e650ae` deleted that legacy solver.
 Both commits are on the closed [PR #23](https://github.com/xshi19/normix/pull/23) list and on master.
 [PR #22](https://github.com/xshi19/normix/pull/22) removed `normix_numpy`.
+
+### GIG projection derivatives (S14)
+
+[S14](../decisions/S14-gig-projection-derivatives.md) separates convergence, moment matching and differentiability.
+For $\theta=(p-1,-b/2,-a/2)$ let $r=\nabla\psi(\theta)-\eta$ in the original units.
+An upper bound can block descent when $r_i<0$.
+The corresponding multiplier is $-r_i$.
+Dropping it from the stopping test can be correct even when the full residual is large.
+Distance to the bound alone cannot distinguish a binding constraint from a small positive rate.
+
+The target itself identifies the face.
+Write $\eta=(\ell,m_-,m_+)$ and let $g(h)=\log h-\mathrm{digamma}(h)$.
+On the Gamma face, matching the free moments gives shape $h$ and rate $h/m_+$ with $g(h)=\log m_+-\ell$.
+The multiplier is nonnegative if $h>1$ and $m_-\ge h/((h-1)m_+)$.
+For the admissible targets in [MD2](../decisions/MD2-gig-expectation-domain.md), this requires
+
+$$
+h\ge k=1+\frac{1}{m_-m_+-1}.
+$$
+
+Since $g$ decreases, the Gamma criterion is $\log m_+-\ell\le g(k)$.
+Applying it to $1/Y$ gives the inverse-Gamma criterion $\log m_-+\ell\le g(k)$.
+Both gaps are invariant under a change of scale.
+Solve the two free moment equations on the selected face.
+Treat equality within roundoff as a switch, independently of the tolerance for matching moments.
+At a switch, use $k$ directly for the shape.
+Keep the translated coordinate $p$ through reconstruction and the implicit solve.
+Rounding $p-1$ near $p=-1$ can change the inverse-Gamma mean by a large factor as its denominator approaches zero.
+
+For $\eta=(\mathrm{digamma}(3),c,3)$ and $c\ge 1/2$, the Gamma law with shape 3 and rate 1 gives $r=(0,1/2-c,0)$.
+The gradient supports the convex objective at $\theta=(2,0,-1)$ over the feasible domain.
+For $c>1/2$, moving $c$ changes the multiplier and leaves the solution fixed.
+At $c=1/2$ all moments match, but the active set changes.
+
+For a stable active set $A$ and free coordinates $F$, differentiate $r_F=0$ with $d\theta_A=0$.
+The reduced system is $H_{FF}d\theta_F=d\eta_F$ with $H=\nabla^2\psi(\theta)$.
+The full inverse Hessian would allow motion in the blocked direction.
+Masking its rows after inversion would still give the wrong free block.
+Apply [S11](../decisions/S11-implicit-expectation-inversion.md)'s rank check to the free block, since the blocked variance can diverge.
+Project both the input and output of the linear solve onto the free coordinates.
+In reverse mode the output projection removes an infinite normal cotangent before it can enter the triangular solves.
+The [public guide](../../docs/design/solvers_and_bessel.md) describes the constructor options and traced failures.
 
 ---
 

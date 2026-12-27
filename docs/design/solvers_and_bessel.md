@@ -2,7 +2,7 @@
 
 > **Scope.** Why the Bregman solver is decoupled from `ExponentialFamily`,
 > why Bessel evaluation is one moment-quadrature kernel with two array
-> backends, and why the EM hot path still splits quad forms (JAX) from
+> backends, and why the EM hot path still splits quad forms ([JAX](https://docs.jax.dev/en/latest/)) from
 > the GIG solve (CPU).
 >
 > **Where things live.** The `backend × method` matrix is in
@@ -155,6 +155,8 @@ s = \sqrt{\eta_2/\eta_3},\qquad
 \tilde\eta = \bigl(\eta_1 + \tfrac12\log(\eta_2/\eta_3),\,\sqrt{\eta_2\eta_3},\,\sqrt{\eta_2\eta_3}\bigr).
 $$
 
+The implementation divides the two square roots to compute $s$.
+Forming the ratio first can overflow or underflow even when $s$ is representable.
 The rescaling balances the forward and inverse moments. The rates
 $\tilde a = a/s$ and $\tilde b = bs$ can still differ.
 We recover the original natural parameters from $\tilde\theta$ by
@@ -196,9 +198,80 @@ If the solve fails, eager calls raise `SolverDidNotConverge`.
 Inside `jit` the natural parameters are NaN.
 Batch EM handles either failure by setting `solver_failed` and keeping the last finite model.
 
-When `theta0` is **not** provided, `GeneralizedInverseGaussian.from_expectation`
-runs `solve_bregman_multistart` on the η-rescaled problem, with seeds
-from the Gamma / InverseGamma / InverseGaussian special cases.
+Interior solves without `theta0` use `solve_bregman_multistart` on the rescaled problem.
+The initial guesses come from the gamma, inverse-gamma and inverse-Gaussian special cases.
+
+(gig-projection)=
+### 2.3 GIG projections and moment matching
+
+{py:meth}`~normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.from_expectation`
+minimizes $\psi(\theta)-\theta^\top\eta$ over the GIG family, including its gamma and inverse-gamma faces.
+For a positive variable $Y$, the target $\eta$ specifies the means of $\log Y$, $1/Y$ and $Y$, in that order.
+At an interior optimum all three moments match.
+On a face, a bound can prevent one moment from reaching its target.
+
+```python
+import jax
+import jax.numpy as jnp
+
+jax.config.update("jax_enable_x64", True)
+from normix import GIG
+
+eta = jnp.array([jax.scipy.special.digamma(3.0), 1.0, 3.0])
+model, info = GIG.from_expectation(eta, return_info=True)
+```
+
+The optimum is a gamma distribution with shape 3 and rate 1.
+Its {ref}`reciprocal moment <gig-boundary-expectations>` is $1/2$.
+The bound $\theta_2=-b/2\le 0$ prevents a further increase.
+The diagnostics describe this optimum in the original units.
+
+| Field | Meaning | Example, up to roundoff |
+|---|---|---|
+| `converged` | The constrained solve succeeded. | `True` |
+| `moment_matched` | All target moments match within tolerance. | `False` |
+| `moment_residual` | Fitted moments minus target moments. | $(0,-1/2,0)$ |
+| `active_bounds` | Binding bounds in natural parameter order $(p-1,-b/2,-a/2)$. | `[False, True, False]` |
+| `kkt_residual` | Infinity norm of the residual on free coordinates. | $0$ |
+
+The constructor checks the free moments and the sign of the bound multiplier after undoing the rescaling.
+For convergence, the tolerance is the larger of `tol` and `BREGMAN_INVERT_ATOL`.
+For matching, all three moments must meet `tol`, including the one blocked by a bound.
+Both checks allow for roundoff and use absolute error for the log moment and relative error for the two positive moments.
+The reported residuals retain their original units.
+
+Use `require_match=True` when the result must reproduce all three moments.
+An eager call raises `ValueError` if the projection converges but misses a target.
+A failed solve still raises `SolverDidNotConverge`.
+Under JAX transformations such as `jit`, `vmap` or `grad`, rejected models have NaN parameters and derivatives.
+With `return_info=True`, the diagnostics still describe the projection.
+Neither mode emits a projection warning.
+Keep these options static when compiling a function.
+
+For a locally fixed active set $A$ with strictly positive multipliers, let $F$ denote the free coordinates.
+With $H=\nabla^2\psi(\theta)$, the JAX derivative solves
+
+$$
+H_{FF}\,d\theta_F=d\eta_F,\qquad d\theta_A=0.
+$$
+
+In the example, changing the reciprocal target slightly leaves the model fixed.
+Pass the diagnostics as auxiliary output to keep them out of the derivative.
+
+```python
+def fitted_shape(target):
+    dist, info = GIG.from_expectation(target, return_info=True)
+    return dist.p, info
+
+(shape, info), gradient = jax.jit(jax.value_and_grad(fitted_shape, has_aux=True))(eta)
+assert info.converged and not info.moment_matched
+assert gradient[1] == 0.0
+```
+
+All diagnostic fields have stopped gradients.
+At a target of exactly $1/2$, all three moments match but the active set changes.
+The derivative is NaN there, as it is for failed solves or a numerically singular free block.
+The CPU backend supports eager evaluation only.
 
 ---
 
