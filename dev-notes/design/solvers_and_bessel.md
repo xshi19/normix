@@ -161,6 +161,25 @@ At a switch, use $k$ directly for the shape.
 Keep the translated coordinate $p$ through reconstruction and the implicit solve.
 Rounding $p-1$ near $p=-1$ can change the inverse-Gamma mean by a large factor as its denominator approaches zero.
 
+On a stable Gamma face the fitted reciprocal moment $R=h/((h-1)m_+)$ is sensitive to shape error near $h=1$.
+Write $P=m_-m_+$. At the optimum,
+
+$$
+\left|\frac{d\log R}{dg}\right|
+=\frac{1}{h(h-1)(\psi_1(h)-1/h)}
+<\frac{2h}{h-1}\le 2P.
+$$
+
+The trapezoidal sum for the convex function $(h+x)^{-2}$ on $[0,\infty)$ exceeds its integral.
+With unit spacing this gives $\psi_1(h)-1/(2h^2)>1/h$.
+The last inequality follows from $h\ge k$. Reciprocal transformation gives the same bound on the inverse-Gamma face.
+
+Set the relative Newton tolerance to $\min(\texttt{tol},\rho)/(2P)$, bounded below by machine epsilon and above by `GAMMA_NEWTON_TOL`.
+Here $\rho=16\varepsilon(1+|\ell|)$ is the existing roundoff allowance.
+This keeps the estimated effect of Newton truncation within the roundoff budget when precision permits.
+The bound describes local sensitivity. Rounding in the input and in the digamma evaluation can still affect a borderline decision.
+The [matching check](../../tests/test_gig_expectation_domain.py) uses the recomputed moments and the caller's original tolerance.
+
 For $\eta=(\mathrm{digamma}(3),c,3)$ and $c\ge 1/2$, the Gamma law with shape 3 and rate 1 gives $r=(0,1/2-c,0)$.
 The gradient supports the convex objective at $\theta=(2,0,-1)$ over the feasible domain.
 For $c>1/2$, moving $c$ changes the multiplier and leaves the solution fixed.
