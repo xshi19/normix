@@ -480,7 +480,10 @@
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#definitions">Definitions</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#density-power">Density power</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig">GIG</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig">GIG</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#entropy-at-a-zero-rate">Entropy at a zero rate</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#joint-law">Joint law</a></li>
 </ul>
             </nav>
@@ -537,12 +540,15 @@ laws whose fourth moment diverges.</p>
 <div class="math notranslate nohighlight">
 \[H_\alpha = H - \tfrac{1}{2} V_H\,(\alpha - 1) + \mathcal{O}\!\left((\alpha-1)^2\right)\]</div>
 <p>is the slope of the Rényi spectrum at <span class="math notranslate nohighlight">\(\alpha = 1\)</span>. The
-cumulant-generator identification is in the varentropy note.
+cumulant-generator identification is in the varentropy note. The default
+implementations of
 <a class="reference internal" href="../api/index.html#normix.exponential_family.ExponentialFamily.entropy" title="normix.exponential_family.ExponentialFamily.entropy"><code class="xref py py-meth docutils literal notranslate"><span class="pre">entropy()</span></code></a>,
 <a class="reference internal" href="../api/index.html#normix.exponential_family.ExponentialFamily.varentropy" title="normix.exponential_family.ExponentialFamily.varentropy"><code class="xref py py-meth docutils literal notranslate"><span class="pre">varentropy()</span></code></a>, and
 <a class="reference internal" href="../api/index.html#normix.exponential_family.ExponentialFamily.renyi" title="normix.exponential_family.ExponentialFamily.renyi"><code class="xref py py-meth docutils literal notranslate"><span class="pre">renyi()</span></code></a>
 differentiate
-<a class="reference internal" href="../api/index.html#normix.exponential_family.ExponentialFamily.log_density_power" title="normix.exponential_family.ExponentialFamily.log_density_power"><code class="xref py py-meth docutils literal notranslate"><span class="pre">log_density_power()</span></code></a>.</p>
+<a class="reference internal" href="../api/index.html#normix.exponential_family.ExponentialFamily.log_density_power" title="normix.exponential_family.ExponentialFamily.log_density_power"><code class="xref py py-meth docutils literal notranslate"><span class="pre">log_density_power()</span></code></a>.
+GIG and joint GH evaluate the entropy directly to preserve finite
+derivatives at a zero rate.</p>
 </section>
 <section id="exponential-family">
 <h2>Exponential family<a class="headerlink" href="#exponential-family" title="Link to this heading">#</a></h2>
@@ -611,14 +617,50 @@ V_H\{\mathrm{GIG}(p,a,b)\} = (L^2 - L)\log K_p(z),
 including in the inverse-gamma limit <span class="math notranslate nohighlight">\(a \to 0\)</span> where the kurtosis
 diverges. The tail comparison is in the
 <a class="reference external" href="https://xshi19.github.io/math/normix-theory/normix-generalized-inverse-gaussian/">GIG note</a>.</p>
+<section id="entropy-at-a-zero-rate">
+<h3>Entropy at a zero rate<a class="headerlink" href="#entropy-at-a-zero-rate" title="Link to this heading">#</a></h3>
+<p>Integration by parts gives <span class="math notranslate nohighlight">\(a E[Y]-b E[1/Y]=2p\)</span>. The GIG entropy
+uses this identity in the interior and on both faces. With
+<span class="math notranslate nohighlight">\(\psi=\log Z(p,a,b)\)</span>, it evaluates</p>
+<div class="math notranslate nohighlight" id="equation-ve-gig-face-entropy">
+<span class="eqno">(10)<a class="headerlink" href="#equation-ve-gig-face-entropy" title="Link to this equation">#</a></span>\[\begin{split}H(Y) = \psi + (1-p) E[\log Y] +
+\begin{cases}
+  a E[Y]-p, &amp; p\ge 0,\\
+  b E[1/Y]+p, &amp; p&lt;0.
+\end{cases}\end{split}\]</div>
+<p>At <span class="math notranslate nohighlight">\(a=0\)</span> this eliminates <span class="math notranslate nohighlight">\(a E[Y]\)</span> before differentiation. The
+derivative of <span class="math notranslate nohighlight">\(E[Y]\)</span> would require <span class="math notranslate nohighlight">\(E[Y^2]\)</span>, even though the entropy
+slope only needs the first moment and its logarithmic cross moment.
+At <span class="math notranslate nohighlight">\(b=0\)</span> the same argument applies to <span class="math notranslate nohighlight">\(1/Y\)</span>.</p>
+<p>Let <span class="math notranslate nohighlight">\(s=|p|\)</span> and let <span class="math notranslate nohighlight">\(c\)</span> denote the zero rate. For <span class="math notranslate nohighlight">\(s&gt;1\)</span>, the inward
+derivative is</p>
+<div class="math notranslate nohighlight">
+\[\begin{split}\left.\partial_c H(Y)\right|_{c=0^+} =
+\begin{cases}
+  0, &amp; b=0,\\
+  -b / \{2(s-1)^2\}, &amp; a=0.
+\end{cases}\end{split}\]</div>
+<p>For <span class="math notranslate nohighlight">\(0&lt;s\le 1\)</span> the slope is <span class="math notranslate nohighlight">\(+\infty\)</span> on the Gamma face and
+<span class="math notranslate nohighlight">\(-\infty\)</span> on the inverse-gamma face. Tangential derivatives remain
+finite. A finite second derivative in <span class="math notranslate nohighlight">\(c\)</span> requires <span class="math notranslate nohighlight">\(s&gt;2\)</span>.</p>
+<p>For the order derivatives of <span class="math notranslate nohighlight">\(R(q)\)</span> at one, the change of variable
+<span class="math notranslate nohighlight">\(y=qz\)</span> on the Gamma face or <span class="math notranslate nohighlight">\(y=z/q\)</span> on the inverse-gamma face moves
+both factors of <span class="math notranslate nohighlight">\(q\)</span> onto the nonzero rate. The zero rate stays
+independent of <span class="math notranslate nohighlight">\(q\)</span>, which avoids the same divergent moment in
+the derivative of <span class="math notranslate nohighlight">\(V_H\)</span>.</p>
+</section>
 </section>
 <section id="joint-law">
 <h2>Joint law<a class="headerlink" href="#joint-law" title="Link to this heading">#</a></h2>
+<p>The conditional Gaussian entropy gives</p>
+<div class="math notranslate nohighlight">
+\[H(X,Y)=H(Y)+\tfrac{d}{2}\{1+\log(2\pi)+E[\log Y]\}
++\tfrac12\log|\Sigma|.\]</div>
 <p>For the joint law <a class="reference internal" href="gh.html#equation-gh-joint">(2)</a>, conditionally on <span class="math notranslate nohighlight">\(Y\)</span>, the quadratic
 form in the Gaussian exponent is <span class="math notranslate nohighlight">\(\chi^2_d\)</span> and independent of <span class="math notranslate nohighlight">\(Y\)</span>.
 That decomposition is in the varentropy note. It gives</p>
 <div class="math notranslate nohighlight" id="equation-ve-joint">
-<span class="eqno">(10)<a class="headerlink" href="#equation-ve-joint" title="Link to this equation">#</a></span>\[\boxed{\;
+<span class="eqno">(11)<a class="headerlink" href="#equation-ve-joint" title="Link to this equation">#</a></span>\[\boxed{\;
 V_H(X, Y) = \frac{d}{2}
 + \operatorname{Var}\!\left[\mathcal{I}_Y + \frac{d}{2}\log Y\right],
 \;}\]</div>
@@ -634,7 +676,7 @@ means. They drop out of <span class="math notranslate nohighlight">\(V_H\)</span
 - \left(\theta - \left(\tfrac{d}{2},\, 0,\, 0\right)^\top\right)^\top t(Y).\]</div>
 <p>The variance of this shifted statistic is</p>
 <div class="math notranslate nohighlight" id="equation-ve-joint-gig">
-<span class="eqno">(11)<a class="headerlink" href="#equation-ve-joint-gig" title="Link to this equation">#</a></span>\[\boxed{\;
+<span class="eqno">(12)<a class="headerlink" href="#equation-ve-joint-gig" title="Link to this equation">#</a></span>\[\boxed{\;
 V_H(X, Y) = \frac{d}{2} + (L_d^2 - L_d)\log K_p(z),
 \qquad
 L_d = \left(p - 1 - \tfrac{d}{2}\right)\partial_p + z\,\partial_z,
@@ -700,7 +742,10 @@ GH embedding, where <span class="math notranslate nohighlight">\(p\)</span> move
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#definitions">Definitions</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#density-power">Density power</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exponential-family">Exponential family</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig">GIG</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig">GIG</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#entropy-at-a-zero-rate">Entropy at a zero rate</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#joint-law">Joint law</a></li>
 </ul>
   </nav></div>

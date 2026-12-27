@@ -570,6 +570,7 @@
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.to_gig"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.to_gig()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.natural_params"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.natural_params()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_density_power"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_density_power()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.entropy"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.entropy()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_partition"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_partition()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.sufficient_statistics"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.sufficient_statistics()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_base_measure"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_base_measure()</span></code></a></li>
@@ -830,6 +831,7 @@
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.to_joint_generalized_hyperbolic()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.natural_params"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.natural_params()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.log_density_power"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.log_density_power()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.entropy"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.entropy()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.from_classical"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.from_classical()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.from_natural"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.from_natural()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_variance_gamma"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.to_joint_variance_gamma()</span></code></a></li>
@@ -2057,6 +2059,17 @@ the shared prior-to-posterior conjugacy map in the EM E-step (see
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.entropy">
+<span class="sig-name descname"><span class="pre">entropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.entropy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.entropy" title="Link to this definition">#</a></dt>
+<dd><p>Differential entropy with one-sided rate derivatives on both faces.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -4804,7 +4817,7 @@ b + (x-\mu)^\top\Sigma^{-1}(x-\mu))\)</span>.</p>
 <dd><p>Return the fitted subordinator distribution.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="index.html#normix.exponential_family.ExponentialFamily" title="normix.exponential_family.ExponentialFamily"><em>ExponentialFamily</em></a></p>
+<dd class="field-odd"><p><a class="reference internal" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian"><em>GeneralizedInverseGaussian</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -4840,7 +4853,7 @@ on <span class="math notranslate nohighlight">\(t_Y = [\log y,\,1/y,\,y]\)</span
 <dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.log_density_power">
 <span class="sig-name descname"><span class="pre">log_density_power</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alpha</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#JointGeneralizedHyperbolic.log_density_power"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.log_density_power" title="Link to this definition">#</a></dt>
 <dd><p>Log joint density-power integral, preserving exact GIG boundaries.</p>
-<p>For <span class="math notranslate nohighlight">\(q&gt;0\)</span>, put <span class="math notranslate nohighlight">\(p_q=q(p-1)+(1-q)d/2+1\)</span>.
+<p>For <span class="math notranslate nohighlight">\(q&gt;0\)</span>, put <span class="math notranslate nohighlight">\(p_q=qp+(1-q)(1+d/2)\)</span>.
 The integral is finite for all orders if <span class="math notranslate nohighlight">\(a,b&gt;0\)</span>.
 At <span class="math notranslate nohighlight">\(b=0\)</span> it requires <span class="math notranslate nohighlight">\(p_q&gt;0\)</span>; at <span class="math notranslate nohighlight">\(a=0\)</span>
 it requires <span class="math notranslate nohighlight">\(p_q&lt;0\)</span>. Equality diverges. Returns
@@ -4852,6 +4865,17 @@ Supports differentiation, <code class="docutils literal notranslate"><span class
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.entropy">
+<span class="sig-name descname"><span class="pre">entropy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_hyperbolic.html#JointGeneralizedHyperbolic.entropy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.entropy" title="Link to this definition">#</a></dt>
+<dd><p>Joint entropy <span class="math notranslate nohighlight">\(H(Y) + E[H(X\mid Y)]\)</span> for the conditional normal law.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -5387,6 +5411,7 @@ That fit is not traceable.</p>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.to_gig"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.to_gig()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.natural_params"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.natural_params()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_density_power"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_density_power()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.entropy"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.entropy()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_partition"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_partition()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.sufficient_statistics"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.sufficient_statistics()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.log_base_measure"><code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.log_base_measure()</span></code></a></li>
@@ -5647,6 +5672,7 @@ That fit is not traceable.</p>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_generalized_hyperbolic"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.to_joint_generalized_hyperbolic()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.natural_params"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.natural_params()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.log_density_power"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.log_density_power()</span></code></a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.entropy"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.entropy()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.from_classical"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.from_classical()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.from_natural"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.from_natural()</span></code></a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.distributions.generalized_hyperbolic.JointGeneralizedHyperbolic.to_joint_variance_gamma"><code class="docutils literal notranslate"><span class="pre">JointGeneralizedHyperbolic.to_joint_variance_gamma()</span></code></a></li>
