@@ -24,13 +24,10 @@ classical (μ, σ², α, β, …)   ←→   natural θ   ←→   expectation �
                                                                 from_expectation
 ```
 
-`from_natural`, `natural_params`, and `from_expectation` are the only three
-constructors a user ever needs. `from_expectation(η)` runs the universal
-Bregman solver `min_θ [ψ(θ) − θ·η]` from `fitting/solvers.py`.
-
-Why it matters: distributions never need to know about parameter
-conversions other than their own classical mapping. The conversion graph
-collapses into derivatives and Bregman minimisation of a single function.
+The reverse arrow recovers a distribution from attainable moments.
+For a target outside the family's moment range, the constrained minimum
+of $\psi(\theta)-\theta^\top\eta$ can still exist on a boundary.
+See {ref}`gig-projection` for an example and the strict matching option.
 
 ---
 
@@ -141,7 +138,7 @@ Subordinator bounds on the pytree path:
   $-\log\mathbb{E}[1/Y] < \mathbb{E}[\log Y] < \log\mathbb{E}[Y]$.
   Equality is a point-mass boundary.
   These conditions are necessary and not sufficient.
-  A concrete `GIG.from_expectation` call raises `ValueError` before the solve.
+  A concrete target that violates these conditions raises `ValueError` before the solve.
   A traced invalid target returns a NaN model.
   A failed host solve raises `SolverDidNotConverge`.
   Under `jit` the natural parameters are NaN.

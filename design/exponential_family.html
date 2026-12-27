@@ -529,12 +529,10 @@ normal-inverse-gamma, and normal-inverse-Gaussian are the exception in
                                                                 from_expectation
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">from_natural</span></code>, <code class="docutils literal notranslate"><span class="pre">natural_params</span></code>, and <code class="docutils literal notranslate"><span class="pre">from_expectation</span></code> are the only three
-constructors a user ever needs. <code class="docutils literal notranslate"><span class="pre">from_expectation(η)</span></code> runs the universal
-Bregman solver <code class="docutils literal notranslate"><span class="pre">min_θ</span> <span class="pre">[ψ(θ)</span> <span class="pre">−</span> <span class="pre">θ·η]</span></code> from <code class="docutils literal notranslate"><span class="pre">fitting/solvers.py</span></code>.</p>
-<p>Why it matters: distributions never need to know about parameter
-conversions other than their own classical mapping. The conversion graph
-collapses into derivatives and Bregman minimisation of a single function.</p>
+<p>The reverse arrow recovers a distribution from attainable moments.
+For a target outside the family’s moment range, the constrained minimum
+of <span class="math notranslate nohighlight">\(\psi(\theta)-\theta^\top\eta\)</span> can still exist on a boundary.
+See <a class="reference internal" href="solvers_and_bessel.html#gig-projection"><span class="std std-ref">2.3 GIG projections and moment matching</span></a> for an example and the strict matching option.</p>
 </section>
 <hr class="docutils" />
 <section id="the-log-partition-triad">
@@ -655,7 +653,7 @@ It rejects infeasible moments and requires a finite positive shape.</p></li>
 <span class="math notranslate nohighlight">\(-\log\mathbb{E}[1/Y] &lt; \mathbb{E}[\log Y] &lt; \log\mathbb{E}[Y]\)</span>.
 Equality is a point-mass boundary.
 These conditions are necessary and not sufficient.
-A concrete <code class="docutils literal notranslate"><span class="pre">GIG.from_expectation</span></code> call raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before the solve.
+A concrete target that violates these conditions raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before the solve.
 A traced invalid target returns a NaN model.
 A failed host solve raises <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code>.
 Under <code class="docutils literal notranslate"><span class="pre">jit</span></code> the natural parameters are NaN.</p></li>

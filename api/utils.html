@@ -499,6 +499,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_PINV_NODES"><code class="docutils literal notranslate"><span class="pre">GIG_PINV_NODES</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.SOLVER_LOG_MIN"><code class="docutils literal notranslate"><span class="pre">SOLVER_LOG_MIN</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.HESSIAN_DAMPING"><code class="docutils literal notranslate"><span class="pre">HESSIAN_DAMPING</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GAMMA_NEWTON_TOL"><code class="docutils literal notranslate"><span class="pre">GAMMA_NEWTON_TOL</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_INIT_RATE_THETA_MAX"><code class="docutils literal notranslate"><span class="pre">GIG_INIT_RATE_THETA_MAX</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.KKT_ACTIVE_GAP"><code class="docutils literal notranslate"><span class="pre">KKT_ACTIVE_GAP</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.KKT_NEAR_GAP"><code class="docutils literal notranslate"><span class="pre">KKT_NEAR_GAP</span></code></a></li>
@@ -818,6 +819,12 @@ inverse-gamma limits to relative error below 1e-8 at shape two.</p>
 <span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">HESSIAN_DAMPING</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1e-06</span></span><a class="headerlink" href="#normix.utils.constants.HESSIAN_DAMPING" title="Link to this definition">#</a></dt>
 <dd><p>Relative Tikhonov coefficient; Newton uses H + λ (tr H / n) I.
 Finance QP <cite>hess_reg</cite> reuses this value as an absolute ridge.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="normix.utils.constants.GAMMA_NEWTON_TOL">
+<span class="sig-prename descclassname"><span class="pre">normix.utils.constants.</span></span><span class="sig-name descname"><span class="pre">GAMMA_NEWTON_TOL</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1e-12</span></span><a class="headerlink" href="#normix.utils.constants.GAMMA_NEWTON_TOL" title="Link to this definition">#</a></dt>
+<dd><p>Relative tolerance for the Gamma shape equation. GIG faces may need a tighter solve.</p>
 </dd></dl>
 
 <dl class="py data">
@@ -1488,6 +1495,7 @@ documentation site aesthetic.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_PINV_NODES"><code class="docutils literal notranslate"><span class="pre">GIG_PINV_NODES</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.SOLVER_LOG_MIN"><code class="docutils literal notranslate"><span class="pre">SOLVER_LOG_MIN</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.HESSIAN_DAMPING"><code class="docutils literal notranslate"><span class="pre">HESSIAN_DAMPING</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GAMMA_NEWTON_TOL"><code class="docutils literal notranslate"><span class="pre">GAMMA_NEWTON_TOL</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.GIG_INIT_RATE_THETA_MAX"><code class="docutils literal notranslate"><span class="pre">GIG_INIT_RATE_THETA_MAX</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.KKT_ACTIVE_GAP"><code class="docutils literal notranslate"><span class="pre">KKT_ACTIVE_GAP</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.utils.constants.KKT_NEAR_GAP"><code class="docutils literal notranslate"><span class="pre">KKT_NEAR_GAP</span></code></a></li>

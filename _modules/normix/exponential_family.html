@@ -459,7 +459,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">abc</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">NamedTuple</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
@@ -530,6 +530,24 @@
         <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
     <span class="n">weight</span> <span class="o">=</span> <span class="n">sample_weight</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">,)</span> <span class="o">+</span> <span class="p">(</span><span class="mi">1</span><span class="p">,)</span> <span class="o">*</span> <span class="p">(</span><span class="n">values</span><span class="o">.</span><span class="n">ndim</span> <span class="o">-</span> <span class="mi">1</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">weight</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">weight</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">values</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="ExpectationInfo">
+<a class="viewcode-back" href="../../api/index.html#normix.exponential_family.ExpectationInfo">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">ExpectationInfo</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Diagnostics of a moment projection, in the original statistic coordinates.</span>
+
+<span class="sd">    The signed moment residual is fitted minus target. The KKT residual</span>
+<span class="sd">    measures stationarity on the free coordinates. The active mask follows</span>
+<span class="sd">    natural parameter order. All fields are stopped JAX arrays.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="n">converged</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">moment_matched</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">moment_residual</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">kkt_residual</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span>
+    <span class="n">active_bounds</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span></div>
+
 
 
 <div class="viewcode-block" id="ExponentialFamily">
@@ -998,35 +1016,44 @@
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_implicit_natural_params</span><span class="p">(</span>
         <span class="bp">cls</span><span class="p">,</span> <span class="n">eta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="n">theta</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">hessian_fn</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">active_bounds</span><span class="p">:</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">jax</span><span class="o">.</span><span class="n">Array</span><span class="p">:</span>
-<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Attach the interior inverse derivative :math:`H(\theta)^{-1}d\eta`.</span>
+<span class="w">        </span><span class="sa">r</span><span class="sd">&quot;&quot;&quot;Solve :math:`H_{FF}d\theta_F=d\eta_F` with zero active derivatives.</span>
 
 <span class="sd">        ``theta`` is the result of a solve on stopped inputs. For translated</span>
 <span class="sd">        natural coordinates, supply the Hessian in those coordinates so a</span>
 <span class="sd">        shift cannot round away a small shape. Diagonal</span>
 <span class="sd">        equilibration removes units before the positive-definiteness check</span>
-<span class="sd">        and Cholesky solve. Unidentifiable, nonfinite, or bound-active</span>
-<span class="sd">        solutions have NaN derivatives; no damping changes the inverse.</span>
+<span class="sd">        and Cholesky solve. Only certified, strictly complementary bounds</span>
+<span class="sd">        belong in ``active_bounds``. A switch or a singular free block</span>
+<span class="sd">        has NaN derivatives.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="n">hessian_fn</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">hessian_fn</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_hessian_log_partition</span>
 
         <span class="nd">@jax</span><span class="o">.</span><span class="n">custom_jvp</span>
-        <span class="k">def</span><span class="w"> </span><span class="nf">inverse</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">solved</span><span class="p">):</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">inverse</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">solved</span><span class="p">,</span> <span class="n">active</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">solved</span>
 
         <span class="nd">@inverse</span><span class="o">.</span><span class="n">defjvp</span>
         <span class="k">def</span><span class="w"> </span><span class="nf">inverse_jvp</span><span class="p">(</span><span class="n">primals</span><span class="p">,</span> <span class="n">tangents</span><span class="p">):</span>
-            <span class="n">target</span><span class="p">,</span> <span class="n">solved</span> <span class="o">=</span> <span class="n">primals</span>
-            <span class="n">d_eta</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">tangents</span>
-            <span class="n">theta</span> <span class="o">=</span> <span class="n">inverse</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">solved</span><span class="p">)</span>
+            <span class="n">target</span><span class="p">,</span> <span class="n">solved</span><span class="p">,</span> <span class="n">active</span> <span class="o">=</span> <span class="n">primals</span>
+            <span class="n">d_eta</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">tangents</span>
+            <span class="n">theta</span> <span class="o">=</span> <span class="n">inverse</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">solved</span><span class="p">,</span> <span class="n">active</span><span class="p">)</span>
             <span class="n">hessian</span> <span class="o">=</span> <span class="n">hessian_fn</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">free</span> <span class="o">=</span> <span class="o">~</span><span class="n">active</span>
+                <span class="n">hessian</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">free</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">free</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">hessian</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">theta</span><span class="o">.</span><span class="n">size</span><span class="p">))</span>
             <span class="n">diagonal</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">hessian</span><span class="p">)</span>
             <span class="n">valid</span> <span class="o">=</span> <span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">theta</span><span class="p">))</span> <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">hessian</span><span class="p">))</span>
                      <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">diagonal</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">))</span>
             <span class="n">bounds</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_theta_bounds</span><span class="p">()</span>
             <span class="k">if</span> <span class="n">bounds</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="n">valid</span> <span class="o">=</span> <span class="n">valid</span> <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">((</span><span class="n">theta</span> <span class="o">&gt;</span> <span class="n">bounds</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">theta</span> <span class="o">&lt;</span> <span class="n">bounds</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+                <span class="n">feasible</span> <span class="o">=</span> <span class="p">(</span><span class="n">theta</span> <span class="o">&gt;</span> <span class="n">bounds</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">theta</span> <span class="o">&lt;</span> <span class="n">bounds</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+                <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">on_bound</span> <span class="o">=</span> <span class="p">(</span><span class="n">theta</span> <span class="o">==</span> <span class="n">bounds</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">|</span> <span class="p">(</span><span class="n">theta</span> <span class="o">==</span> <span class="n">bounds</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+                    <span class="n">feasible</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">active</span><span class="p">,</span> <span class="n">on_bound</span><span class="p">,</span> <span class="n">feasible</span><span class="p">)</span>
+                <span class="n">valid</span> <span class="o">=</span> <span class="n">valid</span> <span class="o">&amp;</span> <span class="n">jnp</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">feasible</span><span class="p">)</span>
             <span class="n">scale</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">diagonal</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">diagonal</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">))</span>
             <span class="n">scaled</span> <span class="o">=</span> <span class="n">hessian</span> <span class="o">/</span> <span class="n">scale</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">/</span> <span class="n">scale</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
             <span class="n">scaled</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">valid</span><span class="p">,</span> <span class="p">(</span><span class="n">scaled</span> <span class="o">+</span> <span class="n">scaled</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">theta</span><span class="o">.</span><span class="n">size</span><span class="p">))</span>
@@ -1034,10 +1061,15 @@
             <span class="n">cutoff</span> <span class="o">=</span> <span class="n">theta</span><span class="o">.</span><span class="n">size</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="n">theta</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span> <span class="o">*</span> <span class="n">eigenvalues</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
             <span class="n">valid</span> <span class="o">=</span> <span class="n">valid</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">eigenvalues</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">cutoff</span><span class="p">)</span>
             <span class="n">factor</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">cholesky</span><span class="p">(</span><span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">valid</span><span class="p">,</span> <span class="n">scaled</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">theta</span><span class="o">.</span><span class="n">size</span><span class="p">)))</span>
-            <span class="n">tangent</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">scipy</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">cho_solve</span><span class="p">((</span><span class="n">factor</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span> <span class="n">d_eta</span> <span class="o">/</span> <span class="n">scale</span><span class="p">)</span> <span class="o">/</span> <span class="n">scale</span>
+            <span class="n">rhs</span> <span class="o">=</span> <span class="n">d_eta</span> <span class="o">/</span> <span class="n">scale</span>
+            <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">rhs</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">valid</span> <span class="o">&amp;</span> <span class="n">active</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">rhs</span><span class="p">)</span>
+            <span class="n">tangent</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">scipy</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">cho_solve</span><span class="p">((</span><span class="n">factor</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span> <span class="n">rhs</span><span class="p">)</span> <span class="o">/</span> <span class="n">scale</span>
+            <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">tangent</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">valid</span> <span class="o">&amp;</span> <span class="n">active</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">tangent</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">theta</span><span class="p">,</span> <span class="n">tangent</span> <span class="o">*</span> <span class="n">jnp</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">valid</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">jnp</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">inverse</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">lax</span><span class="o">.</span><span class="n">stop_gradient</span><span class="p">(</span><span class="n">theta</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">inverse</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="n">jax</span><span class="o">.</span><span class="n">lax</span><span class="o">.</span><span class="n">stop_gradient</span><span class="p">(</span><span class="n">theta</span><span class="p">),</span> <span class="n">active_bounds</span><span class="p">)</span>
 
 <div class="viewcode-block" id="ExponentialFamily.from_expectation">
 <a class="viewcode-back" href="../../api/index.html#normix.exponential_family.ExponentialFamily.from_expectation">[docs]</a>
@@ -1062,7 +1094,9 @@
 <span class="sd">        :math:`d\theta=H(\theta)^{-1}d\eta`, in forward and reverse mode.</span>
 <span class="sd">        Initial guesses and optimizer iterations are not differentiated.</span>
 <span class="sd">        Singular, numerically rank-deficient, nonfinite, or bound-active</span>
-<span class="sd">        solutions have NaN derivatives. The CPU backend is eager-only</span>
+<span class="sd">        solutions have NaN derivatives in this implementation. GIG also</span>
+<span class="sd">        differentiates stable projections on its two faces.</span>
+<span class="sd">        The CPU backend is eager-only</span>
 <span class="sd">        and does not support JAX transformations.</span>
 
 <span class="sd">        Parameters</span>

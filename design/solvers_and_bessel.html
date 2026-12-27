@@ -11,8 +11,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/design/solvers_and_bessel.html" />
 <meta property="og:site_name" content="normix" />
-<meta property="og:description" content="Scope. Why the Bregman solver is decoupled from ExponentialFamily, why Bessel evaluation is one moment-quadrature kernel with two array backends, and why the EM hot path still splits quad forms (JA..." />
-<meta name="description" content="Scope. Why the Bregman solver is decoupled from ExponentialFamily, why Bessel evaluation is one moment-quadrature kernel with two array backends, and why the EM hot path still splits quad forms (JA..." />
+<meta property="og:description" content="Scope. Why the Bregman solver is decoupled from ExponentialFamily, why Bessel evaluation is one moment-quadrature kernel with two array backends, and why the EM hot path still splits quad forms ( J..." />
+<meta name="description" content="Scope. Why the Bregman solver is decoupled from ExponentialFamily, why Bessel evaluation is one moment-quadrature kernel with two array backends, and why the EM hot path still splits quad forms ( J..." />
 
     <title>Solvers and Bessel Functions &#8212; normix</title>
   
@@ -486,6 +486,7 @@
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig">2. GIG η→θ</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rescaling">2.1 η-rescaling</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#solver-choice-in-em">2.2 Solver choice in EM</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gig-projections-and-moment-matching">2.3 GIG projections and moment matching</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bessel-functions">3. Bessel Functions</a><ul class="nav section-nav flex-column">
@@ -520,7 +521,7 @@
 <blockquote>
 <div><p><strong>Scope.</strong> Why the Bregman solver is decoupled from <code class="docutils literal notranslate"><span class="pre">ExponentialFamily</span></code>,
 why Bessel evaluation is one moment-quadrature kernel with two array
-backends, and why the EM hot path still splits quad forms (JAX) from
+backends, and why the EM hot path still splits quad forms (<a class="reference external" href="https://docs.jax.dev/en/latest/">JAX</a>) from
 the GIG solve (CPU).</p>
 <p><strong>Where things live.</strong> The <code class="docutils literal notranslate"><span class="pre">backend</span> <span class="pre">×</span> <span class="pre">method</span></code> matrix is in
 <a class="reference internal" href="exponential_family.html"><span class="doc">Exponential Family Core</span></a> § 3. This file owns the deeper rationale.</p>
@@ -719,7 +720,9 @@ without rescaling.</p>
 s = \sqrt{\eta_2/\eta_3},\qquad
 \tilde\eta = \bigl(\eta_1 + \tfrac12\log(\eta_2/\eta_3),\,\sqrt{\eta_2\eta_3},\,\sqrt{\eta_2\eta_3}\bigr).
 \]</div>
-<p>The rescaling balances the forward and inverse moments. The rates
+<p>The implementation divides the two square roots to compute <span class="math notranslate nohighlight">\(s\)</span>.
+Forming the ratio first can overflow or underflow even when <span class="math notranslate nohighlight">\(s\)</span> is representable.
+The rescaling balances the forward and inverse moments. The rates
 <span class="math notranslate nohighlight">\(\tilde a = a/s\)</span> and <span class="math notranslate nohighlight">\(\tilde b = bs\)</span> can still differ.
 We recover the original natural parameters from <span class="math notranslate nohighlight">\(\tilde\theta\)</span> by</p>
 <div class="math notranslate nohighlight">
@@ -753,9 +756,94 @@ The free residual in natural coordinates determines acceptance even when the opt
 <p>If the solve fails, eager calls raise <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code>.
 Inside <code class="docutils literal notranslate"><span class="pre">jit</span></code> the natural parameters are NaN.
 Batch EM handles either failure by setting <code class="docutils literal notranslate"><span class="pre">solver_failed</span></code> and keeping the last finite model.</p>
-<p>When <code class="docutils literal notranslate"><span class="pre">theta0</span></code> is <strong>not</strong> provided, <code class="docutils literal notranslate"><span class="pre">GeneralizedInverseGaussian.from_expectation</span></code>
-runs <code class="docutils literal notranslate"><span class="pre">solve_bregman_multistart</span></code> on the η-rescaled problem, with seeds
-from the Gamma / InverseGamma / InverseGaussian special cases.</p>
+<p>Interior solves without <code class="docutils literal notranslate"><span class="pre">theta0</span></code> use <code class="docutils literal notranslate"><span class="pre">solve_bregman_multistart</span></code> on the rescaled problem.
+The initial guesses come from the gamma, inverse-gamma and inverse-Gaussian special cases.</p>
+</section>
+<section id="gig-projections-and-moment-matching">
+<span id="gig-projection"></span><h3>2.3 GIG projections and moment matching<a class="headerlink" href="#gig-projections-and-moment-matching" title="Link to this heading">#</a></h3>
+<p><a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.from_expectation" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.from_expectation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">from_expectation()</span></code></a>
+minimizes <span class="math notranslate nohighlight">\(\psi(\theta)-\theta^\top\eta\)</span> over the GIG family, including its gamma and inverse-gamma faces.
+For a positive variable <span class="math notranslate nohighlight">\(Y\)</span>, the target <span class="math notranslate nohighlight">\(\eta\)</span> specifies the means of <span class="math notranslate nohighlight">\(\log Y\)</span>, <span class="math notranslate nohighlight">\(1/Y\)</span> and <span class="math notranslate nohighlight">\(Y\)</span>, in that order.
+At an interior optimum all three moments match.
+On a face, a bound can prevent one moment from reaching its target.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">jax</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">jax.numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">jnp</span>
+
+<span class="n">jax</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="s2">&quot;jax_enable_x64&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">normix</span><span class="w"> </span><span class="kn">import</span> <span class="n">GIG</span>
+
+<span class="n">eta</span> <span class="o">=</span> <span class="n">jnp</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">jax</span><span class="o">.</span><span class="n">scipy</span><span class="o">.</span><span class="n">special</span><span class="o">.</span><span class="n">digamma</span><span class="p">(</span><span class="mf">3.0</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">])</span>
+<span class="n">model</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span><span class="n">eta</span><span class="p">,</span> <span class="n">return_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The optimum is a gamma distribution with shape 3 and rate 1.
+Its <a class="reference internal" href="../theory/gig.html#gig-boundary-expectations"><span class="std std-ref">reciprocal moment</span></a> is <span class="math notranslate nohighlight">\(1/2\)</span>.
+The bound <span class="math notranslate nohighlight">\(\theta_2=-b/2\le 0\)</span> prevents a further increase.
+The diagnostics describe this optimum in the original units.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+<th class="head"><p>Example, up to roundoff</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">converged</span></code></p></td>
+<td><p>The constrained solve succeeded.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">moment_matched</span></code></p></td>
+<td><p>All target moments match within tolerance.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">moment_residual</span></code></p></td>
+<td><p>Fitted moments minus target moments.</p></td>
+<td><p><span class="math notranslate nohighlight">\((0,-1/2,0)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">active_bounds</span></code></p></td>
+<td><p>Binding bounds in natural parameter order <span class="math notranslate nohighlight">\((p-1,-b/2,-a/2)\)</span>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[False,</span> <span class="pre">True,</span> <span class="pre">False]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kkt_residual</span></code></p></td>
+<td><p>Infinity norm of the residual on free coordinates.</p></td>
+<td><p><span class="math notranslate nohighlight">\(0\)</span></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The constructor checks the free moments and the sign of the bound multiplier after undoing the rescaling.
+For convergence, the tolerance is the larger of <code class="docutils literal notranslate"><span class="pre">tol</span></code> and <code class="docutils literal notranslate"><span class="pre">BREGMAN_INVERT_ATOL</span></code>.
+For matching, all three moments must meet <code class="docutils literal notranslate"><span class="pre">tol</span></code>, including the one blocked by a bound.
+Both checks allow for roundoff and use absolute error for the log moment and relative error for the two positive moments.
+The reported residuals retain their original units.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">require_match=True</span></code> when the result must reproduce all three moments.
+An eager call raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the projection converges but misses a target.
+A failed solve still raises <code class="docutils literal notranslate"><span class="pre">SolverDidNotConverge</span></code>.
+Under JAX transformations such as <code class="docutils literal notranslate"><span class="pre">jit</span></code>, <code class="docutils literal notranslate"><span class="pre">vmap</span></code> or <code class="docutils literal notranslate"><span class="pre">grad</span></code>, rejected models have NaN parameters and derivatives.
+With <code class="docutils literal notranslate"><span class="pre">return_info=True</span></code>, the diagnostics still describe the projection.
+Neither mode emits a projection warning.
+Keep these options static when compiling a function.</p>
+<p>For a locally fixed active set <span class="math notranslate nohighlight">\(A\)</span> with strictly positive multipliers, let <span class="math notranslate nohighlight">\(F\)</span> denote the free coordinates.
+With <span class="math notranslate nohighlight">\(H=\nabla^2\psi(\theta)\)</span>, the JAX derivative solves</p>
+<div class="math notranslate nohighlight">
+\[
+H_{FF}\,d\theta_F=d\eta_F,\qquad d\theta_A=0.
+\]</div>
+<p>In the example, changing the reciprocal target slightly leaves the model fixed.
+Pass the diagnostics as auxiliary output to keep them out of the derivative.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">fitted_shape</span><span class="p">(</span><span class="n">target</span><span class="p">):</span>
+    <span class="n">dist</span><span class="p">,</span> <span class="n">info</span> <span class="o">=</span> <span class="n">GIG</span><span class="o">.</span><span class="n">from_expectation</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">return_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">dist</span><span class="o">.</span><span class="n">p</span><span class="p">,</span> <span class="n">info</span>
+
+<span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">info</span><span class="p">),</span> <span class="n">gradient</span> <span class="o">=</span> <span class="n">jax</span><span class="o">.</span><span class="n">jit</span><span class="p">(</span><span class="n">jax</span><span class="o">.</span><span class="n">value_and_grad</span><span class="p">(</span><span class="n">fitted_shape</span><span class="p">,</span> <span class="n">has_aux</span><span class="o">=</span><span class="kc">True</span><span class="p">))(</span><span class="n">eta</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">info</span><span class="o">.</span><span class="n">converged</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">info</span><span class="o">.</span><span class="n">moment_matched</span>
+<span class="k">assert</span> <span class="n">gradient</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="mf">0.0</span>
+</pre></div>
+</div>
+<p>All diagnostic fields have stopped gradients.
+At a target of exactly <span class="math notranslate nohighlight">\(1/2\)</span>, all three moments match but the active set changes.
+The derivative is NaN there, as it is for failed solves or a numerically singular free block.
+The CPU backend supports eager evaluation only.</p>
 </section>
 </section>
 <hr class="docutils" />
@@ -1050,6 +1138,7 @@ with <code class="docutils literal notranslate"><span class="pre">log_kernel(w)<
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig">2. GIG η→θ</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rescaling">2.1 η-rescaling</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#solver-choice-in-em">2.2 Solver choice in EM</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gig-projections-and-moment-matching">2.3 GIG projections and moment matching</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bessel-functions">3. Bessel Functions</a><ul class="nav section-nav flex-column">

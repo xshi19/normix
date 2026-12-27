@@ -506,6 +506,7 @@
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.exponential_family.ExponentialFamily.default_init"><code class="docutils literal notranslate"><span class="pre">ExponentialFamily.default_init()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.exponential_family.ExpectationInfo"><code class="docutils literal notranslate"><span class="pre">ExpectationInfo</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-normix.divergences">Divergences</a><ul class="nav section-nav flex-column">
@@ -898,7 +899,9 @@ The JAX path differentiates the solved stationarity condition:
 <span class="math notranslate nohighlight">\(d\theta=H(\theta)^{-1}d\eta\)</span>, in forward and reverse mode.
 Initial guesses and optimizer iterations are not differentiated.
 Singular, numerically rank-deficient, nonfinite, or bound-active
-solutions have NaN derivatives. The CPU backend is eager-only
+solutions have NaN derivatives in this implementation. GIG also
+differentiates stable projections on its two faces.
+The CPU backend is eager-only
 and does not support JAX transformations.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1002,6 +1005,26 @@ an initial model. For distributions with closed-form <code class="docutils liter
 </dl>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="normix.exponential_family.ExpectationInfo">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">normix.exponential_family.</span></span><span class="sig-name descname"><span class="pre">ExpectationInfo</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">converged</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moment_matched</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moment_residual</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kkt_residual</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">active_bounds</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/exponential_family.html#ExpectationInfo"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.exponential_family.ExpectationInfo" title="Link to this definition">#</a></dt>
+<dd><p>Diagnostics of a moment projection, in the original statistic coordinates.</p>
+<p>The signed moment residual is fitted minus target. The KKT residual
+measures stationarity on the free coordinates. The active mask follows
+natural parameter order. All fields are stopped JAX arrays.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>converged</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>moment_matched</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>moment_residual</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>kkt_residual</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+<li><p><strong>active_bounds</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p></li>
+</ul>
+</dd>
+</dl>
 </dd></dl>
 
 </section>
@@ -1221,6 +1244,7 @@ the joint distributions.</p>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.exponential_family.ExponentialFamily.default_init"><code class="docutils literal notranslate"><span class="pre">ExponentialFamily.default_init()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#normix.exponential_family.ExpectationInfo"><code class="docutils literal notranslate"><span class="pre">ExpectationInfo</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#module-normix.divergences">Divergences</a><ul class="nav section-nav flex-column">

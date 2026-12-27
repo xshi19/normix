@@ -636,12 +636,12 @@ derivative diverges with the sign of <span class="math notranslate nohighlight">
 </section>
 <section id="likelihood">
 <h2>Likelihood<a class="headerlink" href="#likelihood" title="Link to this heading">#</a></h2>
-<p>Given <span class="math notranslate nohighlight">\((\eta_1, \eta_2, \eta_3)\)</span>, the classical parameters solve
-<a class="reference internal" href="#equation-gig-expectation-params">(5)</a>. For a sample <span class="math notranslate nohighlight">\(x_1,\ldots,x_n\)</span> the maximum
-likelihood estimator is</p>
+<p>For attainable moments <span class="math notranslate nohighlight">\((\eta_1, \eta_2, \eta_3)\)</span>, the classical parameters
+solve <a class="reference internal" href="#equation-gig-expectation-params">(5)</a>. Empirical moments can lie outside this range.
+For a sample <span class="math notranslate nohighlight">\(x_1,\ldots,x_n\)</span> the maximum likelihood estimator, when it exists, is</p>
 <div class="math notranslate nohighlight" id="equation-gig-mle">
 <span class="eqno">(6)<a class="headerlink" href="#equation-gig-mle" title="Link to this equation">#</a></span>\[(\hat{p}, \hat{a}, \hat{b}) = \arg\max_{p,a,b} L_{GIG}(p, a, b | \hat{\eta}_1, \hat{\eta}_2, \hat{\eta}_3),\]</div>
-<p>where the log-likelihood, up to an additive constant, is</p>
+<p>where the interior log-likelihood per observation, up to an additive constant, is</p>
 <div class="math notranslate nohighlight" id="equation-gig-loglik">
 <span class="eqno">(7)<a class="headerlink" href="#equation-gig-loglik" title="Link to this equation">#</a></span>\[L_{GIG}(p, a, b | \hat{\eta}_1, \hat{\eta}_2, \hat{\eta}_3) =
 (p-1) \hat{\eta}_1 - \frac{1}{2} b \hat{\eta}_2 - \frac{1}{2} a \hat{\eta}_3
@@ -658,7 +658,12 @@ empirical moments. There is no closed form for <span class="math notranslate noh
 <a class="reference internal" href="../references.html#hu2005"><span class="std std-ref">Hu2005</span></a> reports that the moment equations for <span class="math notranslate nohighlight">\(\eta_2\)</span> and
 <span class="math notranslate nohighlight">\(\eta_3\)</span> can fail to have a solution when <span class="math notranslate nohighlight">\(|p|\)</span> is large.
 <a class="reference internal" href="../api/distributions.html#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.from_expectation" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.from_expectation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">from_expectation()</span></code></a>
-is the numerical inversion.</p>
+minimizes <span class="math notranslate nohighlight">\(\psi(\theta)-\theta^\top\hat\eta\)</span> over the natural domain, including both faces.
+On the gamma face <span class="math notranslate nohighlight">\(b=0\)</span>, the log moment and mean match, while the fitted
+reciprocal moment can be smaller than <span class="math notranslate nohighlight">\(\hat\eta_2\)</span>.
+On the inverse-gamma face <span class="math notranslate nohighlight">\(a=0\)</span>, the log and reciprocal moments match,
+while the fitted mean can be smaller than <span class="math notranslate nohighlight">\(\hat\eta_3\)</span>.
+See <a class="reference internal" href="../design/solvers_and_bessel.html#gig-projection"><span class="std std-ref">2.3 GIG projections and moment matching</span></a> for diagnostics, strict matching and the derivative on each face.</p>
 </section>
 <section id="hellinger-distance">
 <h2>Hellinger distance<a class="headerlink" href="#hellinger-distance" title="Link to this heading">#</a></h2>
