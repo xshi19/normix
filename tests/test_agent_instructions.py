@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / ".agents/skills"
 RULES = ROOT / ".cursor/rules"
 OVERLAYS = ROOT / "dev-notes/skill-overlays"
+HOSTS = ROOT / "dev-notes/agent-hosts"
 REVIEWER = ROOT / ".codex/agents/comment-sicko.toml"
 
 
@@ -97,12 +98,36 @@ def test_agent_routes() -> None:
 
 def test_instruction_links() -> None:
     agents = ROOT / "AGENTS.md"
-    for source in [agents, *OVERLAYS.glob("*.md"), *SKILLS.glob("*/SKILL.md")]:
+    for source in [
+        agents,
+        *HOSTS.glob("*.md"),
+        *OVERLAYS.glob("*.md"),
+        *SKILLS.glob("*/SKILL.md"),
+    ]:
         text = source.read_text(encoding="utf-8")
         for target in re.findall(r"\]\(([^)\s]+)\)", text):
             url = urlsplit(target)
             if not url.scheme and not url.netloc and url.path:
                 assert (source.parent / unquote(url.path)).exists(), (source, target)
+
+
+def test_host_adapter_routes() -> None:
+    workflows = {
+        "how": "Explanations",
+        "why": "Explanations",
+        "no-comments": "Comment review",
+        "interrogate": "Adversarial review",
+        "show-me": "Visual delivery",
+    }
+    for host in ("codex", "cursor"):
+        adapter = HOSTS / f"{host}.md"
+        headings = adapter.read_text(encoding="utf-8").splitlines()
+        for name, heading in workflows.items():
+            skill = SKILLS / name / "SKILL.md"
+            anchor = heading.lower().replace(" ", "-")
+            target = f"../../../dev-notes/agent-hosts/{host}.md#{anchor}"
+            assert f"]({target})" in skill.read_text(encoding="utf-8"), (skill, target)
+            assert headings.count(f"## {heading}") == 1, (adapter, heading)
 
 
 def test_cursor_rules() -> None:
