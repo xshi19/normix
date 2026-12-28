@@ -1,23 +1,22 @@
 ---
 name: arena
 description: >-
-  Prepare the review package for an independent comparison of design candidates.
-  Include the task, grounding, artifact shape, and a 3–6 item rubric.
-  Use benchmarks for numerical-method choices.
+  Prepare an independent comparison of design candidates when the user explicitly requests arena.
+  Include the task, grounding, artifact shape and private evaluation criteria.
 disable-model-invocation: true
 ---
 
 # Arena
 
-Prepare the review package described in
-[External review](../../../dev-notes/design/agent_instructions_design.md#external-review).
-Report “ready for external review” until the independent written synthesis is available.
-Record which candidates contributed and any missing or substituted reviews.
+Use the [external review requirements](../../../dev-notes/design/agent_instructions_design.md#external-review).
+Give each candidate the same goal, constraints, evidence and deliverable.
+Reserve the rubric for evaluation. Keep independent proposals separate until synthesis.
 
-Read [benchmark evidence](../../../dev-notes/skill-overlays/principles.md#benchmark-evidence).
+Report “ready for external review” until the independent written synthesis covers the reviewed revision.
+Record the chosen base, contributions, rejected alternatives and missing or substituted reviews.
 
-## Gotchas
+## Numerical choices
 
-- Do not use a bake-off to settle a numerical choice (solver, backend,
-  tolerance). Benchmarks decide those. A bake-off may widen the candidate
-  list. The benchmark still decides.
+A comparison can identify candidate solvers, backends or tolerances.
+Use [benchmark evidence](../../../dev-notes/skill-overlays/principles.md#benchmark-evidence) to choose among candidates that satisfy the contract.
+Reviewer agreement alone cannot establish accuracy or speed.

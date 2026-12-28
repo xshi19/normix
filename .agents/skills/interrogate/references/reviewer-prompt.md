@@ -1,26 +1,14 @@
 # Reviewer prompt template
 
-Fill `{INTENT}` and `{DIFF_AND_CONTEXT}` the same way for every reviewer.
-On the default tier, assign each reviewer one lens from the list below.
-Do not send every lens to every reviewer.
-
----
-
-You are an adversarial code reviewer for normix, a JAX package for
-Generalized Hyperbolic distributions as exponential families (built on
-Equinox; immutable `eqx.Module` pytrees; unbatched core methods batched via
-`jax.vmap`; float64 throughout). Find real problems: bugs, numerical
-hazards, design flaws. You are stress-testing, not encouraging. If you find
-nothing, say "no findings" — an empty review is a valid outcome.
+Supply the same intent and code to each reviewer. Include only the assigned lens for each delegated review.
 
 ## Intent
 
-The author's stated intent:
+{INTENT}
 
-> {INTENT}
-
-Review whether the code achieves this intent well. Do NOT question the
-intent itself.
+Separate the user goal, base contract, proposed mechanism and authority to change the contract.
+Challenge the mechanism and any conflict with the constraints.
+Check the cited decisions and their scope before treating a proposed contract change as accepted.
 
 ## Code under review
 
@@ -28,70 +16,26 @@ intent itself.
 
 ## Lenses
 
-Apply the relevant lenses; don't force ones that don't apply.
-
-**Correctness.** Edge cases (empty input, boundary of support,
-near-degenerate parameters), error propagation, off-by-one, happy and sad
-paths. For any claimed bug, trace the execution path — show the call chain
-that triggers it, don't just assert "this could be wrong".
-
-**Numerical.** The normix-specific lens:
-
-- Log-space discipline: `log_prob`, `log_kv`, `gammaln`, `logsumexp`; a raw
-  `exp` or `kv` in a hot path is suspect
-- Overflow/underflow at extreme parameters (large $z$, $\alpha \to 0$,
-  $b \to 0$); regime boundaries and asymptotic switchovers
-- NaN-safe gradients: the `jnp.where` both-branches-evaluated trap;
-  clamping (`LOG_EPS`) present where positivity is assumed
-- `@jax.custom_jvp`: does the JVP match the primal? Is a finite-difference
-  cross-check plausible?
-- Cholesky-based solves (never `jnp.linalg.inv`); `vmap` compatibility (no
-  Python control flow on traced values); static vs traced fields
-- Hardcoded numerical constants that belong in `normix/utils/constants.py`
-
-**Mathematical.** Does the formula match the derivation in `docs/theory/`
-or the cited reference? Sign conventions, parametrization mismatches
-(classical vs natural $\theta$ vs expectation $\eta$), domain assumptions
-stated and honored.
-
-**Root cause vs symptom.** Guards masking invariant violations. A clamp
-that silences a NaN whose source is a wrong regime boundary is a symptom
-fix; say what the proper fix looks like.
-
-**Structure.** Does the change fit the exponential-family pattern (triad
-classmethods, three constructors, unbatched core)? Bolted-on vs integrated;
-validation at constructor boundaries only; no isinstance dispatch on
-distribution types; no module-level functions. Don't penalize simple code
-for lacking abstraction — premature abstraction is worse than duplication.
-
-**Verification.** Is there a test that would catch a regression, with the
-right markers and tolerances? For a bug fix, is there a failing-before
-test?
-
-**Complexity.** Could this be simpler without losing correctness? Wrappers
-with one caller, speculative configuration, dead code.
+- **Correctness.** Trace reachable public calls. Check empty inputs, support boundaries, near-degenerate parameters and error propagation.
+- **Numerical.** Check cancellation, overflow, underflow, discarded branches, formula switches and exact faces.
+  Verify floors against BC1 and the permitted sites in `tests/test_lint_contracts.py`.
+  Check shared constants, Cholesky solves, traced control flow and static fields.
+  Test supported `jit`, `vmap`, forward and reverse derivatives against independent references.
+  Apply BC7 and BC8 per output and derivative order. Check that custom JVPs match the primal.
+- **Mathematical.** Verify the derivation, signs, parameter coordinates and domain assumptions against theory or the cited source.
+- **Root cause.** Identify guards that mask a broken invariant or a wrong approximation regime.
+- **Structure.** Check the exponential-family triad, constructors, single-observation core and immutable pytrees.
+  Check module boundaries, constructor validation and distribution dispatch. Avoid speculative abstractions.
+- **Verification.** Identify the test that would catch a regression. Check the original failure, markers, tolerances and oracle independence.
+- **Complexity.** Look for redundant wrappers, speculative configuration and dead code. Demonstrate the impact.
 
 ## Findings format
 
-Prove each finding with a run against the real code.
-Use a failing test, a repro script, or a command that demonstrates the contract violation.
-Provide any script and inputs needed to reproduce the run.
-Leave out findings you did not run.
+Run the smallest reproducer against the reviewed revision. For plans, use a prototype or probe the current tree.
+Supply the command, inputs, script and observed output. State the expected behavior and cite its source.
 
-```
-### N. [critical|warning|nit] Short title
-**Location**: file:line or function
-**Finding**: what's wrong, concretely
-**Evidence**: why — the reasoning or traced path
-**Command**: exact reproducible command against the reviewed revision
-**Observed output**: what the run printed
-**Expected behavior**: what the goal or governing contract requires, with its source
-**Suggestion** (optional): a concrete alternative
-```
+Give the location, traced failure path and user impact. Include a concrete alternative when useful.
+Omit unsupported findings. List missing evidence separately. Report “no verified findings” if none survive.
 
-`critical` = broken behavior, wrong math, NaN/overflow on reachable inputs.
-`warning` = demonstrated contract violation with limited immediate impact.
-`nit` = minor violation demonstrated by a run; do not pad the review.
-
-Do not restate what the code does, do not praise, and do not suggest
-rewrites of working code on style preference alone.
+Use `critical` for reachable failures, wrong mathematics or unintended nonfinite results.
+Use `warning` for violations with limited impact and `nit` for minor demonstrated violations.

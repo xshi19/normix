@@ -34,7 +34,7 @@ Resolve paths from the repository root and skill-local references from the skill
 | ASV benchmarks and dashboard | `asv_bench/README.md` |
 | Edit instructions | `.cursor/rules/rule-authoring.mdc` |
 | Python code, including tests and scripts | `.cursor/rules/coding-conventions.mdc` |
-| Comment Python, or review comments | `.agents/skills/no-comments/SKILL.md` and, for large diffs, `.codex/agents/comment-sicko.toml` |
+| Comment Python, or review comments | `.agents/skills/no-comments/SKILL.md` and, for large diffs on Codex, `.codex/agents/comment-sicko.toml` |
 | Add or change tests | `.cursor/rules/testing-guidelines.mdc` |
 | Change a boundary or floor | `.agents/skills/normix-boundaries/SKILL.md`, `dev-notes/design/exponential_family.md` § 4.3 |
 | Run, select, or profile tests | `.agents/skills/running-tests/SKILL.md` |
@@ -64,5 +64,6 @@ Resolve paths from the repository root and skill-local references from the skill
 
 `.agents/skills/README.md` lists project skills and pinned shared skills under `.agents/skills/`.
 Change a shared skill upstream in `xshi19/xshi-skills`; never edit a pinned copy. Read the matching plain Markdown attachment in `dev-notes/skill-overlays/` alongside its shared skill.
-Invocation settings live with each skill. See [host support](dev-notes/design/agent_instructions_design.md#host-support) for discovery and reviewer configuration.
+Invocation settings live with each skill. For host-specific steps, read the introduction and linked section for [Codex](dev-notes/agent-hosts/codex.md) or [Cursor](dev-notes/agent-hosts/cursor.md).
+See [host support](dev-notes/design/agent_instructions_design.md#host-support) for discovery and hand-offs.
 A workflow pointer does not authorize publishing or releasing.

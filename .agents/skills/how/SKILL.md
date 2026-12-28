@@ -1,83 +1,28 @@
 ---
 name: how
 description: >-
-  Codebase walkthroughs: "how does X work", subsystem architecture,
-  placement and layering questions ("where should this live", "is this the
-  right layer"), and optional architecture critique. One agent, no
-  fan-out. Use the why skill for history and motivation.
+  Explain current behavior, subsystem architecture, placement, and layering.
+  Use for walkthroughs, "how does X work?" and requests for architectural critique.
+  Use why for motivation or design history.
 ---
 
 # How
 
-Answer "how does X work?" at onboarding grade: enough for a working mental
-model, not annotated source code. Two modes — **Explain** (default) and
-**Critique** (when asked for architectural issues or improvements).
-
-## Ground in docs first
-
-normix documents itself; read before exploring code:
-
-- `dev-notes/design/index.md` quick-lookups table → the topical design doc
-- `dev-notes/ARCHITECTURE.md` — module hierarchy and storage tables
-- `docs/design/` — published rationale
-
-Then read the actual code (Grep + Read). Don't guess from file names.
-
-## One agent, two depths
-
-- **Small question** (one module, one function, one flow): answer inline —
-  normix is small enough that Grep + Read beats spawning anything.
-- **Subsystem question, Cursor only** (the Joint/Marginal mixture machinery,
-  the φ↔θ solver chain rule, the EM flow end to end): spawn one readonly subagent.
-  Use model `grok-4.7-xhigh` (Cursor Grok 4.7).
-  The `readonly` flag and that model slug are Cursor-only.
-  It explores and writes the explanation.
-  Keep the bulk file reads out of the parent context.
-  No parallel explorers.
-- **Subsystem question, Codex.** Read the files in this session with the tools you have.
-  Do not claim a separate read-only reviewer.
-
-If the question's scope is ambiguous, state your best-guess interpretation
-and proceed; let the user redirect.
+Use one investigator. Answer a narrow question inline.
+For a subsystem, follow the active host's instructions for [Codex](../../../dev-notes/agent-hosts/codex.md#explanations) or [Cursor](../../../dev-notes/agent-hosts/cursor.md#explanations).
+If the scope is unclear, state your interpretation and proceed.
 
 ## Explain output
 
-Adapt — not every section is needed for every question:
-
-- **Overview** — what it is and why it exists, 1–2 paragraphs
-- **Key concepts** — only the types/abstractions needed for the rest
-- **How it works** — the flow in prose, citing specific files and
-  functions; use the θ/η/ψ notation where it clarifies
-- **Where things live** — the files needed to start working in this area
-- **Gotchas** — non-obvious traps (both-branch `jnp.where` evaluation, the
-  CPU/JAX backend split, static vs traced fields, historical residue)
-
-Visual-first explanations — a diagram denser than chat mermaid, a
-side-by-side math comparison — go to the show-me skill. This skill
-stays prose-and-citation.
-
-Asked for a simple or STE explanation? Write and check the full
-explanation first, then apply the STE-style pass (unslop
-`references/ste.md`). Simplifying during exploration loses sources.
+Read the relevant topic from `dev-notes/design/index.md`, the layout in `dev-notes/ARCHITECTURE.md`, and published rationale in `docs/design/`.
+Trace the actual code from the entry point to the result.
+Explain the key types and data flow with file and function citations.
+Point out traps such as traced fields, backend differences or evaluation of both `jnp.where` branches.
+Use `show-me` for visual explanations. If the user requests simple wording, apply `unslop` after checking the full explanation.
 
 ## Critique mode
 
-Explain first — you cannot critique what you don't understand. Then the
-same agent (or the parent, for inline answers) reviews the architecture
-against: abstraction fit (each layer earning its keep), data-model fit
-(pytree shapes vs actual access patterns), boundary discipline (validation
-at constructors only), evolution readiness (how much changes when the next
-likely distribution or feature lands), complexity vs value, and consistency
-with sibling subsystems.
-
-Present the explanation first, then the critique in lead-judgment buckets:
-Act on / Consider / Noted / Dismissed. Check `dev-notes/design/design.md`
-before flagging something a decision row already settles — cite the row
-either way.
-
-## Gotchas
-
-- The explanation must stand on its own; a reader who only wants
-  understanding shouldn't wade through critique.
-- Cite design.md rows rather than re-deriving rationale — motivation
-  questions belong to the why skill.
+Only include a critique when the user asks for one. Keep the explanation self-contained and present it first.
+Have the same investigator check abstraction costs, pytree access patterns, constructor validation, extensibility and consistency with sibling modules.
+Cite the relevant ADRs from `dev-notes/design/design.md` for findings and dismissals.
+Group findings under Act on, Consider, Noted or Dismissed.

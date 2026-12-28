@@ -1,28 +1,13 @@
 # Architect runner prompt
 
-Use the design task and Phase A grounding from the review package.
-Cite the governing `design.md` rows, topical design document, and relevant
-`ARCHITECTURE.md` section. State which alternatives you considered.
+Use the design task and Phase A evidence. Follow the [design template](rationale-template.md).
+Cite the governing ADRs, topical rationale and relevant `ARCHITECTURE.md` section.
 
-Produce a design package shaped per `rationale-template.md`, under this
-discipline:
-
-- **Caller's usage first.** Write the quickstart and 2–3 realistic call
-  sites before any class sketch, then derive the shapes from them. The
-  usage is the spec: reconcile the sketch to the usage, never the reverse.
-- **Data structures first.** `eqx.Module` fields (marking
-  `eqx.field(static=True)` config), sufficient-statistic pytrees, θ/η
-  layouts. Trace each dominant access pattern through the proposed
-  structure; "we'll add a cache/index later" means the structure is wrong.
-- **Sketch, don't implement.** `NotImplementedError` bodies, docstrings
-  stating intent and invariants, `# pseudocode:` comments for tricky logic.
-  A reader should trace data from input to output from types and
-  signatures alone.
-- **Honor the normix decision table** (cite rows by number): immutable
-  `eqx.Module` (F1), three parametrizations (F2), triad classmethods (F4),
-  unbatched core (F5), constructor clamping (F6), no module-level functions
-  (F10), solver θ-space separation (S2). A design that must break a row
-  says so explicitly and argues why.
-- Encode invariants in structure over prose; validate at constructors,
-  trust internally; one source of truth per fact; flatten any call chain
-  that takes more than three files to trace.
+- Start with the quickstart and two or three realistic calls. Derive types and signatures from caller needs.
+- Sketch immutable `eqx.Module` fields, static configuration, sufficient-statistic pytrees and natural and expectation layouts.
+- Trace each main access pattern from inputs to outputs. Identify who owns each invariant and where callers could bypass it.
+- Compare a second shape. Prefer one owner for each state and one supported path for each operation.
+- Keep bodies as `NotImplementedError`. State intent and invariants in docstrings. Use pseudocode for tricky logic.
+- Check F1, F2, F4, F5, F10 and S2. Respect BC3 and the documented F6 transition for constructor constraints.
+- Preserve backend, placement and transformation guarantees. Identify each proposed exception, its rationale and any missing authority.
+- Examine repeated workarounds and long call chains. Verify that simplifying them preserves the mathematical contract.
