@@ -1,47 +1,30 @@
 ---
-description: Testing guidelines for probability distributions
+description: Distribution tests and tolerances
 globs: "**/tests/**/*.py"
 alwaysApply: false
 ---
 
 # Testing Guidelines
 
-## Framework
+## Coverage
 
-`pytest` with `@pytest.mark.parametrize` for multiple test cases.
+- Parametrize public methods over support boundaries, extreme parameters and near-degenerate cases.
+- Check densities, CDFs, quantiles and conversions against independent references such as SciPy. Round trips can hide errors.
+- Use seeded samples to check distributional fit, finite moments and parameter recovery within sampling error.
+- Verify partition gradients and Hessians against applicable moment identities.
+  Test [ambient moments](../../tests/test_joint_ambient_moments.py) directly for joint VG, NInvG and NIG (JEF-1).
 
-## Required Tests per Distribution
+## Tolerances
 
-1. **PDF/CDF vs scipy** — `rtol=1e-6, atol=1e-8`
-2. **Parameter roundtrip** — `from_classical → natural → from_natural → classical`, `rtol=0.02`
-3. **Sample sufficient statistics** — `E[t(X)]` from samples matches `expectation_params()`, `rtol=0.05`
-4. **Histogram vs PDF** — chi-square or visual validation
-5. **Gradient consistency** — `jax.grad(log_partition)` matches `expectation_params()`, `rtol=1e-4`
-6. **Fitting** — `fit_mle(samples)` recovers parameters within `rtol=0.05`
+- Set `rtol` and `atol` in `np.testing.assert_allclose` by method, regime and reference accuracy. Never relax tolerances to pass.
+- Use absolute error at zero. Where tiny tails must remain nonzero, check relative or log error.
+- Separate analytical, interpolated, limiting and round-trip [CDF and PPF checks](../../tests/test_cdf_ppf.py).
 
-## Tolerance Table
+## Boundaries and backends
 
-| Test | rtol | atol |
-|---|---|---|
-| PDF/CDF vs scipy | 1e-6 | 1e-8 |
-| Parameter roundtrip | 0.02 | 1e-4 |
-| Sample statistics | 0.05 | — |
-| Gradient/Hessian | 1e-4 / 1e-3 | — |
-| Fitting | 0.05 | — |
-
-## Cross-Validation
-
-- JAX results must match NumPy normix reference at corresponding parameters
-- Use `np.testing.assert_allclose` with explicit tolerances
-- Edge cases: near-degenerate limits, large parameters, boundary of support
-- Test supported boundaries, approach grids and declared rejection behavior with `tests/contracts/boundary.py`.
-
-## Backend contracts
-
-- Derive backend tests from S9/S11 in `dev-notes/design/design.md` and their topical rationale.
-- Test execution placement separately from values, `jit`, `vmap`, and derivative agreement.
-- For S9, inspect nested traced branches for host callbacks that execute the GIG primal.
-- Cover warm starts, cold starts, and batching through the public JAX constructor.
-- Do not infer execution placement from the returned array's device.
-- Keep CPU-pinned mathematical checks distinct from accelerator execution checks.
-- Report unavailable accelerator evidence as missing coverage.
+- Test [exact faces, approach grids, poles and rejection](../../tests/contracts/boundary.py).
+  Check each output through every supported [derivative order](../../.agents/skills/normix-boundaries/SKILL.md) (BC7, BC8).
+- Test CPU/JAX agreement, `jit`, `vmap`, both autodiff modes and placement separately where supported.
+- Check GIG residuals and derivatives for exact matches, stable projections, switches and failures (S11, S14).
+- Inspect [nested traces](../../tests/test_no_host_callbacks.py) for host callbacks in cold, warm and batched JAX calls to `GIG.from_expectation` (S9).
+  The output device alone cannot establish placement. Report missing accelerator coverage separately.

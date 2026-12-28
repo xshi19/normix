@@ -44,7 +44,6 @@ Keep `dev-notes/` links out of public docs, README and docstrings. Promote publi
 ### New Numerical Constant
 
 Define the value in `normix/utils/constants.py`. Update the constants table in `dev-notes/ARCHITECTURE.md`.
-For common constants, also update the table in `.cursor/rules/coding-conventions.mdc`.
 
 ### Design Decision Made
 

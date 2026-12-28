@@ -1,196 +1,59 @@
 ---
-description: Coding conventions for normix Python code
+description: Python conventions for normix distributions, numerical code and tests
 globs: "**/*.py"
 alwaysApply: false
 ---
 
 # Coding Conventions
 
-## Imports
+## Python API
 
-- `import jax`, `import jax.numpy as jnp`, `import equinox as eqx`
-- `from jax import Array` for type hints
-- `from jax.scipy.special import gammaln, digamma`
-- No `import scipy as sp` aliases
-- Bessel: `from normix.utils.bessel import log_kv, log_kv_moments`
-- Import shared constants from `normix.utils.constants` (see table below).
-
-## Type Hints
-
-- `jax.Array` for all array arguments and returns
-- `Optional`, `Union` from `typing` when needed
-- Return type on all public methods
-
-## LaTeX for Mathematical Formulas
-
-**ALWAYS use LaTeX** for mathematical formulas throughout the project:
-
-| Location | Format | Example |
-|----------|--------|---------|
-| Docstrings (inline) | `:math:\`...\`` | `:math:\`\\alpha > 0\`` |
-| Docstrings (block) | `.. math::` directive | `.. math::\n\n    p(x) = ...` |
-| README.md / Jupyter markdown / `.mdc` rules | `$...$` inline, `$$...$$` block | `$\\alpha > 0$` |
-
-This is critical because normix is math-heavy. Plain-text like "alpha > 0" in docstrings is not acceptable.
-
-## Attribute Naming Convention
-
-Internal parameter attributes **MUST** use Greek letter names matching the mathematical notation in docstrings. This ensures the code reads naturally alongside the formulas.
-
-| Distribution | Attributes | Math Symbols |
-|---|---|---|
-| Gamma | `alpha`, `beta` | $\alpha$, $\beta$ |
-| InverseGamma | `alpha`, `beta` | $\alpha$, $\beta$ |
-| InverseGaussian | `mu`, `lam` | $\mu$, $\lambda$ |
-| GIG / GeneralizedInverseGaussian | `p`, `a`, `b` | $p$, $a$, $b$ |
-| MultivariateNormal | `mu`, `L_Sigma` | $\mu$, $L_\Sigma$ |
-| JointNormalMixture (base) | `mu`, `gamma`, `L_Sigma` | $\mu$, $\gamma$, $L_\Sigma$ |
-| JointVarianceGamma | `alpha`, `beta` | $\alpha$, $\beta$ (Gamma) |
-| JointNormalInverseGamma | `alpha`, `beta` | $\alpha$, $\beta$ (InvGamma) |
-| JointNormalInverseGaussian | `mu_ig`, `lam` | $\mu_{IG}$, $\lambda$ (IG) |
-| JointGeneralizedHyperbolic | `p`, `a`, `b` | $p$, $a$, $b$ (GIG) |
-
-**Key rules:**
-- **Cholesky factors** of covariance matrices are always `L_Sigma` (never just `L`).
-- **Public API** constructors (e.g. `from_classical(alpha=..., beta=...)`) keep readable English names matching the math; internal equinox fields use the same names.
-
-## Docstrings
-
-- NumPy style: `Parameters`, `Returns`, `Notes` (with `.. math::` for formulas)
-- One-line summary first, then blank line, then details
-- No template boilerplate — keep it concise
-- Reference formulas only when non-obvious from the code
-- No long derivation comments inline — move math to `docs/theory/` or `dev-notes/tech_notes/`
-- Follow `.agents/skills/no-comments/SKILL.md` for inline comments.
-
-## Module Structure
-
-- One distribution per file
-- Private helpers prefixed with `_`
-- No `__all__` — export via `__init__.py`
-- Bessel functions in `normix/utils/bessel.py`
-- Shared numerical constants in `normix/utils/constants.py`
+- Use `jax`, `jax.numpy as jnp` and `equinox as eqx`. Do not alias SciPy as `sp`.
+- Annotate public methods, including returns. Use `jax.Array` for JAX arrays.
+- Group each distribution family in one module. Export public names through `__init__.py`.
+- Put distribution operations on the class (F10). Use polymorphism for distribution dispatch.
+- Prefix private helpers with `_`. Follow the [naming checks](../../docs/development/lint-rules.md#function-and-method-names) for backend suffixes and legacy names.
+- Share common calculations. Avoid forwarding wrappers, shorthand aliases and expensive properties.
+- Match parameter names to the [stored fields](../../dev-notes/ARCHITECTURE.md#distribution-storage) and formulas.
+  Use `L_Sigma` for the Cholesky factor (C2). Name statistic fields descriptively in theory order (C3).
 
 ## Log-Partition Triad
 
-Every `ExponentialFamily` subclass has a **triad** of three classmethods, each with a JAX and a CPU variant:
+- Implement `_log_partition_from_theta`. Use classmethods throughout the [triad](../../dev-notes/design/exponential_family.md#2-the-log-partition-triad) (F3, F4).
+- Inherit JAX autodiff by default. Keep family-specific analytical gradients and Hessians where their domains, accuracy or cost warrant them.
+- Inherit the CPU wrappers unless a Bessel-dependent method needs a native CPU implementation.
+- Prefer the parent `expectation_params` and `fisher_information` when the triad gives the required moments without losing parameter precision.
+- For joint VG, NInvG and NIG, use [ambient GH statistics](../../dev-notes/decisions/JEF-1-joint-ambient-moments.md).
+  Never differentiate their restricted partition for these moments or lift the law to joint GH.
+  Keep [JointStudentT](../../dev-notes/decisions/M9-dense-student-t.md) on its own four blocks.
+- Inherit `fit_mle`. Apply sample weights when averaging statistics. Forward `theta0`, `maxiter`, `tol` and `verbose` to `from_expectation`.
+- Pass `grad_fn` and `hess_fn` in natural coordinates on [every solver attempt](../../dev-notes/design/solvers_and_bessel.md#multistart-retry-callbacks-s2).
+  The solver applies the chain rule.
 
-```
-                     JAX (JIT-able)                  CPU (numpy/scipy)
-                     ─────────────                   ─────────────────
-log-partition        _log_partition_from_theta        _log_partition_cpu
-gradient             _grad_log_partition              _grad_log_partition_cpu
-Hessian              _hessian_log_partition           _hessian_log_partition_cpu
-```
+## JAX execution
 
-**Tier 1** (`_log_partition_from_theta`) is abstract — every subclass must implement it.
+- Keep distribution instances immutable. Return a new instance for updates with `eqx.tree_at`.
+- Keep array leaves traceable, including `EtaUpdateRule` hyperparameters (E6). Reserve static fields for non-traced configuration.
+- Write pure single-observation methods. Batch with `jax.vmap`. Avoid Python branches on traced values.
+- In log-partition functions, use `jnp.where` with safe inputs for discarded branches (F7).
+- Apply JIT at the outer supported boundary. Check the [capability matrix](../../docs/user_guide/capabilities.md) before promising transformations.
+  An internal EM scan does not make the host fit traceable.
+- Preserve the caller's [backend and device](../../dev-notes/design/solvers_and_bessel.md#s9-backend-decisions).
+  Keep solver failures distinct from EM divergence (E17).
 
-**Tier 2** (JAX grad/Hessian) defaults to `jax.grad`/`jax.hessian`; override with analytical formulas when available (e.g. Gamma uses digamma/trigamma).
+## Numerical stability
 
-**Tier 3** (CPU) defaults to wrapping Tier 2; override with native numpy/scipy only when the JAX version calls `log_kv` (i.e. GIG). Distributions without Bessel functions never need to override Tier 3.
+- Use float64 and log-space arithmetic. Use Cholesky solves instead of explicit matrix inverses.
+- Use `log_kv` and `log_kv_moments` from [the Bessel kernel](../../normix/utils/bessel.py).
+  Never use raw `kv` or finite differences for order derivatives in production.
+- Import numerical safeguards from [shared constants](../../normix/utils/constants.py) (F9). Never hardcode local thresholds in distributions or utilities.
+- Preserve valid parameters exactly. Reject invalid constructor inputs under [BC3](../../dev-notes/design/exponential_family.md#constructor-constraints-bc3).
+- Restrict floors to `PERMITTED_FLOORS` in [the lint contracts](../../tests/test_lint_contracts.py).
+  Follow [normix-boundaries](../../.agents/skills/normix-boundaries/SKILL.md) for limits, switches, moment existence and derivatives.
 
-**Rules:**
-- The triad methods are `@classmethod` (not `@staticmethod`) because the default Tier 2 and Tier 3 implementations reference `cls` to resolve the subclass's `_log_partition_from_theta`.
-- Both `grad_fn` and `hess_fn` passed to the solver operate in **θ-space** only. The solver applies the φ↔θ chain rule internally. Never pass phi-space gradient or Hessian functions from distributions.
-- `expectation_params(backend='jax'|'cpu')` and `fisher_information(backend='jax'|'cpu')` come from the triad in the parent. Do not override them in subclasses. Exception: joint VG, NInvG, and NIG (`_ambient_moment_contract`) return ambient $E[t]$ and $\mathrm{Cov}[t]$ of the GH statistic. Do not build those with `jax.grad` / `jax.hessian` of the restricted $\psi$, and do not lift the law to `JointGeneralizedHyperbolic`.
-- `fit_mle` is a generic parent method (`vmap(sufficient_statistics)` + `from_expectation`). Do not override it in subclasses — any specialisation belongs in `from_expectation`.
+## Documentation and figures
 
-## Code Organization Within a Distribution Class
-
-1. Stored attributes (as `eqx.Module` fields)
-2. Tier 1: `_log_partition_from_theta`, `natural_params`, `sufficient_statistics`, `log_base_measure`
-3. Tier 2: `_grad_log_partition`, `_hessian_log_partition` (if analytical override needed)
-4. Tier 3: `_log_partition_cpu`, `_grad_log_partition_cpu`, `_hessian_log_partition_cpu` (if Bessel-dependent)
-5. Moments and sampling: `mean`, `var`, `std`, `cdf`, `rvs`
-6. Constructors: `from_natural`, `from_expectation` (if closed-form or special override needed)
-7. Private staticmethods (e.g. `_initial_guesses`) — GIG-specific multi-start helpers
-
-## Method Naming
-
-- No `_impl` suffix — use descriptive names (e.g. `_compute_posterior_expectations`, not `_conditional_expectations_impl`)
-- `fit_mle` MUST accept and forward `theta0`, `maxiter`, `tol` kwargs to `from_expectation`
-
-## Do / Don't
-
-- Factor shared computation into one function — no duplication across methods
-- No redundant methods, wrappers, or variables
-- Prefer the triad defaults (`jax.grad`/`jax.hessian`) over separate analytical overrides unless the gain is meaningful
-- Analytical Tier 2 overrides are worthwhile for closed-form formulas (e.g. digamma for Gamma)
-- Analytical Tier 2 overrides for complex Bessel formulas should be justified by Newton solver use
-- Immutable `eqx.Module` — no mutation, no `_fitted` flags, no `_invalidate_cache()`
-- Parameter updates return a new instance via `eqx.tree_at`
-- Fitter config (`max_iter`, `tol`) is `eqx.field(static=True)`
-
-## JAX Patterns
-
-- **Pure functions:** no side effects, no global state, no print inside JIT
-- **Unbatched core:** `log_prob(x)` for single observations; batch via `jax.vmap`
-- **JIT boundaries:** JIT the outermost function (e.g. entire EM loop), not individual methods
-- **Static vs traced:** loop bounds, config, string args are static; arrays are traced
-- **`jax.lax.while_loop`** for EM convergence loops (JIT-compatible early stopping)
-- **`jax.lax.scan`** for online EM per-epoch iteration
-- **`jax.lax.cond`** / `jnp.where` instead of Python `if` on traced values
-
-## Numerical Constants (`normix.utils.constants`)
-
-**NEVER hardcode numerical constants** (`1e-30`, `1e-300`, `1e-5`, etc.) in distribution or utility files. Import from `normix.utils.constants`.
-
-| Constant | Value | Purpose |
-|---|---|---|
-| `SOLVER_LOG_MIN` | `1e-30` | Use only for reviewed solver coordinate transforms and initial damping. |
-| `GIG_PSI_SMALL_Z_MAX` | `1e-10` | Double GIG quadrature nodes when √(ab) is below this. Only exact zero rates select a boundary law. |
-| `RENYI_TAYLOR_EPS` | `1e-6` | Half-width of Rényi Taylor window about α = 1 |
-| `HESSIAN_DAMPING` | `1e-6` | Relative Tikhonov coefficient (Newton: $\lambda\,\mathrm{tr}H/n$) |
-| `GIG_INIT_RATE_THETA_MAX` / `KKT_ACTIVE_GAP` | `-1e-8` / `1e-8` | Warm-start cap for GIG θ₂, θ₃; strict KKT active-set gap |
-| `KKT_NEAR_GAP` | `1e-2` | Wider bound gap used only when deciding whether η was inverted |
-| `BREGMAN_INVERT_ATOL` | `1e-5` | Free residual below which `from_expectation` returns a model |
-| `GIG_THETA_PERTURB` | `1e-4` | Near-zero perturbation for θ₂, θ₃ in GIG multi-start |
-| `GIG_FIT_RATE_MIN` | `1e-6` | Lower fit bound for GIG `a`, `b` in the GH M-step and fit seeds |
-| `GIG_FIT_RATE_MAX` | `1e6` | Upper fit bound for GIG `a`, `b` in the GH M-step and fit seeds |
-| `GIG_P_MAX` | `50.0` | Maximum \|p\| from GIG solver before fallback |
-| `B_POST_FLOOR` | `1e-6` | Floor for posterior GIG scale `b_post` in E-step (VG only) |
-| `EM_REFERENCE_PRODUCT` | `11.0` | Minimum mixing-moment product when EM substitutes a divergent VG/NInvG moment |
-| `ALPHA_MIN_MARGIN` | `0.1` | Margin ε for opt-in VG `fit(alpha_min=…)` shape bound |
-| `SIGMA_REG` | `1e-8` | Regularisation for covariance matrix in M-step |
-| `MOMENT_CANCEL_ATOL` | `1e-6` | Switch `compute_eta_from_model` to moments about μ when ε‖μ‖²\|E[1/Y]\| exceeds this |
-| `MSTEP_DENOM_MIN` | `1e-10` | Magnitude floor for near-singular normal M-step denominators; keep the sign |
-| `FACTOR_FIT_D_MIN` | `1e-8` | Positivity floor for diagonal `D` in factor M-step |
-| `SIGMA_INIT_REG` | `1e-4` | Regularisation for empirical Σ during moment init |
-| `BESSEL_QUAD_NODES` | `192` | GL nodes for the whole-line `log_kv` kernel (two panels) |
-| `BESSEL_QUAD_LOG_DROP` | `40` | Target log-density drop at each window edge |
-| `BESSEL_WINDOW_TILT` | `2` | Largest \|k\| the window must cover |
-| `BESSEL_WINDOW_ITERS` | `40` | Bisection steps per window edge |
-| `TORSION_SPECTRAL_FLOOR` | `1e-12` | Relative spectral floor for Meucci torsion / ENB |
-
-## Numerical Stability
-
-- Work in log-space: `log_prob`, `log_kv`, `gammaln`, `logsumexp`
-- Preserve inputs (Rule A, `dev-notes/design/exponential_family.md`). Use only reviewed solver/model/dummy floors in `tests/test_lint_contracts.py::PERMITTED_FLOORS`.
-- Float64 everywhere — `jax.config.update("jax_enable_x64", True)` at init
-- Cholesky-based linear algebra: `solve_triangular` and `cho_solve`, never `jnp.linalg.inv`
-- Bessel functions: use `log_kv` / `log_kv_moments` from `normix.utils.bessel`, never raw `kv`
-
-## Things to Avoid
-
-- Redundant computation across methods — share via a single function
-- `@property` for expensive operations — compute explicitly
-- Deep class hierarchies — prefer composition (e.g. `NormalMixture` owns `JointNormalMixture`)
-- Global mutable state, `__dict__` manipulation, metaclasses
-- Long inline comments explaining derivations — move to `dev-notes/tech_notes/` or `docs/theory/`
-- Wrapper functions in utils that duplicate distribution API — methods belong on the class
-- isinstance-based dispatch over distribution types — add methods to the base/subclass instead
-- Putting all code in `__init__.py` — split into logical modules
-- Defining numerical constants locally (e.g. `_EPS = 1e-30`, `eps = 1e-5`) — import from `normix.utils.constants`
-- Finite differences for Bessel order derivatives — use `log_kv_moments`
-- **Unnecessary aliases or wrapper functions.** Do not create module-level aliases like `_foo = SomeClass.method` just to shorten a reference. Call the method directly (e.g. `cls._log_partition_from_theta`). Wrappers that only convert types or forward arguments without adding logic should be inlined at the call site.
-
-## Method Placement
-
-Methods that intrinsically belong to a distribution (pdf, cdf, mean, var, rvs) must be
-on the distribution class, not in utility modules. Utils only contain notebook-specific
-helpers (plotting, validation printing, EM convergence tracking).
-
-## Figure Conventions
-
-Use golden ratio for figure dimensions: `FIG_W=12, FIG_H=FIG_W/φ ≈ 7.42`.
-Use `dpi=110` for notebooks. Import from `normix.utils.plotting`.
+- Start NumPy docstrings with a one-line summary and a blank line. Use `Parameters`, `Returns` and `Notes` as needed.
+- Write LaTeX with `:math:` and `.. math::` in docstrings. Use `$...$` and `$$...$$` in Markdown and rules.
+- Follow [no-comments](../../.agents/skills/no-comments/SKILL.md) for inline comments. Put derivations in theory pages or technical notes.
+- For notebooks, use `FIG_W` and `FIG_H` from `normix.utils.plotting` with `dpi=110`.
