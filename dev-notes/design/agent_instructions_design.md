@@ -135,7 +135,7 @@ The official documentation establishes these boundaries:
 - Codex discovers repository skills under `.agents/skills` and follows skill-directory symlinks.
   Duplicate skill names do not merge.
   See [Codex skills](https://developers.openai.com/codex/skills).
-- Cursor discovers `.agents/skills/`.
+- Cursor desktop discovers project skills under `.agents/skills/`.
   See [Cursor skills](https://cursor.com/docs/skills).
   That page also names a second project skills directory.
   This repo does not use that second directory.
@@ -186,9 +186,8 @@ Do not add symlinks under `.agents/skills/`.
 Symlinks into a second skills directory were rejected.
 Pinned copies stay the directories that `install.sh` wrote.
 
-Keep each skill's invocation flags unchanged.
-`figure-it-out` keeps `allow_implicit_invocation: false`.
-`arena` keeps `disable-model-invocation: true`.
+The directory migration preserved the invocation flags in use at the time.
+Keep [invocation policies](#discovery-smoke) consistent across hosts.
 Reopen this choice if either host stops scanning `.agents/skills/`.
 
 ### Workflow skills: narrow triggers, recorded outputs
@@ -305,13 +304,14 @@ At no point does the agent load everything. Context grows only as needed.
 
 ## Host support
 
-Cursor and Codex read the same files. They do not load those files the same way.
+Codex and Cursor desktop share the repository files. Each client controls how it loads them.
+Check project discovery separately when using a terminal client.
 
 ### Cursor
 
 - A rule with `alwaysApply: true` loads in every session.
   Today those rules are `project-overview.mdc` and `rule-authoring.mdc`.
-- Any other `.mdc` rule loads when its `globs` match an open file.
+- Cursor attaches scoped rules when a file in context matches their `globs`.
 - A skill `description` is in the skill list. The body loads when the skill is selected.
 - `disable-model-invocation: true` blocks implicit selection. The file stays readable.
 
@@ -323,16 +323,14 @@ Cursor and Codex read the same files. They do not load those files the same way.
   Codex does not evaluate `.mdc` frontmatter.
 - Read each selected rule or skill body from the route in `AGENTS.md`.
 - Normix-owned skills are real directories under `.agents/skills/`.
-  Codex matches those skills by description.
+  The initial catalog can vary by client version. Use the root routes for required context.
   Do not keep a second copy of a normix skill.
 - Project additions to shared skills live in `dev-notes/skill-overlays/` and load through the `AGENTS.md` routes.
 - `.agents/skills/` also holds pinned copies of shared skills from `xshi19/xshi-skills`.
   The pin, the vendored list, and the normix-owned list are in `.agents/skills/README.md`.
   Change a shared skill only by a pull request to that repo.
-- `figure-it-out` stays explicit-only.
-  Its `agents/openai.yaml` sets `allow_implicit_invocation: false`.
-- `arena` sets `disable-model-invocation: true`.
-  Codex discovers that directory with the other normix skills.
+- `figure-it-out` and `arena` require explicit invocation on both hosts.
+  The [external review requirements](#external-review) still apply when preparing a package without `arena`.
 - `.codex/agents/` holds project custom agents.
   `comment-sicko.toml` names `comment_sicko` and sets no `model`.
   The agent inherits the parent model.
@@ -350,29 +348,24 @@ Cursor and Codex read the same files. They do not load those files the same way.
 
 ### Discovery smoke
 
-Read-only. Do not add a second copy of a normix skill.
+Run the [instruction checks](../../tests/test_agent_instructions.py) from the repository root.
+The default CI suite includes these tests. Use `-s` to print the expected project skills by invocation policy.
 
-1. Check that `.agents/skills/` contains no symlinks.
-   Vendored names are listed in `.agents/skills/README.md`.
-   Every other directory there is normix-owned.
-2. Check that `.agents/skills/figure-it-out/agents/openai.yaml` sets `allow_implicit_invocation: false`.
-3. Check that `.agents/skills/arena/SKILL.md` sets `disable-model-invocation: true`.
-4. Check that `.codex/agents/comment-sicko.toml` sets `name = "comment_sicko"`.
-5. If `codex` is on `PATH`, run the read-only command below.
+```bash
+uv run --frozen pytest -qs tests/test_agent_instructions.py
+```
 
-   ```bash
-   codex --ask-for-approval never exec --sandbox read-only \
-     "List the skill names in your startup catalog. Do not edit files."
-   ```
+The checks read the skill inventory, invocation flags, root routes, project attachments, Cursor rules and Codex reviewer configuration.
+Both hosts allow implicit selection by default.
+For explicit invocation only, set `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`.
 
-   Expect the normix-owned names, except skills that set `allow_implicit_invocation: false`.
-   `figure-it-out` sets that flag.
-   The implicit shared skills are `notation-economy`, `decision-records`, `mutation-testing`, and `numerical-review`.
+Static checks cannot prove which skills a client loads or selects.
+After a client upgrade, open a fresh session at the repository root in Codex and Cursor desktop.
+Compare each client's skill picker with both printed groups. Ignore personal and bundled skills.
 
-   `benchmarking` and the `principle-*` skills stay out of that catalog.
-   Those eight skills set `allow_implicit_invocation: false`.
-   `arena` has no `agents/openai.yaml`.
-   Codex may list `arena`.
+Check that an ordinary review request leaves `arena` inactive.
+Check that an explicit `$arena` in Codex or `/arena` in Cursor selects it.
+Record the client version and any missing or unexpected skills.
 
 ### External review
 
