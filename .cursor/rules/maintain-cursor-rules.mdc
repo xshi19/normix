@@ -63,5 +63,3 @@ being edited. This is the primary mechanism for progressive disclosure.
 - **Don't add implementation details.** Rules say *what* and *what not to do*.
   Implementation details belong in code, docstrings, or tech notes.
 - **In Cursor, `project-overview.mdc` and `rule-authoring.mdc` are always applied.** Keep both under the length cap.
-- **`coding-conventions.mdc` is over the length cap.** Do not add lines to it.
-  Split it before the next addition.
