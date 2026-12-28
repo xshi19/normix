@@ -102,6 +102,7 @@ def test_instruction_links() -> None:
         agents,
         *HOSTS.glob("*.md"),
         *OVERLAYS.glob("*.md"),
+        *RULES.glob("*.mdc"),
         *SKILLS.glob("*/SKILL.md"),
     ]:
         text = source.read_text(encoding="utf-8")
