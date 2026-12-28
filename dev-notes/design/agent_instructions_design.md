@@ -52,6 +52,7 @@ Layer 2   dev-notes/design/*.md      Read on demand for a design decision.
 Layer 3   dev-notes/tech_notes/*.md  Read on demand for a numerical problem.
 Layer 4   .agents/skills/            Normix-owned skills and pinned copies. Both hosts read bodies on demand.
           dev-notes/skill-overlays/  Plain project attachments, read through AGENTS.md routes.
+          dev-notes/agent-hosts/     Execution instructions for the active host, linked by workflow.
 ```
 
 Each layer adds context **only when relevant**. An agent fixing a test never
@@ -97,7 +98,8 @@ Every fact appears in exactly one place. Other documents **point** to it.
 | Coding conventions | `.cursor/rules/coding-conventions.mdc` | `AGENTS.md` context map |
 | Distribution catalog | `.cursor/rules/project-overview.mdc` | `AGENTS.md` |
 | Numerical constants | `normix/utils/constants.py` | `.cursor/rules/coding-conventions.mdc` |
-| Design rationale | `design.md` | `AGENTS.md` |
+| Accepted decisions | [ADRs](../decisions/) | [Generated index](design.md) and topical rationale |
+| Host-specific workflow steps | [Codex](../agent-hosts/codex.md), [Cursor](../agent-hosts/cursor.md) | Links from the relevant skills |
 | Mathematical derivations | `../../docs/theory/*.md` | `AGENTS.md`, `../ARCHITECTURE.md` |
 | Bessel implementation | `../tech_notes/bessel_*.md` | `../ARCHITECTURE.md` |
 | Instruction length caps | `.cursor/rules/rule-authoring.mdc` | `maintain-agents-md.mdc`, `maintain-cursor-rules.mdc`, this file |
@@ -192,37 +194,20 @@ Reopen this choice if either host stops scanning `.agents/skills/`.
 
 ### Workflow skills: narrow triggers, recorded outputs
 
-- Each workflow skill states its trigger in the description and its
-  non-trigger in the body (architect: "would this add a `design.md`
-  row? if not, skip"). Skills produce records; docs remain the record —
-  architect *lands* a design.md row rather than replacing the table.
-- Cross-family reviews require an independent written synthesis.
-  Architect Phase B prepares the review package and stops. On Cursor, the
-  default interrogate tier is Grok 4.7 reviewers with distinct lenses.
-  On Codex, a sequential lens pass is not that review.
-  Escalation uses § Host support.
-  Use it for Bessel, the GIG/GH solvers, the EM fitter, or `@jax.custom_jvp`.
-  Use it when the user asks for a cross-family review.
-  Do not copy a model list into another skill.
-- Checkpoint policy: routine reversible work proceeds within the established contract.
-  Structural or execution-contract changes follow architect Phase C.
-  Existing user authorization applies; a new contract change needs agreement on that change.
+- Keep triggers, required evidence and completion criteria in each skill.
+  Link to [host instructions](#host-support) only for steps whose execution differs.
+- [Architect](../../.agents/skills/architect/SKILL.md) covers structural changes and changes to execution contracts.
+  Phase B requires [external review](#external-review). Phase C checks authorization before implementation.
+  Record approved decisions in ADRs and regenerate the index.
+- [Interrogate](../../.agents/skills/interrogate/SKILL.md#choose-the-review-tier) defines when to escalate.
+  The same escalation conditions and evidence requirements apply on both hosts.
+  Routine reversible work can proceed within an established contract.
 
 ### Visual artifacts (show-me, 2026-08)
 
-Conversation-scoped explanations that chat mermaid / LaTeX can't carry
-— a side-by-side parametrization, a layout, a research-note page —
-go through the `show-me` skill (row C5). Smallest view first; HTML
-is the last resort, matching `docs/_static/normix.css` tokens.
-
-HTML is not a third documentation system. Durable notes still land in
-`docs/` or `dev-notes/`. The desktop menu and the cloud screenshot path
-are Cursor-only. Delivery steps are in `.agents/skills/show-me/SKILL.md`.
-
-On Codex, write HTML outside the git tree.
-Give an ordinary link to that file.
-Do not assume Mermaid or `/opt/cursor/artifacts/`.
-Survey: `../references/humanlayer_skills_review.md`.
+[Show-me](../../.agents/skills/show-me/SKILL.md) chooses the smallest useful view under C5 and C7.
+Use HTML for comparisons that simpler views cannot convey. Keep conversation artifacts outside the repository.
+Promote durable explanations to `docs/` or `dev-notes/`. See the [original survey](../references/humanlayer_skills_review.md).
 
 ### Completion criteria in skill bodies
 
@@ -292,10 +277,8 @@ Git commit conventions for docs and all other changes are codified in the
 3. Needs to understand GIG optimization → reads `../tech_notes/gig_eta_to_theta.md`
 4. Needs to add a new distribution → follows the `agent-maintenance`
    skill's "New Distribution Added" trigger list
-5. Proposes a new ABC layer → `architect` skill (checkpoint, then a
-   `design.md` row)
-6. Needs a side-by-side math comparison → `show-me` skill (HTML last
-   resort). Cursor may screenshot. Codex uses a writable path and an ordinary link.
+5. Proposes a new ABC layer → `architect` for external review, agreement and an ADR.
+6. Needs a side-by-side math comparison → `show-me` and the active host's delivery instructions.
 7. Commits → uses `git-conventions` skill
 
 At no point does the agent load everything. Context grows only as needed.
@@ -304,8 +287,21 @@ At no point does the agent load everything. Context grows only as needed.
 
 ## Host support
 
-Codex and Cursor desktop share the repository files. Each client controls how it loads them.
+Codex is the primary host. Cursor desktop is the backup.
+Both use the same skills, ADRs, evidence requirements and review thresholds.
+Read the introduction and the relevant section in the active host's instructions.
 Check project discovery separately when using a terminal client.
+
+| Workflow | Codex | Cursor |
+|---|---|---|
+| `how`, `why` | [Explanations](../agent-hosts/codex.md#explanations) | [Explanations](../agent-hosts/cursor.md#explanations) |
+| `interrogate` default tier | [Preliminary pass](../agent-hosts/codex.md#adversarial-review) | [Three reviewers](../agent-hosts/cursor.md#adversarial-review) |
+| `no-comments` | [Comment review](../agent-hosts/codex.md#comment-review) | [Comment review](../agent-hosts/cursor.md#comment-review) |
+| `show-me` | [Visual delivery](../agent-hosts/codex.md#visual-delivery) | [Visual delivery](../agent-hosts/cursor.md#visual-delivery) |
+
+When delegating, give each worker the goal, ownership, relevant ADRs, input files, required checks and expected output.
+State which changes the user authorized. Report missing capabilities and any checks that remain open.
+Local review cannot replace [independent external synthesis](#external-review).
 
 ### Cursor
 
@@ -331,20 +327,10 @@ Check project discovery separately when using a terminal client.
   Change a shared skill only by a pull request to that repo.
 - `figure-it-out` and `arena` require explicit invocation on both hosts.
   The [external review requirements](#external-review) still apply when preparing a package without `arena`.
-- `.codex/agents/` holds project custom agents.
-  `comment-sicko.toml` names `comment_sicko` and sets no `model`.
-  The agent inherits the parent model.
-  Docs: https://learn.chatgpt.com/docs/agent-configuration/subagents
-- A Codex subagent inherits the parent sandbox.
-  Read-only behavior needs a read-only parent sandbox.
-  A "do not edit" line in the toml is not that sandbox.
+- Project [custom agents](https://learn.chatgpt.com/docs/agent-configuration/subagents) live in `.codex/agents/`.
 - Set `allow_implicit_invocation: false` in `agents/openai.yaml` to block implicit selection.
   It does not hide the file.
   The startup catalog can omit that skill.
-- Cursor `Task` arguments are not Codex settings.
-  `subagent_type`, `readonly`, and model slugs are not Codex settings.
-  Use the tools this host has.
-- A sequential lens pass in one session is not an independent cross-family review.
 
 ### Discovery smoke
 
@@ -356,6 +342,7 @@ uv run --frozen pytest -qs tests/test_agent_instructions.py
 ```
 
 The checks read the skill inventory, invocation flags, root routes, project attachments, Cursor rules and Codex reviewer configuration.
+They also verify each workflow's links to the corresponding sections in both hosts' instructions.
 Both hosts allow implicit selection by default.
 For explicit invocation only, set `disable-model-invocation: true` in `SKILL.md` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`.
 
@@ -382,7 +369,8 @@ Do not write "the code is correct".
 
 **Interrogate escalation.** Include the diff, the touched class, and its base.
 Include the theory or tech-note page.
-Include the goal, constraints, proposed mechanism, and authority packet from interrogate step 2.
+Include the goal, constraints, proposed mechanism and authority from [Scope and intent](../../.agents/skills/interrogate/SKILL.md#scope-and-intent).
+Require reproducible findings and lead verification under [Verify findings](../../.agents/skills/interrogate/SKILL.md#verify-findings).
 Identify the base and head revisions.
 Include pre-change decision rows, related unchanged rows, and relevant rejected alternatives.
 

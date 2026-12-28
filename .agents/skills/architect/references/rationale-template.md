@@ -5,7 +5,7 @@ One page of prose plus the sketch. Replace the italic notes with content.
 ## Problem
 
 *One paragraph: what we're building, and which existing constraints
-(design.md rows, existing types, callers that can't break) make the shape
+(governing ADRs, existing types, callers that can't break) make the shape
 non-obvious.*
 
 ## Usage (caller's view)
@@ -17,8 +17,8 @@ below is derived from this.*
 ## Shape
 
 *The recommended architecture: `eqx.Module` field sketch, classmethod
-signatures, module map. Name the load-bearing decisions and which design.md
-rows each honors or amends. State what the design deliberately does not
+signatures, module map. Name the load-bearing decisions and which ADRs
+each honors or proposes to change. State what the design deliberately does not
 do.*
 
 ## Synthesis decision
@@ -33,9 +33,7 @@ Include anything a future reader might mistake for an oversight.*
 
 ## Alternatives considered
 
-*At least one concrete alternative shape and one line on why it lost —
-design alternatives this candidate weighed, distinct from the other
-runners' candidates covered in the synthesis decision.*
+*Describe another shape and why it lost. Keep alternatives explored by this candidate separate from the independent synthesis.*
 
 ## Open questions and risks
 
@@ -43,7 +41,7 @@ runners' candidates covered in the synthesis decision.*
 any numerical-method choice deferred to a benchmark, with the benchmark
 plan.*
 
-## Proposed design.md row
+## Proposed ADR
 
-*Draft the decision-table row: `# | Decision | Choice | Why / Detail
-link`.*
+*Identify the decision, constraints, alternatives, evidence, authority and reopening conditions.
+Mark any unresolved changes as proposals. The project generates the decision index from the records.*

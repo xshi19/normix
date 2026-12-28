@@ -1,63 +1,41 @@
 ---
 name: tdd
 description: >-
-  Failing-test-first bug fixing. Use when fixing a bug with a clear, cheap
-  test path, or when the user asks for TDD, a failing test, or a regression
-  test. Skip when the test would need heavy fixtures, GPU, or vague
-  reproduction steps — say so and use the closest executable check instead.
+  Use for reproducible bugs with a cheap test, or requests for TDD,
+  failing tests or regression tests. If a test needs heavy fixtures,
+  a GPU or clearer reproduction steps, explain the gap and run the
+  closest practical check.
 ---
 
 # TDD bug fix
 
-Make the broken behavior executable before touching production code: a
-focused regression test that fails before the fix and passes after.
-
 ## Workflow
 
-1. **Understand the bug.** Intended behavior, current behavior, and the
-   smallest observable reproduction — distribution, parameter values, the
-   offending call.
-2. **Pick the narrowest check.** Usually a new parametrized case in the
-   existing `tests/test_<distribution>.py`. Tolerances come from
-   `.cursor/rules/testing-guidelines.mdc`; markers per the running-tests
-   skill (a numerical regression test is typically `contract`; don't mark
-   it `slow` unless it is).
-3. **Write the failing test first.** Encode the intended behavior, not the
-   current implementation. For extreme-parameter bugs, pin the actual
-   failing parameter values from the report.
-4. **Run it before fixing:** `uv run pytest tests/test_x.py -k <case> -v` —
-   confirm it fails *for the intended reason*. If it passes or fails for an
-   unrelated reason, fix the test or the reproduction first.
-5. **Fix the bug.** Smallest change that satisfies the behavior, at the
-   root cause — a NaN traced to a wrong regime boundary is fixed at the
-   boundary, not by flooring the output.
-   Read [validation and root causes](../../../dev-notes/skill-overlays/principles.md#validation-and-root-causes).
-6. **Rerun** the regression test, then nearby validation: the
-   distribution's full test file, and `uv run pytest tests/` before
-   committing.
+- Identify the expected behavior and the smallest public call that breaks it.
+  Keep the reported distribution and exact parameter values, especially near extremes.
+- Extend an existing parametrized case in `tests/test_<distribution>.py` when possible.
+  Check round trips, gradient consistency and sample statistics against `expectation_params` for related coverage.
+  Use `.cursor/rules/testing-guidelines.mdc` for tolerances and [running-tests](../running-tests/SKILL.md) for markers.
+  Numerical regressions usually use `contract`. Reserve `slow` for expensive cases.
+- Write the test against the observable contract before editing production code.
+  Run `uv run pytest tests/test_x.py -k <case> -v` with the actual file and case.
+  If the test passes or fails for another reason, correct the reproduction first.
+- Read [validation and root causes](../../../dev-notes/skill-overlays/principles.md#validation-and-root-causes).
+  Make the smallest fix at the cause. If a regime switch produces NaN, repair the switch.
+- Rerun the regression and then the full test file. Run `uv run pytest tests/` before committing.
 
 ## When a failing test is impractical
 
-Don't silently skip the step. Explain why, then use the closest executable
-check: a reproduction script, a property check over a parameter grid, a
-benchmark comparison. Prefer no new test over a bad test — bad means it
-tests implementation details, needs `slow`-scale sampling for a small fix,
-or depends on seeds so tightly any refactor breaks it.
+Explain the limitation. Run a reproduction script, a property check over a parameter grid or a benchmark comparison.
+Skip permanent tests that depend on implementation details, fragile seeds or disproportionate sampling.
 
 ## Guardrails
 
-- Never weaken an existing assertion or tolerance to make a fix pass. A
-  genuine behavior change gets its tolerance change justified in the commit
-  message.
-- The property/contract suites (parameter roundtrip, gradient consistency,
-  sample statistics vs `expectation_params`) may already almost catch the
-  bug — extend their parametrization before writing a new test from
-  scratch.
-- Flaky numerical test → fix the seed and state the tolerance rationale.
+- Never weaken an assertion or loosen a tolerance to make a fix pass.
+- If the contract changes, justify any tolerance change in the commit message.
+- For a flaky numerical test, fix the seed and explain the tolerance.
 
 ## Final report
 
-Report evidence, not just outcome: the failing-before test and its failure,
-the passing-after run, and the nearby validation performed. If
-failing-before evidence couldn't be demonstrated, what was used instead and
-why.
+Give the failure before the fix, the passing result after it and the nearby checks.
+If you could not show the original failure, report the substitute check and its limits.
