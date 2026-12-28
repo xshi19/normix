@@ -58,7 +58,7 @@ Resolve paths from the repository root and skill-local references from the skill
 | Edit rules or skills | `.cursor/rules/maintain-cursor-rules.mdc` or `.cursor/rules/maintain-skills.mdc`, respectively |
 | Request a visual explanation | `.agents/skills/show-me/SKILL.md` |
 | Explicitly request a custom playbook | `.agents/skills/figure-it-out/SKILL.md` (`allow_implicit_invocation: false`) |
-| Prepare an external design or review package | `.agents/skills/arena/SKILL.md` and the [external review requirements](dev-notes/design/agent_instructions_design.md#external-review) |
+| Prepare an external design or review package | [External review requirements](dev-notes/design/agent_instructions_design.md#external-review). Read `.agents/skills/arena/SKILL.md` when the user explicitly requests `arena`. |
 
 ### Skills and overlays
 
