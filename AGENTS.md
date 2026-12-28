@@ -41,6 +41,7 @@ Resolve paths from the repository root and skill-local references from the skill
 | Add a distribution, module, constant, or design decision | `.agents/skills/agent-maintenance/SKILL.md` |
 | Record, change, or supersede a design decision | `.agents/skills/decision-records/SKILL.md`, `dev-notes/skill-overlays/decision-records.md` |
 | Triage review findings before fixing them | `.agents/skills/review-triage/SKILL.md`, `dev-notes/skill-overlays/review-triage.md` |
+| Capture a verified mistake as a candidate agent evaluation | `.agents/skills/capture-eval/SKILL.md` |
 | Fix a reproducible bug | `.agents/skills/tdd/SKILL.md` |
 | Change Bessel, GIG/GH solvers, EM, or custom JVPs | `.agents/skills/interrogate/SKILL.md` |
 | Change class boundaries, abstractions, backend selection, device placement, or transformation guarantees | `.agents/skills/architect/SKILL.md` |

@@ -96,6 +96,7 @@ Report unresolved conflicts. Replace duplicate guidance with pointers.
 Reflect on request, after a complex reusable task, or after user corrections or dead ends. Skip trivial sessions.
 Identify repeated corrections, successful alternatives and missing, stale or untriggered guidance.
 Separate observed failures from inferred causes and unverified reviews.
+For a verified mistake, use [capture-eval](../capture-eval/SKILL.md) to consider a repeatable agent evaluation.
 Apply the [enforcement order](#agent-makes-a-recurring-mistake) before adding prose.
 Route each lesson to its trigger above. List accepted and rejected proposals with reasons for exclusions.
 Apply proposed rule or skill edits only with user approval.

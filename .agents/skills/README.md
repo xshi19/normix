@@ -55,6 +55,7 @@ These directories are maintained in this repository.
 - `agent-maintenance`
 - `architect`
 - `arena`
+- `capture-eval`
 - `docs-publish`
 - `figure-it-out`
 - `git-conventions`

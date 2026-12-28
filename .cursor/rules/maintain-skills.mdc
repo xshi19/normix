@@ -53,6 +53,7 @@ and reference data. They encode multi-step workflows — recipes, not preference
 | `agent-maintenance` | New module, distribution, constant, design decision, or a docs audit |
 | `architect` | Structure or execution contracts; Phase B hands off |
 | `arena` | Hand-off reference; runner retired |
+| `capture-eval` | Assess a verified mistake for a repeatable agent evaluation |
 | `docs-publish` | Build or publish the docs site |
 | `figure-it-out` | Explicit custom playbook; not implicit |
 | `git-conventions` | Commit, pull request, or release |
