@@ -33,13 +33,14 @@ A constant limiting partition can lose a finite slope.
 ### Autodiff checks
 
 - Apply BC7 before changing a boundary formula or approximation switch.
-- Identify the coordinates and derivative order each caller needs. A variance derivative can require a third cumulant.
+- Determine which derivatives exist for each output in the caller's coordinates. A variance derivative can require a third cumulant.
+- Before masking a shared intermediate, check each affected output through every supported order. A zero slope can hide nonzero curvature.
 - Distinguish tangential derivatives, inward normal derivatives, signed divergence and undefined limits.
 - Check the selected formula's derivatives even when every discarded branch has safe inputs.
 - If direct differentiation loses accuracy, use a shared `custom_jvp` on the smallest mathematical primitive.
 - Keep the tangent rule linear. Never branch on numerical tangent or cotangent values.
 - Reject unreviewed `custom_vjp` rules in distribution mathematics (NF007).
 - Check `jvp`, `jacfwd`, `grad`, `jacrev` and supported nested derivatives under `jit` and `vmap`.
-- Test finite projections beside divergent moments. Check absent inputs and numerical zero tangents separately.
-- Compare against analytical identities and independent one-sided references over a range of inward steps.
+- If a moment or derivative diverges, test each finite scalar projection separately. Distinguish absent inputs from numerical zero tangents.
+- Check equivalent public paths against an independent analytical reference. Test one-sided limits against independent estimates over a range of inward steps.
 - Preserve analytical specializations, native JAX execution, CPU value agreement and S11 inversion semantics.

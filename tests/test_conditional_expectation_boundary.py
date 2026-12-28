@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 from scipy import special
 
-from normix import GIG, FactorNormalInverseGamma, StudentT, VarianceGamma
+from normix import (
+    GIG, FactorNormalInverseGamma, GeneralizedHyperbolic, NormalInverseGamma, StudentT, VarianceGamma,
+)
 from normix.fitting.eta import affine_combine
 from normix.utils.bessel import log_kv
 from normix.utils.constants import B_POST_FLOOR, SIGMA_REG
@@ -162,6 +164,75 @@ def test_jit_posterior_gradients():
         model = _student(1.).to_normal_inverse_gamma(gamma=jnp.array([skew]))
         grads = grad(model, jnp.array([0.25]))
         assert all(np.isfinite(x).all() for x in jax.tree.leaves(grads))
+
+
+@pytest.mark.boundary
+def test_posterior_drift_curvature():
+    r"""At zero drift the curvature of a posterior expectation is :math:`-\mathrm{Cov}(T,Y)`."""
+    def moments(g, h):
+        model = NormalInverseGamma.from_classical(
+            mu=jnp.zeros(1), gamma=jnp.array([g]), sigma=jnp.eye(1), alpha=h - .5, beta=1.)
+        c = model.joint.conditional_expectations(jnp.zeros(1))
+        return jnp.array([c["E_inv_Y"], c["E_log_Y"], c["psi_post"]])
+
+    shapes = np.array([
+        np.nextafter(1., 2.), 1.25, np.nextafter(1.5, 1.), 1.5, np.nextafter(1.5, 2.),
+        1.75, np.nextafter(2., 1.), 2., np.nextafter(2., 3.), 2.5,
+    ])
+    u = 1. / (shapes - 1.)
+    expected = np.column_stack((u, -u**2, -u))
+    for inner in (jax.jacfwd, jax.jacrev):
+        slope = jax.vmap(inner(moments), in_axes=(None, 0))
+        points = np.r_[np.nextafter(1., 0.), 1., shapes]
+        np.testing.assert_array_equal(jax.jit(slope)(0., points), 0.)
+        for outer in (jax.jacfwd, jax.jacrev):
+            curvature = jax.vmap(outer(inner(moments)), in_axes=(None, 0))
+            np.testing.assert_allclose(jax.jit(curvature)(0., shapes), expected, rtol=1e-12)
+
+
+@pytest.mark.boundary
+def test_posterior_mean_at_variance_pole():
+    def mean(g, a, p, b):
+        model = GeneralizedHyperbolic.from_classical(
+            mu=jnp.zeros(1), gamma=jnp.array([g]), sigma=jnp.eye(1), p=p, a=a, b=b)
+        return model.joint.conditional_expectations(jnp.zeros(1))["E_Y"]
+
+    args = (0., 0., -1.25, 2.)
+    np.testing.assert_allclose(jax.jit(lambda: mean(*args))(), 4. / 3., rtol=1e-12)
+    for derivative in (jax.jacfwd, jax.grad):
+        actual = jax.jit(derivative(mean, argnums=(0, 1, 2, 3)))(*args)
+        np.testing.assert_allclose(actual, [0., -np.inf, 16. / 9., 2. / 3.], rtol=1e-12)
+        scaled = jax.jit(derivative(lambda t: 3. * mean(2. * t, *args[1:])))
+        np.testing.assert_array_equal(scaled(0.), 0.)
+    shapes = np.array([np.nextafter(1.5, 2.), 1.75, 2., np.nextafter(2., 3.), 2.5])
+    curvature = jax.jit(jax.vmap(jax.hessian(mean), in_axes=(None, None, 0, None)))
+    actual = curvature(0., 0., .5 - shapes, 2.)
+    assert np.isneginf(actual[:3]).all()
+    h = shapes[3:]
+    np.testing.assert_allclose(actual[3:], -1. / ((h - 1)**2 * (h - 2)), rtol=1e-12)
+
+
+@pytest.mark.boundary
+@pytest.mark.parametrize("family", [NormalInverseGamma, GeneralizedHyperbolic, FactorNormalInverseGamma])
+def test_e_step_drift_curvature(family):
+    """The same precision matrix governs the posterior tilt and marginal likelihood."""
+    x = jnp.array([.35, -.8])
+    F, D = jnp.array([[.6], [.4]]), jnp.array([.7, 1.6])
+    sigma = F @ F.T + jnp.diag(D)
+    scatter = dict(F=F, D=D) if family is FactorNormalInverseGamma else dict(sigma=sigma)
+    prior = dict(p=-.75, a=0., b=2.) if family is GeneralizedHyperbolic else dict(alpha=.75, beta=1.)
+
+    def observables(gamma):
+        model = family.from_classical(mu=jnp.zeros(2), gamma=gamma, **scatter, **prior)
+        step = model.e_step(x[None])
+        return jnp.array([step.eta.E_inv_Y, step.eta.E_log_Y, step.log_lik, model.log_prob(x)])
+
+    precision = np.linalg.inv(np.asarray(sigma))
+    scale = 1. + .5 * np.asarray(x) @ precision @ np.asarray(x)
+    u = .75
+    expected = np.array([1. / u, -scale / u**2, -scale / u, -scale / u])
+    actual = jax.jit(jax.hessian(observables))(jnp.zeros(2))
+    np.testing.assert_allclose(actual, expected[:, None, None] * precision, rtol=1e-12, atol=1e-14)
 
 
 def test_jit_gamma_boundary_gradients():
