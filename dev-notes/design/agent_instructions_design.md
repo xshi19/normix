@@ -400,14 +400,27 @@ Report “ready for external review” until the written synthesis is available 
 
 ---
 
+## Learning from verified mistakes
+
+[C9](../decisions/C9-agent-evaluation-candidates.md) asks whether a real error exposes a decision worth testing again.
+A product test can catch a wrong result. An agent evaluation can also check whether the agent found the right evidence,
+respected the task scope and recognized when no change was needed.
+
+The [capture-eval skill](../../.agents/skills/capture-eval/SKILL.md) prepares a candidate during reflection or on request.
+One verified observation can justify a candidate. Adding recurring reminders follows the separate [enforcement order](#5-enforce-mechanically-not-verbally).
+Keeping every lesson in the prompt would make unrelated tasks read those reminders.
+
+Keep evaluation standards independent of the instructions under test.
+Shortening a skill can leave its intended behavior intact. A change in the required behavior needs its own authority.
+Keep evaluator materials outside the candidate workspace so a handoff cannot reveal the answer.
+
 ## Evolution
 
 This design is intentionally minimal. As the project grows:
 
 - **Add rules only when an agent makes a recurring mistake.** Don't
   preemptively write rules for problems that haven't occurred.
-- **Add skills only when a workflow is repeated >3 times.** Don't create
-  skills for one-off tasks.
+- Apply the [skill creation criteria](../../.cursor/rules/maintain-skills.mdc#before-creating-a-new-skill) before adding a workflow.
 - **Consolidate periodically.** When rules exceed ~10 files or skills exceed
   ~15, review for redundancy and contradictions.
 - **Measure.** Track which rules and skills are actually invoked. Remove
