@@ -62,6 +62,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from normix.utils.bessel import _ab_coeffs, _edge, _log_kve, _eval_quad, _moments_from_weights, _restore_scale
+from normix.utils.gammainc import _log_gammaincinv
 from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
 from normix.exponential_family import (
@@ -982,12 +983,18 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
         Use the Gamma or inverse-gamma CDF on an exact face. For
         :math:`a,b>0` integrate the centered density of :math:`\log X`
-        on the PINV grid. Both paths support JIT compilation.
+        on the PINV grid. At a zero rate the inward slope is finite
+        for :math:`|p|>1` and the inward curvature for :math:`|p|>2`
+        at finite positive :math:`x`. See :doc:`/user_guide/cdf_ppf`.
         """
         return self._cdf_or_ppf(jnp.asarray(x, dtype=jnp.float64), inverse=False)
 
     def ppf(self, q: jax.Array) -> jax.Array:
-        r"""Return :math:`F^{-1}(q)` for :math:`0<q<1` using the same law as :meth:`cdf`."""
+        r"""Return :math:`F^{-1}(q)` for :math:`0<q<1`.
+
+        For a representable positive quantile the inward derivatives
+        have the same existence thresholds as :meth:`cdf`.
+        """
         return self._cdf_or_ppf(jnp.asarray(q, dtype=jnp.float64), inverse=True)
 
     def quantile_table(self) -> QuantileTable:
@@ -1010,21 +1017,67 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     @partial(jax.jit, static_argnames=("inverse",))
     def _cdf_or_ppf(self, argument: jax.Array, *, inverse: bool) -> jax.Array:
         """Dispatch on the supplied law before building a numerical table."""
-        from normix.distributions.gamma import Gamma
-        from normix.distributions.inverse_gamma import InverseGamma
-
         p, a, b = self.p, self.a, self.b
         interior, gamma, inverse_gamma = self._domain(p, a, b, jnp)
 
-        def evaluate(law):
-            return law.ppf(argument) if inverse else law.cdf(argument)
+        def interpolate():
+            table = self.quantile_table()
+            return table.ppf(argument) if inverse else table.cdf(argument)
 
         def boundary():
-            g = Gamma(jnp.where(gamma, p, 1.), jnp.where(gamma, a / 2., 1.))
-            ig = InverseGamma(jnp.where(inverse_gamma, -p, 1.), jnp.where(inverse_gamma, b / 2., 1.))
-            return jnp.where(gamma, evaluate(g), jnp.where(inverse_gamma, evaluate(ig), jnp.nan))
+            shape = jnp.where(gamma, p, jnp.where(inverse_gamma, -p, 1.))
+            rate = jnp.where(gamma, a / 2., jnp.where(inverse_gamma, b / 2., 1.))
+            normal = jnp.where(gamma, b, jnp.where(inverse_gamma, a, 0.))
+            value = GIG._face_cdf_or_ppf(shape, rate, normal, gamma, argument, inverse)
+            return jnp.where(gamma | inverse_gamma, value, jnp.nan)
 
-        return jax.lax.cond(interior, lambda: evaluate(self.quantile_table()), boundary)
+        return jax.lax.cond(interior, interpolate, boundary)
+
+    @staticmethod
+    def _face_cdf_or_ppf(shape, rate, normal, gamma, argument, inverse):
+        r"""Retain the first two inward derivatives at the zero rate.
+
+        Write :math:`Y=X` or :math:`1/X` so that :math:`Y` has a Gamma
+        law on the face. The tilt is :math:`\exp(-c/(2Y))` with :math:`c=0`.
+        Truncated inverse moments give the CDF derivatives. Implicit
+        differentiation gives the quantile derivatives at :math:`x=F^{-1}(q)`.
+        """
+        u = jnp.where(shape > 1., shape - 1., 1.)
+        v = jnp.where(shape > 2., shape - 2., 1.)
+        if inverse:
+            log_y = _log_gammaincinv(shape, argument, upper=~gamma) - jnp.log(rate)
+            log_x = jnp.where(gamma, log_y, -log_y)
+            overflow = log_x > np.log(np.finfo(float).max)
+            value = jnp.where(overflow, jnp.inf, jnp.exp(jnp.where(overflow, 0., log_x)))
+            active = (value > 0.) & jnp.isfinite(value)
+            x = jnp.where(active, value, 1.)
+            sign = jnp.where(gamma, 1., -1.)
+            factor = jnp.where(gamma | (shape <= 1.), 1., x)
+            slope = sign * (.5 * factor / u) * factor
+            inv_y = jnp.where(gamma, 1. / x, x)
+            curvature = -slope * (.5 * (inv_y + rate / u) / v + jnp.where(gamma, 0., x / u))
+        else:
+            active = (argument > 0.) & jnp.isfinite(argument)
+            x = jnp.where(active, argument, 1.)
+            # Center the reciprocal at one so the quotient rule never squares an extreme x.
+            denominator = jnp.where(gamma, 1., x)
+            unit = jax.lax.stop_gradient(denominator)
+            z = jnp.where(gamma, rate * x, (rate / unit) / (1. + (denominator - unit) / unit))
+            value = jnp.where(gamma, jax.scipy.special.gammainc(shape, z),
+                              jax.scipy.special.gammaincc(shape, z))
+            value = jnp.where(active, value, jnp.isposinf(argument).astype(value.dtype))
+            sign = jnp.where(gamma, -1., 1.)
+            log_y = jnp.where(gamma, jnp.log(x), -jnp.log(x))
+            log_density = (jnp.log(rate) + u * (jnp.log(rate) + log_y) - z
+                           - jax.scipy.special.gammaln(shape))
+            slope = sign * jnp.exp(log_density - jnp.log(2. * u))
+            inv_y = jnp.where(gamma, 1. / x, x)
+            curvature = -slope * (.5 * (rate / v + (u / v) * inv_y) - rate / u)
+        slope = jnp.where(shape > 1., slope, sign * jnp.inf)
+        curvature = jnp.where(shape > 2., jax.lax.stop_gradient(curvature), -sign * jnp.inf)
+        linear = GIG._scale(jnp.where(active, slope, 0.), normal)
+        quadratic = GIG._scale(jnp.where(active & (shape > 1.), .5 * curvature, 0.), normal, normal)
+        return value + linear + quadratic
 
     @partial(jax.jit, static_argnames=("n",))
     def _gig_rvs_pinv(self, n, seed):

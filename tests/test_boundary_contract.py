@@ -728,6 +728,84 @@ def test_gig_cdf_ppf_faces_and_limits():
 
 @pytest.mark.contract
 @pytest.mark.boundary
+def test_gig_cdf_ppf_inward_derivatives():
+    """Compare with the truncated reciprocal moment and the implicit quantile slope."""
+    def evaluate(c, p, rate, x, q):
+        law = GIG(p, jnp.where(p > 0, rate, c), jnp.where(p > 0, c, rate))
+        return jnp.stack((law.cdf(x), law.ppf(q)))
+
+    points = [(2., 2., 1., 1. - 2. / np.e), (-2., 2., 1., 2. / np.e)]
+    expected = [(-.5 / np.e, .5), (.5 / np.e, -.5)]
+    shapes = np.array([.5, *_neighbors(1.), 1.5, 3.5])
+    for p in np.concatenate((shapes, -shapes)):
+        family = stats.gamma if p > 0 else stats.invgamma
+        scale = .5 if p > 0 else 2.
+        ref = family(abs(p), scale=scale)
+        x = .75
+        q = ref.cdf(x)
+        if abs(p) > 1.:
+            shifted = family(abs(p) - 1., scale=scale)
+            slope = (q - shifted.cdf(x)) / (abs(p) - 1.)
+        else:
+            slope = -np.copysign(np.inf, p)
+        points.append((p, 4., x, q))
+        expected.append((slope, -slope / ref.pdf(x)))
+
+    inputs = jnp.asarray(points).T
+    for derivative in (jax.jacfwd, jax.jacrev):
+        batch = jax.jit(jax.vmap(derivative(evaluate), in_axes=(None, 0, 0, 0, 0)))
+        np.testing.assert_allclose(batch(0., *inputs), expected, rtol=2e-12, atol=0.)
+
+    for point, slope in zip(points[:2], expected[:2], strict=True):
+        assert_boundary_rate_limit(
+            lambda t, point=point: evaluate(t[0], *point), [0.], 0, slope,
+            (1e-4, 1e-5, 1e-6), rtol=2e-3, atol=0.,
+        )
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_cdf_ppf_inward_curvature():
+    """At shape three, use the first two truncated moments at unit argument."""
+    def evaluate(c, p, q):
+        law = GIG(p, jnp.where(p > 0, 2., c), jnp.where(p > 0, c, 2.))
+        return jnp.stack((law.cdf(1.), law.ppf(q)))
+
+    p = np.array([3., -3., 2., -2., 1.5, -1.5])
+    q = np.where(p > 0, stats.gamma.cdf(1., abs(p)), stats.invgamma.cdf(1., abs(p)))
+    expected = [(1. / (8. * np.e), -3. / 16.), (-1. / (8. * np.e), 5. / 16.)]
+    expected += [(np.inf, -np.inf), (-np.inf, np.inf)] * 2
+    for differentiate in (jax.hessian, lambda f: jax.jacrev(jax.jacfwd(f))):
+        batch = jax.jit(jax.vmap(differentiate(evaluate), in_axes=(None, 0, 0)))
+        np.testing.assert_allclose(batch(0., p, q), expected, rtol=2e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_cdf_ppf_face_projections():
+    """A pole in the inward direction must not affect differentiation along a face."""
+    def along(t, p, x):
+        r, z = t
+        law = GIG(p, jnp.where(p > 0, 2. * r / x, 0.), jnp.where(p < 0, 2. * r * x, 0.))
+        cdf = law.cdf(jnp.array([0., x * z, jnp.inf]))
+        median = law.ppf(jnp.array([0., .5 * z, 1.]))[1] / x
+        return jnp.append(cdf, median)
+
+    points = [(p, x) for p in (.5, -.5, 3., -3.) for x in (1e-200, 1., 1e200)]
+    expected = []
+    for p, _ in points:
+        ref = stats.gamma(p) if p > 0 else stats.invgamma(-p)
+        sign = np.sign(p)
+        density, median = ref.pdf(1.), ref.ppf(.5)
+        expected.append([[0., 0.], [sign * density, density], [0., 0.],
+                         [-sign * median, .5 / ref.pdf(median)]])
+    for derivative in (jax.jacfwd, jax.jacrev):
+        batch = jax.jit(jax.vmap(derivative(along), in_axes=(None, 0, 0)))
+        np.testing.assert_allclose(batch(jnp.ones(2), *jnp.asarray(points).T), expected, rtol=2e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 def test_gig_half_order_quantiles():
     """Use the inverse Gaussian CDF where the positive rate still affects the answer."""
     a, b = 1e-8, 2.
