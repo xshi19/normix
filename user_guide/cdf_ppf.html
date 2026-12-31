@@ -11,8 +11,8 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://xshi19.github.io/normix/user_guide/cdf_ppf.html" />
 <meta property="og:site_name" content="normix" />
-<meta property="og:description" content="Gamma and inverse-gamma quantiles use the analytical distribution function. Inverse-Gaussian and interior GIG quantiles use a trapezoidal PINV table( HormannLeydold2011). A degenerate GIG delegates..." />
-<meta name="description" content="Gamma and inverse-gamma quantiles use the analytical distribution function. Inverse-Gaussian and interior GIG quantiles use a trapezoidal PINV table( HormannLeydold2011). A degenerate GIG delegates..." />
+<meta property="og:description" content="Gamma and inverse-gamma quantiles use the analytical distribution function. Inverse-Gaussian and interior GIG quantiles use a trapezoidal PINV table( HormannLeydold2011). At an exact GIG boundary, ..." />
+<meta name="description" content="Gamma and inverse-gamma quantiles use the analytical distribution function. Inverse-Gaussian and interior GIG quantiles use a trapezoidal PINV table( HormannLeydold2011). At an exact GIG boundary, ..." />
 
     <title>CDF and PPF accuracy &#8212; normix</title>
   
@@ -478,6 +478,8 @@
             <nav aria-label="Page">
                 <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tolerances">Tolerances</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#interior-interpolation">Interior interpolation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig-at-a-zero-rate">GIG at a zero rate</a></li>
 </ul>
             </nav>
         </div>
@@ -494,10 +496,11 @@
 <p>Gamma and inverse-gamma quantiles use the analytical distribution function.
 Inverse-Gaussian and interior GIG quantiles use a trapezoidal PINV table
 (<a class="reference internal" href="../references.html#hormannleydold2011"><span class="std std-ref">HormannLeydold2011</span></a>).
-A degenerate GIG delegates to the Gamma or inverse-gamma CDF.</p>
+At an exact GIG boundary, <code class="docutils literal notranslate"><span class="pre">cdf</span></code> and <code class="docutils literal notranslate"><span class="pre">ppf</span></code> use the Gamma or inverse-gamma law.
+Both methods support JIT compilation.</p>
 <section id="tolerances">
 <h2>Tolerances<a class="headerlink" href="#tolerances" title="Link to this heading">#</a></h2>
-<p>These are the agreements the test suite pins against SciPy.</p>
+<p>The tests compare values against SciPy and check the GIG round trip separately.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Family</p></th>
@@ -510,34 +513,95 @@ A degenerate GIG delegates to the Gamma or inverse-gamma CDF.</p>
 <td><p>analytical</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rtol</span></code> <span class="math notranslate nohighlight">\(10^{-6}\)</span>, <code class="docutils literal notranslate"><span class="pre">atol</span></code> <span class="math notranslate nohighlight">\(10^{-8}\)</span></p></td>
 </tr>
-<tr class="row-odd"><td><p>Inverse-Gaussian, interior GIG</p></td>
-<td><p>4000-point table</p></td>
+<tr class="row-odd"><td><p>Inverse-Gaussian PPF, interior GIG</p></td>
+<td><p>PINV</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rtol</span></code> <span class="math notranslate nohighlight">\(10^{-3}\)</span>, <code class="docutils literal notranslate"><span class="pre">atol</span></code> <span class="math notranslate nohighlight">\(10^{-4}\)</span></p></td>
 </tr>
 <tr class="row-even"><td><p>GIG round trip <code class="docutils literal notranslate"><span class="pre">cdf(ppf(q))</span></code></p></td>
 <td><p>same table</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rtol</span></code> <span class="math notranslate nohighlight">\(10^{-4}\)</span>, <code class="docutils literal notranslate"><span class="pre">atol</span></code> <span class="math notranslate nohighlight">\(10^{-5}\)</span></p></td>
 </tr>
-<tr class="row-odd"><td><p>Degenerate GIG</p></td>
+<tr class="row-odd"><td><p>GIG at a zero rate</p></td>
 <td><p>Gamma or inverse-gamma limit</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rtol</span></code> <span class="math notranslate nohighlight">\(10^{-8}\)</span></p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>The grid has 4000 points.
-Tail bisection stops at mass <span class="math notranslate nohighlight">\(10^{-14}\)</span>.
-Left of the grid, <code class="docutils literal notranslate"><span class="pre">cdf</span></code> returns 0.
-Right of the grid, <code class="docutils literal notranslate"><span class="pre">cdf</span></code> returns 1.
-<code class="docutils literal notranslate"><span class="pre">ppf</span></code> interpolates on the stored quantile nodes.</p>
-<p>The interpolant is differentiable in <span class="math notranslate nohighlight">\(x\)</span>.
-A derivative in the parameters differentiates the grid too.
-That derivative belongs to this approximation, not to a separate exact CDF.
-Call <code class="docutils literal notranslate"><span class="pre">quantile_table()</span></code> once when many quantiles share the parameters.
-<code class="docutils literal notranslate"><span class="pre">cdf</span></code> and <code class="docutils literal notranslate"><span class="pre">ppf</span></code> are JIT-safe.
-The degeneracy test uses <code class="docutils literal notranslate"><span class="pre">lax.cond</span></code>.</p>
-<p>The CPU and JAX paths both evaluate <code class="docutils literal notranslate"><span class="pre">log_kv</span></code> inside normix.
-SciPy <code class="docutils literal notranslate"><span class="pre">kve</span></code> is a test oracle, not the CDF.</p>
+</section>
+<section id="interior-interpolation">
+<h2>Interior interpolation<a class="headerlink" href="#interior-interpolation" title="Link to this heading">#</a></h2>
+<p>The inverse-Gaussian quantile grid has 4,000 points. The interior GIG grid has 131,072.
+Bisection locates the tails where the kernel falls to <span class="math notranslate nohighlight">\(10^{-14}\)</span> of its value at the grid anchor.
+Left of the grid, the interpolated CDF returns 0. Right of the grid, it returns 1.
+The PPF interpolates on the stored quantile nodes.</p>
+<p>Call <code class="docutils literal notranslate"><span class="pre">quantile_table()</span></code> once when many quantiles share the parameters.
+For GIG this requires <span class="math notranslate nohighlight">\(a,b&gt;0\)</span>.</p>
+<p>Between knots, the derivative in the argument is the slope of the interpolant.
+A parameter derivative includes the dependence of the grid on the parameters.
+These derivatives describe the numerical approximation. Slopes can change at a knot.</p>
+</section>
+<section id="gig-at-a-zero-rate">
+<h2>GIG at a zero rate<a class="headerlink" href="#gig-at-a-zero-rate" title="Link to this heading">#</a></h2>
+<p>Let <span class="math notranslate nohighlight">\(F\)</span>, <span class="math notranslate nohighlight">\(f\)</span> and <span class="math notranslate nohighlight">\(Q\)</span> denote the CDF, density and quantile function on the face.
+Take <span class="math notranslate nohighlight">\(0&lt;x&lt;\infty\)</span> and <span class="math notranslate nohighlight">\(0&lt;q&lt;1\)</span> with a representable positive quantile.
+Along the face, first derivatives follow the corresponding Gamma or inverse-gamma law.
+An inward derivative increases the zero rate while holding the other parameters fixed.</p>
+<p>For <span class="math notranslate nohighlight">\(h=|p|&gt;1\)</span>, put <span class="math notranslate nohighlight">\(d=1/[2(h-1)]\)</span>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Face</p></th>
+<th class="head"><p>Inward rate <span class="math notranslate nohighlight">\(c\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\partial_c F(x)\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(\partial_c Q(q)\)</span></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Gamma, <span class="math notranslate nohighlight">\(p&gt;0\)</span>, <span class="math notranslate nohighlight">\(b=0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(b\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(-d f(x)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(d\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Inverse-gamma, <span class="math notranslate nohighlight">\(p&lt;0\)</span>, <span class="math notranslate nohighlight">\(a=0\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(a\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(d x^2 f(x)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(-d Q(q)^2\)</span></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>To see why, set <span class="math notranslate nohighlight">\(Y=X\)</span> on the Gamma face and <span class="math notranslate nohighlight">\(Y=1/X\)</span> on the inverse-gamma face.
+Increasing <span class="math notranslate nohighlight">\(c\)</span> multiplies the density by <span class="math notranslate nohighlight">\(\exp[-c/(2Y)]\)</span> before normalization.
+Differentiating that ratio gives</p>
+<div class="math notranslate nohighlight">
+\[
+\partial_c F(x)=-\tfrac12\operatorname{Cov}(\mathbf{1}_{X\le x},Y^{-1}),
+\qquad
+\partial_c Q(q)=-\frac{\partial_c F(Q(q))}{f(Q(q))}.
+\]</div>
+<p>For <span class="math notranslate nohighlight">\(0&lt;h\le1\)</span> the inward slopes diverge with the signs in the table.
+For <span class="math notranslate nohighlight">\(1&lt;h\le2\)</span> the slopes are finite and the second inward derivatives diverge with opposite signs.
+For <span class="math notranslate nohighlight">\(h&gt;2\)</span> the second inward derivatives are finite because <span class="math notranslate nohighlight">\(E[Y^{-2}]\)</span> exists.
+Differentiating the same ratio twice gives</p>
+<div class="math notranslate nohighlight">
+\[
+\partial_c^2 F(x)
+= \tfrac14\operatorname{Cov}(\mathbf{1}_{X\le x},Y^{-2})
+  + E[Y^{-1}]\,\partial_c F(x).
+\]</div>
+<p>Differentiating <span class="math notranslate nohighlight">\(F(Q(q))=q\)</span> twice gives the quantile curvature.
+At fixed <span class="math notranslate nohighlight">\(x\le0\)</span> or <span class="math notranslate nohighlight">\(x=+\infty\)</span>, the CDF is constant in the parameters.</p>
+<p>The boundary methods evaluate the probability or quantile before computing derivatives.
+For example, the CDF and its inward slope can both round to zero while the inward curvature remains finite and nonzero.
+The derivative rule combines the powers of <span class="math notranslate nohighlight">\(x\)</span> in log space to retain that curvature.</p>
+<p>For <span class="math notranslate nohighlight">\(h&gt;2\)</span>, both methods support a full Hessian in <span class="math notranslate nohighlight">\((p,a,b)\)</span> and the argument (<span class="math notranslate nohighlight">\(x\)</span> or <span class="math notranslate nohighlight">\(q\)</span>)
+when the derivatives fit in float64.
+The second derivative in <span class="math notranslate nohighlight">\(p\)</span> uses quadrature of the Gamma density
+weighted by the squared centered log score minus its variance.
+The mixed partials follow from the same first derivatives in either order.</p>
+<p>For <span class="math notranslate nohighlight">\(1&lt;h\le2\)</span>, differentiate a finite mixed partial separately from the divergent inward curvature.
+For <span class="math notranslate nohighlight">\(0&lt;h\le1\)</span>, hold the zero rate fixed to differentiate along the face.
+A dense Hessian that includes a divergent entry has no finite linearization.</p>
 </section>
 </section>
 
@@ -589,6 +653,8 @@ SciPy <code class="docutils literal notranslate"><span class="pre">kve</span></c
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tolerances">Tolerances</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#interior-interpolation">Interior interpolation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gig-at-a-zero-rate">GIG at a zero rate</a></li>
 </ul>
   </nav></div>
 

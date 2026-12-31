@@ -2267,7 +2267,9 @@ and zero otherwise. At <span class="math notranslate nohighlight">\(a=0\)</span>
 <dd><p>Return <span class="math notranslate nohighlight">\(F(x) = P(X \le x)\)</span>.</p>
 <p>Use the Gamma or inverse-gamma CDF on an exact face. For
 <span class="math notranslate nohighlight">\(a,b&gt;0\)</span> integrate the centered density of <span class="math notranslate nohighlight">\(\log X\)</span>
-on the PINV grid. Both paths support JIT compilation.</p>
+on the PINV grid. At a zero rate the inward slope is finite
+for <span class="math notranslate nohighlight">\(|p|&gt;1\)</span> and the inward curvature for <span class="math notranslate nohighlight">\(|p|&gt;2\)</span>
+at finite positive <span class="math notranslate nohighlight">\(x\)</span>. See <a class="reference internal" href="../user_guide/cdf_ppf.html"><span class="doc">CDF and PPF accuracy</span></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>x</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
@@ -2281,7 +2283,9 @@ on the PINV grid. Both paths support JIT compilation.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.ppf">
 <span class="sig-name descname"><span class="pre">ppf</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">q</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/normix/distributions/generalized_inverse_gaussian.html#GeneralizedInverseGaussian.ppf"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.ppf" title="Link to this definition">#</a></dt>
-<dd><p>Return <span class="math notranslate nohighlight">\(F^{-1}(q)\)</span> for <span class="math notranslate nohighlight">\(0&lt;q&lt;1\)</span> using the same law as <a class="reference internal" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.cdf" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.cdf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cdf()</span></code></a>.</p>
+<dd><p>Return <span class="math notranslate nohighlight">\(F^{-1}(q)\)</span> for <span class="math notranslate nohighlight">\(0&lt;q&lt;1\)</span>.</p>
+<p>For a representable positive quantile the inward derivatives
+have the same existence thresholds as <a class="reference internal" href="#normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.cdf" title="normix.distributions.generalized_inverse_gaussian.GeneralizedInverseGaussian.cdf"><code class="xref py py-meth docutils literal notranslate"><span class="pre">cdf()</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>q</strong> (<a class="reference external" href="https://docs.jax.dev/en/latest/_autosummary/jax.Array.html#jax.Array" title="(in JAX)"><em>Array</em></a>)</p>
