@@ -9,6 +9,8 @@ This is the JAX analogue of :func:`scipy.special.gammaincinv`.
 """
 from __future__ import annotations
 
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -51,8 +53,8 @@ def gammaincinv(
     return jnp.exp(_log_gammaincinv(a, q, max_iter, tol, upper=upper))
 
 
-@jax.jit
-def _log_gammaincinv(a, q, max_iter=20, tol=1e-12, *, upper=False):
+@partial(jax.jit, static_argnames=("with_shape_grad",))
+def _log_gammaincinv(a, q, max_iter=20, tol=1e-12, *, upper=False, with_shape_grad=True):
     a, q = jnp.broadcast_arrays(jnp.asarray(a, jnp.float64), jnp.asarray(q, jnp.float64))
     valid = (a > 0) & jnp.isfinite(a) & (q >= 0) & (q <= 1)
     a = jnp.where(valid, a, 1.)
@@ -61,9 +63,10 @@ def _log_gammaincinv(a, q, max_iter=20, tol=1e-12, *, upper=False):
     shape = jax.lax.stop_gradient(a)
     scale = jnp.where(right & (shape <= 1.), shape, 1.)
     root = _solve_tail(shape, target, right, scale, max_iter, tol)
-    value = jax.lax.stop_gradient(jnp.exp(root))
-    safe = jnp.where(value > 0, value, 1.)
-    root += ((a - shape) / scale) * (jax.lax.random_gamma_grad(shape, safe) * scale / safe)
+    if with_shape_grad:
+        value = jax.lax.stop_gradient(jnp.exp(root))
+        safe = jnp.where(value > 0, value, 1.)
+        root += ((a - shape) / scale) * (jax.lax.random_gamma_grad(shape, safe) * scale / safe)
     endpoint = jnp.where(right, jnp.inf, -jnp.inf)
     return jnp.where(valid, jnp.where((q == 0) | (q == 1), endpoint, root), jnp.nan)
 

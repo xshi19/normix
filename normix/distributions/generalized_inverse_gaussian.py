@@ -62,6 +62,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from normix.utils.bessel import _ab_coeffs, _edge, _log_kve, _eval_quad, _moments_from_weights, _restore_scale
+from normix.utils.gammainc import _log_gammaincinv
 from normix.utils.quadrature import DiscreteMeasure
 from normix.utils.rvs import QuantileTable, build_pinv_table
 from normix.exponential_family import (
@@ -70,7 +71,7 @@ from normix.exponential_family import (
 from normix.utils.constants import (
     SCENARIO_QUAD_NODES, SCENARIO_QUAD_PANELS,
     SCENARIO_WINDOW_TILTS, SCENARIO_LOG_Y_MAX,
-    BESSEL_WINDOW_TILT, GIG_PSI_SMALL_Z_MAX, GIG_PINV_NODES, BESSEL_QUAD_LOG_DROP,
+    BESSEL_WINDOW_TILT, GIG_PSI_SMALL_Z_MAX, GIG_PINV_NODES, GIG_SHAPE_QUAD_NODES, BESSEL_QUAD_LOG_DROP,
     BESSEL_QUAD_NODES, BESSEL_WINDOW_ITERS,
     BREGMAN_INVERT_ATOL, GAMMA_NEWTON_TOL, GIG_INIT_RATE_THETA_MAX, GIG_THETA_PERTURB,
 )
@@ -982,12 +983,18 @@ class GeneralizedInverseGaussian(ExponentialFamily):
 
         Use the Gamma or inverse-gamma CDF on an exact face. For
         :math:`a,b>0` integrate the centered density of :math:`\log X`
-        on the PINV grid. Both paths support JIT compilation.
+        on the PINV grid. At a zero rate the inward slope is finite
+        for :math:`|p|>1` and the inward curvature for :math:`|p|>2`
+        at finite positive :math:`x`. See :doc:`/user_guide/cdf_ppf`.
         """
         return self._cdf_or_ppf(jnp.asarray(x, dtype=jnp.float64), inverse=False)
 
     def ppf(self, q: jax.Array) -> jax.Array:
-        r"""Return :math:`F^{-1}(q)` for :math:`0<q<1` using the same law as :meth:`cdf`."""
+        r"""Return :math:`F^{-1}(q)` for :math:`0<q<1`.
+
+        For a representable positive quantile the inward derivatives
+        have the same existence thresholds as :meth:`cdf`.
+        """
         return self._cdf_or_ppf(jnp.asarray(q, dtype=jnp.float64), inverse=True)
 
     def quantile_table(self) -> QuantileTable:
@@ -1010,21 +1017,189 @@ class GeneralizedInverseGaussian(ExponentialFamily):
     @partial(jax.jit, static_argnames=("inverse",))
     def _cdf_or_ppf(self, argument: jax.Array, *, inverse: bool) -> jax.Array:
         """Dispatch on the supplied law before building a numerical table."""
-        from normix.distributions.gamma import Gamma
-        from normix.distributions.inverse_gamma import InverseGamma
-
         p, a, b = self.p, self.a, self.b
         interior, gamma, inverse_gamma = self._domain(p, a, b, jnp)
 
-        def evaluate(law):
-            return law.ppf(argument) if inverse else law.cdf(argument)
+        def interpolate():
+            table = self.quantile_table()
+            return table.ppf(argument) if inverse else table.cdf(argument)
 
         def boundary():
-            g = Gamma(jnp.where(gamma, p, 1.), jnp.where(gamma, a / 2., 1.))
-            ig = InverseGamma(jnp.where(inverse_gamma, -p, 1.), jnp.where(inverse_gamma, b / 2., 1.))
-            return jnp.where(gamma, evaluate(g), jnp.where(inverse_gamma, evaluate(ig), jnp.nan))
+            shape = jnp.where(gamma, p, jnp.where(inverse_gamma, -p, 1.))
+            rate = jnp.where(gamma, a / 2., jnp.where(inverse_gamma, b / 2., 1.))
+            normal = jnp.where(gamma, b, jnp.where(inverse_gamma, a, 0.))
+            value = GIG._face_cdf_or_ppf(shape, rate, normal, gamma, argument, inverse)
+            return jnp.where(gamma | inverse_gamma, value, jnp.nan)
 
-        return jax.lax.cond(interior, lambda: evaluate(self.quantile_table()), boundary)
+        return jax.lax.cond(interior, interpolate, boundary)
+
+    @staticmethod
+    @partial(jax.custom_jvp, nondiff_argnums=(5,))
+    def _face_cdf_or_ppf(shape, rate, normal, gamma, argument, inverse):
+        """Evaluate the exact face without forming any derivative coefficients."""
+        if inverse:
+            log_y = _log_gammaincinv(shape, argument, upper=~gamma, with_shape_grad=False) - jnp.log(rate)
+            return jnp.exp(jnp.where(gamma, log_y, -log_y))
+
+        active, _, _, _, log_z, z, _ = GIG._face_coordinates(shape, rate, gamma, argument)
+        cdf = jnp.where(gamma, jax.scipy.special.gammainc(shape, z),
+                        jax.scipy.special.gammaincc(shape, z))
+        tiny = z < jnp.finfo(z.dtype).tiny
+        log_p = jnp.where(tiny, shape * log_z - jax.scipy.special.gammaln(shape + 1.), 0.)
+        tail = jnp.where(gamma, jnp.exp(log_p), -jnp.expm1(log_p))
+        cdf = jnp.where(tiny, tail, cdf)
+        cdf = jnp.where(jnp.isposinf(z), gamma.astype(cdf.dtype), cdf)
+        return jnp.where(active, cdf, jnp.isposinf(argument).astype(cdf.dtype))
+
+    @staticmethod
+    def _face_dot(row, tangents, rate):
+        """Scale the rate direction before contraction so the PPF never forms x / rate.
+
+        The Hessian uses the same local scale on both axes. Hold that scale
+        fixed when differentiating the contraction.
+        """
+        dh, dr, dc, _, dt = tangents
+        dr = dr / jax.lax.stop_gradient(rate)
+        return sum(GIG._scale(coefficient, tangent)
+                   for coefficient, tangent in zip(row, (dh, dr, dc, dt), strict=True))
+
+    @staticmethod
+    @_face_cdf_or_ppf.__func__.defjvp
+    def _face_cdf_or_ppf_jvp(inverse, primals, tangents):
+        """Keep a divergent curvature separate so a zero cotangent can annihilate it."""
+        value, gradient = GIG._face_linearization(*primals, inverse)
+        h, r, c, gamma, argument = primals
+        x = value if inverse else argument
+        pole = (h > 1.) & (h <= 2.) & ((x > 0.) | _positive_subnormal(x)) & jnp.isfinite(x)
+        sign = jnp.where(gamma, 1., -1.)
+        curvature = jnp.where(pole, (-sign if inverse else sign) * jnp.inf, 0.)
+        return value, GIG._face_dot(gradient, tangents, r) + GIG._scale(curvature, tangents[2], c)
+
+    @staticmethod
+    def _face_coordinates(shape, rate, gamma, x):
+        r"""Return coordinates for the unit-rate Gamma variate :math:`Z=r X^s`.
+
+        Recover log X from the significand when arithmetic flushes X to zero.
+        If Z itself underflows, the relative error in the leading term
+        :math:`P(h,Z) \sim Z^h/\Gamma(h+1)` is at most :math:`e^Z-1`.
+        """
+        subnormal = _positive_subnormal(x)
+        active = ((x > 0.) | subnormal) & jnp.isfinite(x)
+        x = jnp.where(active, x, 1.)
+        s = jnp.where(gamma, 1., -1.)
+        info = np.finfo(float)
+        log_sub = jnp.log(x.view(jnp.int64).astype(x.dtype)) + (info.minexp - info.nmant) * np.log(2.)
+        log_x = jnp.where(subnormal, log_sub, jnp.log(x))
+        log_z = jnp.log(rate) + s * log_x
+        z = jnp.where(gamma, rate * x, rate / x)
+        z = jnp.where(subnormal, jnp.exp(log_z), z)
+        log_mass = shape * log_z - z - jax.scipy.special.gammaln(shape)
+        return active, x, s, log_x, log_z, z, log_mass
+
+    @staticmethod
+    @partial(jax.custom_jvp, nondiff_argnums=(5,))
+    def _face_linearization(shape, rate, normal, gamma, argument, inverse):
+        r"""Differentiate the Gamma law along the face and the tilt :math:`e^{-c/(2Y)}` inward.
+
+        Here :math:`Y=X^s`, where :math:`s=1` on the Gamma face and
+        :math:`s=-1` on the inverse-Gamma face. Use the implicit quantile
+        derivative for the PPF, with scale factors combined before exponentiation.
+        """
+        value = GIG._face_cdf_or_ppf(shape, rate, normal, gamma, argument, inverse)
+        active, x, s, log_x, log_z, z, log_mass = GIG._face_coordinates(
+            shape, rate, gamma, value if inverse else argument)
+        shape, z = jnp.broadcast_arrays(shape, z)
+        u = jnp.where(shape > 1., shape - 1., 1.)
+        tiny = z < jnp.finfo(z.dtype).tiny
+        small_score = log_z - jax.scipy.special.digamma(shape + 1.)
+        if inverse:
+            safe = jnp.where(tiny, 1., z)
+            slope = jax.lax.random_gamma_grad(shape, safe) / safe
+            dh = s * x * jnp.where(tiny, -small_score / shape, slope)
+            dr = -s * x
+            dc = s * jnp.exp((1. - s) * log_x - jnp.log(2. * u))
+            dt = jnp.exp(log_x - log_mass)
+        else:
+            dh = s * jnp.where(tiny, jnp.exp(log_mass) / shape * small_score,
+                               jax.lax.igamma_grad_a(shape, z))
+            dh = jnp.where(jnp.isposinf(z), 0., dh)
+            dr = s * jnp.exp(log_mass)
+            dc = -s * jnp.exp(log_mass - s * log_x - jnp.log(2. * u))
+            dt = jnp.exp(log_mass - log_x)
+        dc = jnp.where(shape > 1., dc, (s if inverse else -s) * jnp.inf)
+        return value, tuple(jnp.where(active, d, 0.) for d in (dh, dr, dc, dt))
+
+    @staticmethod
+    def _gamma_shape_curvature(h, log_z, z):
+        r"""Evaluate :math:`P_{hh}(h,z)/(z^h e^{-z}/\Gamma(h))` in the nearer tail.
+
+        In log coordinates the integrand is the centered log score squared
+        minus its variance, times the density relative to the endpoint.
+        Shift small shapes by :math:`P(h,z)=P(h+1,z)+z^h e^{-z}/\Gamma(h+1)`.
+        """
+        shift = (h < 1.) & (z < 1.)
+        a = jnp.where(shift, h + 1., h)
+        score = log_z - jax.scipy.special.digamma(a)
+        variance = jax.scipy.special.polygamma(1, a)
+        side = jnp.where(z > a, 1., -1.)
+        scale = 1. / (jnp.abs(z - a) + jnp.sqrt(z))
+        nodes, weights = np.polynomial.legendre.leggauss(GIG_SHAPE_QUAD_NODES)
+        u = (side * scale)[..., None] * ((1. + nodes) / (1. - nodes))
+        density = jnp.exp(a * u - z[..., None] * jnp.expm1(u))
+        moment = (score[..., None] + u)**2 - variance
+        integral = -side * scale * jnp.sum(
+            density * moment * (2. * weights / (1. - nodes)**2), axis=-1)
+        return jnp.where(shift, (z * integral + score**2 - variance) / h, integral)
+
+    @staticmethod
+    @_face_linearization.__func__.defjvp
+    def _face_linearization_jvp(inverse, primals, tangents):
+        """Contract the symmetric Hessian in the same coordinates as the first JVP."""
+        h, r, _, gamma, argument = primals
+        value, grad = GIG._face_linearization(*primals, inverse)
+        active, x, s, log_x, log_z, z, log_mass = GIG._face_coordinates(
+            h, r, gamma, value if inverse else argument)
+        active = active & jnp.isfinite(z)
+        z = jnp.where(active, z, 1.)
+        dh, dr, dc, dt = grad
+        dc = jnp.where(h > 1., dc, 0.)
+        u = jnp.where(h > 1., h - 1., 1.)
+        v = jnp.where(h > 2., h - 2., 1.)
+        score = log_z - jax.scipy.special.digamma(h)
+        k = h - z
+        exponential = gamma & (h == 1.)
+        shape_curve = GIG._gamma_shape_curvature(h, log_z, z)
+        if inverse:
+            a = s * dh / x
+            hh = x * (a**2 - s * (shape_curve + 2. * score * a + k * a**2))
+            hr = -s * dh
+            ht = dt * ((s - k) * a - score)
+            rr = jnp.where(gamma, -2. * dr, 0.)
+            rt = -s * dt
+            tt = jnp.where(exponential, jnp.exp(2. * z - jnp.log(r)),
+                           (1. - s * k) * jnp.exp(log_x - 2. * log_mass))
+            hc = dc * ((s - 1.) * a - 1. / u)
+            rc = jnp.where(gamma, 0., 2. * dc)
+            ct = jnp.where(gamma, 0., -jnp.exp(2. * log_x - log_mass - jnp.log(u)))
+            cc = -dc * (.5 * (jnp.where(gamma, 1. / x, x) + r / u) / v
+                        + jnp.where(gamma, 0., x / u))
+        else:
+            hh = s * jnp.exp(log_mass) * shape_curve
+            hr = dr * score
+            ht = dt * score
+            rr = dr * (k - 1.)
+            rt = dt * k
+            tt = jnp.where(exponential, -jnp.exp(2. * jnp.log(r) - z),
+                           (s * k - 1.) * jnp.exp(log_mass - 2. * log_x))
+            hc = dc * (score - 1. / u)
+            rc = dc * k
+            ct = (z - u) * jnp.exp(log_mass - (s + 1.) * log_x - jnp.log(2. * u))
+            cc = s * jnp.exp(log_mass - 2. * s * log_x - jnp.log(4. * v)) * (
+                1. + (z / u) * ((3. - h) / u))
+        cc = jnp.where(h > 2., cc, 0.)
+        rows = ((hh, hr, hc, ht), (hr, rr, rc, rt), (hc, rc, cc, ct), (ht, rt, ct, tt))
+        change = tuple(jnp.where(active, GIG._face_dot(row, tangents, r), 0.) for row in rows)
+        return (value, grad), (GIG._face_dot(grad, tangents, r), change)
 
     @partial(jax.jit, static_argnames=("n",))
     def _gig_rvs_pinv(self, n, seed):
