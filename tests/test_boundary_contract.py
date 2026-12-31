@@ -806,6 +806,95 @@ def test_gig_cdf_ppf_face_projections():
 
 @pytest.mark.contract
 @pytest.mark.boundary
+def test_gig_face_cdf_extreme_tails():
+    """Curvature may be representable even when both the CDF and its slope underflow."""
+    xs = jnp.array([1e-310, 3e-308, 1e-305, 1e-200])
+    np.testing.assert_array_equal(GIG(3., 2., 0.).cdf(xs), np.zeros(4))
+    assert GIG(2.125, 2., 0.).cdf(3e-308) == 0.
+    assert GIG(-3., 0., 2.).cdf(1e308) == 1.
+    np.testing.assert_allclose(GIG(.5, 2., 0.).cdf(1e-310), 2e-155 / np.sqrt(np.pi), rtol=2e-12)
+    np.testing.assert_allclose(GIG(3., 1e308, 0.).cdf(1e-310), stats.gamma.cdf(.005, 3.), rtol=2e-12)
+
+    def probability(b, h, x):
+        return GIG(h, 2., b).cdf(x)
+
+    for derivative in (jax.hessian, lambda f: jax.jacrev(jax.jacfwd(f))):
+        second = jax.jit(derivative(probability))
+        assert second(0., 5., 1e308) == 0.
+        for h, x in [(3., 1e-200), (2.01, 1e-310), (2.01, 1e-305), (2.125, 3e-308)]:
+            expected = stats.gamma.pdf(x, h - 1.) / (4. * (h - 1.) * (h - 2.))
+            np.testing.assert_allclose(second(0., h, x), expected, rtol=2e-12, atol=0.)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_cdf_ppf_exponential_curvature():
+    """At shape one the CDF and quantile both have nonzero curvature even near zero."""
+    law = GIG(1., 4., 0.)
+    x = jnp.array([1e-310, 1e-200, 1e-20, .1])
+    q = x[1:]
+    for derivative in (jax.hessian, lambda f: jax.jacrev(jax.jacfwd(f))):
+        d2f = jax.jit(jax.vmap(derivative(law.cdf)))(x)
+        d2q = jax.jit(jax.vmap(derivative(law.ppf)))(q)
+        np.testing.assert_allclose(d2f, -4. * np.exp(-2. * x), rtol=2e-12, atol=0.)
+        np.testing.assert_allclose(d2q, .5 / (1. - q)**2, rtol=2e-12, atol=0.)
+
+
+def _gig_probability_hessians(p, rate, x):
+    """Integrate centered score products and differentiate the quantile identity."""
+    side = np.sign(p)
+    h = abs(p)
+    ref = stats.gamma(h, scale=1. / rate) if p > 0 else stats.invgamma(h, scale=rate)
+    q, density = ref.cdf(x), ref.pdf(x)
+
+    def score(t):
+        return np.array([t, -np.exp(side * t), -.5 * np.exp(-side * t)])
+
+    def integrand(t):
+        weight = np.exp(p * t - rate * np.exp(side * t) + h * np.log(rate) - gammaln(h))
+        s = np.r_[1., score(t)]
+        return weight * np.outer(s, s)
+
+    left = quad_vec(integrand, -80., np.log(x), epsrel=1e-13)[0]
+    total = left + quad_vec(integrand, np.log(x), 80., epsrel=1e-13)[0]
+    centered = left - q * total
+    mean, grad = total[0, 1:], centered[0, 1:]
+    hf = np.empty((4, 4))
+    hf[:3, :3] = centered[1:, 1:] - np.outer(mean, grad) - np.outer(grad, mean)
+    hf[:3, 3] = hf[3, :3] = density * (score(np.log(x)) - mean)
+    hf[3, 3] = density * (p - 1. - side * rate * x**side) / x
+    jac = np.eye(4)
+    jac[3] = np.r_[-grad, 1.] / density
+    return q, hf, -jac.T @ hf @ jac / density
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
+def test_gig_face_probability_hessians():
+    """Check the two orders of each mixed derivative against independent integrals."""
+    def evaluate(params, q_shift):
+        p, rate, c, x = params
+        law = GIG(p, jnp.where(p > 0, 2. * rate, c), jnp.where(p > 0, c, 2. * rate))
+        return jnp.stack((law.cdf(x), law.ppf(x + q_shift)))
+
+    points = [
+        (2.5, .75, 2.), (-2.5, .75, .5), (3., 1., 1.), (-3., 1., 1.),
+        (4.25, 2., 1.5), (-4.25, 2., .6),
+    ]
+    inputs, offsets, expected = [], [], []
+    for p, r, x in points:
+        q, hf, hq = _gig_probability_hessians(p, r, x)
+        inputs.append([p, r, 0., x])
+        offsets.append(q - x)
+        expected.append([hf, hq])
+    for derivative in (jax.hessian, lambda f: jax.jacrev(jax.jacfwd(f))):
+        batch = jax.jit(jax.vmap(derivative(evaluate)))
+        np.testing.assert_allclose(batch(jnp.asarray(inputs), jnp.asarray(offsets)),
+                                   expected, rtol=3e-11, atol=2e-12)
+
+
+@pytest.mark.contract
+@pytest.mark.boundary
 def test_gig_half_order_quantiles():
     """Use the inverse Gaussian CDF where the positive rate still affects the answer."""
     a, b = 1e-8, 2.

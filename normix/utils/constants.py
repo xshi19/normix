@@ -10,6 +10,9 @@ GIG_PSI_SMALL_Z_MAX: float = 1e-10
 #: inverse-gamma limits to relative error below 1e-8 at shape two.
 GIG_PINV_NODES: int = 131072
 
+#: Gauss–Legendre nodes for the Gamma shape curvature on a GIG face.
+GIG_SHAPE_QUAD_NODES: int = 128
+
 # ── Optimisation constants ─────────────────────────────────────────────
 
 #: Lower bound for solver coordinate transforms and initial damping.

@@ -69,6 +69,16 @@ $$
 Differentiating $F(Q(q))=q$ twice gives the quantile curvature.
 At fixed $x\le0$ or $x=+\infty$, the CDF is constant in the parameters.
 
-The boundary formulas support first derivatives and the second derivative in the zero rate alone.
-They do not guarantee a full Hessian in the shape and rates.
-At a divergent slope, differentiate finite directions separately.
+The boundary methods evaluate the probability or quantile before computing derivatives.
+For example, the CDF and its inward slope can both round to zero while the inward curvature remains finite and nonzero.
+The derivative rule combines the powers of $x$ in log space to retain that curvature.
+
+For $h>2$, both methods support a full Hessian in $(p,a,b)$ and the argument ($x$ or $q$)
+when the derivatives fit in float64.
+The second derivative in $p$ uses quadrature of the Gamma density
+weighted by the squared centered log score minus its variance.
+The mixed partials follow from the same first derivatives in either order.
+
+For $1<h\le2$, differentiate a finite mixed partial separately from the divergent inward curvature.
+For $0<h\le1$, hold the zero rate fixed to differentiate along the face.
+A dense Hessian that includes a divergent entry has no finite linearization.
