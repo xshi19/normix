@@ -6,7 +6,7 @@
 
 Preliminary review by one model, ready for independent technical review. The review covers the distribution implementations, mixture hierarchies, fitting machinery, numerical utilities, design documentation and external ecosystem. I checked the central derivations with independent numerical calculations. The JAX and R comparisons below are a validation plan, without claimed benchmark results.
 
-All repository source paths below are relative to `normix/` unless they begin with `tests/`, `docs/`, `benchmarks/` or `dev-notes/`.
+All repository source paths below are relative to `normix/` unless they begin with `tests/`, `docs/` or `benchmarks/`.
 
 ## 1. Summary of recommendations
 
@@ -400,7 +400,7 @@ The relevant boundaries are `exponential_family.py::ExponentialFamily.from_expec
 
 The four existing distribution families each have dense, univariate, joint and factor implementations. Their special-case mixer inversions and conversions justify retaining those types. Examples include `distributions/normal_inverse_gamma.py::NormalInverseGamma.to_generalized_hyperbolic`, `distributions/variance_gamma.py::JointVarianceGamma._subordinator_from_eta` and `distributions/normal_inverse_gaussian.py::FactorNormalInverseGaussian._subordinator_from_eta`.
 
-The proposed design preserves the separation described in `docs/design/mixtures.md` and decisions M1–M8 in `dev-notes/design/design.md`.
+The proposed design preserves the separation described in `docs/design/mixtures.md` and mixture design decisions M1–M8 (see also {doc}`exponential_family` § 4.1 and {doc}`em_framework` § 2.2).
 
 ### 3.2 Evaluation of the alternatives
 
@@ -618,7 +618,7 @@ A reduced representation also prevents the accidental use of $s_4$ or $s_9$ in a
 
 Keep the existing public ambient expectation-parameter methods unchanged. Expose reduced statistics explicitly for constrained E-steps and fitting. Student-t may use the reduced representation as its native fitting representation.
 
-This is a targeted extension of decision E9 in `dev-notes/design/design.md`.
+This is a targeted extension of decision E9 on sufficient statistics (see {doc}`mixtures` § 7).
 
 ### 4.4 Mixer updates
 
@@ -1509,7 +1509,7 @@ $$
 
 Concentration on lower-dimensional subspaces introduces related degeneracies. A positive lower bound on $\nu$ alone cannot guarantee existence for every dataset.
 
-See [Fernández and Steel, *Multivariate Student-t regression models: Pitfalls and inference*](https://academic.oup.com/biomet/article-abstract/86/1/153/255235).
+See [Fernández and Steel, *Multivariate Student-t regression models: Pitfalls and inference*](https://doi.org/10.1093/biomet/86.1.153).
 
 Extend the current sample-support diagnostics in `fitting/em.py::_validate_fit_data` to Student-t. Detect obvious concentration failures, report near-singular scatter, and recommend positive scatter shrinkage for difficult samples.
 
@@ -1650,9 +1650,9 @@ A first-class multivariate Student-t is a useful exposure opportunity. The stron
 | CopulAX | `MvtStudentT` | Yes | Low-dimensional maximum-likelihood fitting | Existing JAX fitting competitor |
 | SciPy | `multivariate_t` | Yes | No dedicated fit method on this distribution | Primary CPU density reference |
 
-Sources include the [JAX statistics catalog](https://docs.jax.dev/en/latest/jax.scipy.html), [`jax.random.t`](https://docs.jax.dev/en/latest/_autosummary/jax.random.t.html), [NumPyro's implementation](https://num.pyro.ai/en/stable/_modules/numpyro/distributions/continuous.html#MultivariateStudentT), [TFP's JAX distribution](https://www.tensorflow.org/probability/api_docs/python/tfp/substrates/jax/distributions/MultivariateStudentTLinearOperator), [CopulAX's multivariate Student-t source](https://copulax.readthedocs.io/en/latest/_modules/copulax/_src/multivariate/mvt_student_t.html) and [SciPy's multivariate t documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.multivariate_t.html).
+Sources include the [JAX statistics catalog](https://docs.jax.dev/en/latest/jax.scipy.html), [`jax.random.t`](https://docs.jax.dev/en/latest/_autosummary/jax.random.t.html), [NumPyro's implementation](https://num.pyro.ai/en/stable/_modules/numpyro/distributions/continuous.html#MultivariateStudentT), [TFP's JAX distribution](https://www.tensorflow.org/probability/api_docs/python/tfp/distributions/MultivariateStudentTLinearOperator), [CopulAX's multivariate Student-t source](https://copulax.readthedocs.io/en/latest/_modules/copulax/_src/multivariate/mvt_student_t.html) and [SciPy's multivariate t documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.multivariate_t.html).
 
-TFP exposes a generic `experimental_fit` API. Its [base distribution implementation](https://github.com/tensorflow/probability/blob/v0.25.0/tensorflow_probability/python/distributions/distribution.py#L1692-L1715) requires a distribution-specific maximum-likelihood implementation, which is absent from the inspected [multivariate Student-t class](https://github.com/tensorflow/probability/blob/v0.25.0/tensorflow_probability/python/distributions/multivariate_student_t.py).
+TFP exposes a generic `experimental_fit` API. Its [base distribution implementation](https://github.com/tensorflow/probability/blob/v0.25.0/tensorflow_probability/python/distributions/distribution.py#L1849-L1870) requires a distribution-specific maximum-likelihood implementation, which is absent from the inspected [multivariate Student-t class](https://github.com/tensorflow/probability/blob/v0.25.0/tensorflow_probability/python/distributions/multivariate_student_t.py).
 
 CopulAX deserves particular attention. Its documented implementation supports `ldmle`, optimizing the degrees-of-freedom parameter conditional on its location and shape construction. It also rescales the estimated shape according to the moment convention when $\nu>2$.
 
@@ -1947,7 +1947,7 @@ The design decisions worth recording are:
 7. Existing ambient exponential-family and divergence contracts remain intact.
 8. CPU/JAX execution selection and public transformation guarantees remain explicit.
 
-These decisions fit the existing model–fitter separation, analytical special-case preference and numerical priorities documented in `dev-notes/design/design.md`, `docs/design/exponential_family.md`, `docs/design/em_framework.md` and `docs/design/solvers_and_bessel.md`.
+These decisions fit the existing model–fitter separation, analytical special-case preference and numerical priorities documented in the project design decisions and in `docs/design/exponential_family.md`, `docs/design/em_framework.md` and `docs/design/solvers_and_bessel.md`.
 
 ## Conclusion
 
