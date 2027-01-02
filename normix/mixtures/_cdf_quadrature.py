@@ -406,7 +406,7 @@ class _MixtureQuadrature(eqx.Module):
         g_b = -(m_i / 2) / root / root
 
         # Sign of the limiting excess E[(Phi - T) Y^(+-1)] where that moment diverges.
-        lead = jnp.where(inverse, jnp.where(g != 0, -g, -d), jnp.where(d != 0, d, -g))
+        lead = jnp.where(inverse, jnp.where(g != 0, -g, -d), jnp.where(d != 0, d, g))
         pole = jnp.where(lead == 0, 0., -jnp.sign(lead) * jnp.inf)
         g_a = jnp.where(inverse & rate_pole, pole, g_a)
         g_b = jnp.where(gamma_face & rate_pole, pole, g_b)

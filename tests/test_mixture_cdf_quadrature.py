@@ -214,6 +214,8 @@ def test_gamma_face_inward_gradient():
     d = np.array([-0.5, -2.0, -6.0])
     ref = -0.5 * beta / (n - 1) * (_vg_tail(n - 1, beta, g, d) - _vg_tail(n, beta, g, d))
     np.testing.assert_allclose(_cdf(_law(n, 2 * beta, 0, g), d)[1][:, 5], ref, rtol=1e-9)
+    centre = _cdf(np.array([_law(1.01, 2 * beta, 0, v) for v in (-0.7, 0.7)]), [0., 0.])[1][:, 5]
+    np.testing.assert_array_equal(np.sign(centre), [1, -1])
 
 
 def test_narrow_transition_density():
@@ -262,7 +264,8 @@ def test_divergent_derivatives():
         ((-0.7, 0, 2, 1), -1.0, 4, 1),
         ((1.0, 2, 0, 0), -1.0, 5, 1),
         ((0.8, 2, 0, 0), 1.0, 5, -1),
-        ((0.8, 2, 0, -0.7), 0.0, 5, -1),
+        ((0.8, 2, 0, -0.7), 0.0, 5, 1),
+        ((0.8, 2, 0, 0.7), 0.0, 5, -1),
     ]
     grad = _cdf(np.array([_law(*c[0]) for c in cases]), [c[1] for c in cases])[1]
     for row, (_, _, index, sign) in zip(grad, cases, strict=True):
