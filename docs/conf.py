@@ -188,6 +188,16 @@ linkcheck_allowed_redirects = {
 # the relative dashboard href is not a Sphinx source path.
 linkcheck_ignore = [
     r'benchmarks/',
+    # These publishers answer the checker with 403. Sphinx still resolves
+    # each DOI at doi.org and stops only at the redirect to the publisher.
+    r'https?://(www\.)?tandfonline\.com/',
+    r'https?://academic\.oup\.com/',
+]
+
+# GitHub renders line anchors such as #L46-L95 with JavaScript, so they are
+# absent from the HTML. Sphinx still checks that the file exists.
+linkcheck_anchors_ignore_for_url = [
+    r'https://github\.com/[^/]+/[^/]+/blob/',
 ]
 
 # myst-nb hide-input / hide-output prompts (sphinx-togglebutton)
