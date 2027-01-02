@@ -23,7 +23,8 @@ normix/                     # JAX implementation
 ├── mixtures/
 │   ├── joint.py            # _JointLocationScaleMixture + JointNormalMixture
 │   ├── marginal.py         # MarginalMixture ABC + _FullCovarianceMixture + NormalMixture
-│   └── factor.py           # FactorNormalMixture(MarginalMixture) abstract; Σ = F Fᵀ + diag(D)
+│   ├── factor.py           # FactorNormalMixture(MarginalMixture) abstract; Σ = F Fᵀ + diag(D)
+│   └── _cdf_quadrature.py  # internal per-query CDF / quantile kernel for scalar mixtures
 ├── fitting/
 │   ├── em.py               # EMResult; BatchEMFitter, IncrementalEMFitter
 │   ├── eta.py              # StudentTEta, NormalMixtureEta, FactorMixtureStats, affine_combine
@@ -259,6 +260,10 @@ unchanged. Gamma / InverseGamma / InverseGaussian forward via `to_gig()`.
 Finance consumers default to quadrature; explicit arrays retain MC semantics.
 Rationale and limits: `../docs/design/quadrature_scenarios.md` (FIN-5).
 
+`_MixtureQuadrature` in `mixtures/_cdf_quadrature.py` integrates the same conditional CDF
+on nodes chosen for each query. Public `cdf` and `ppf` still use `QuantileTable`.
+See [mixture CDF quadrature](tech_notes/mixture_cdf_quadrature.md).
+
 ## Numerical Constants (`utils/constants.py`)
 
 All shared numerical constants are defined in `utils/constants.py` and imported
@@ -303,6 +308,28 @@ from there. Never define magic numbers locally in distribution files.
 | `SCENARIO_WINDOW_TILTS` | `(0, 1)` | Density / first-moment window tilts below the source tail index |
 | `SCENARIO_LOG_Y_MAX` | `700` | Absolute representable log-node cap |
 | `CVAR_BISECT_STEPS` | `60` | Conditional quantile bisections in the asinh coordinate |
+| `MIXTURE_CDF_PANEL_NODES` | `14` | GL nodes per panel of the mixture CDF integral |
+| `MIXTURE_CDF_DROPS` | `(0.7, 3, 8, 18, 36)` | Log-envelope drops at panel edges; the last ends the window |
+| `MIXTURE_CDF_Z_LEVELS` | `(0.3, 1.5, 3.5, 7)` | Conditional z-scores whose roots are panel edges |
+| `MIXTURE_CDF_DECAY_LEVELS` | `(0.003, 9)` | Range of geometric z-levels when the score decays to zero |
+| `MIXTURE_CDF_WALLS` | `(0.003, 0.1, 1.5, 20)` | Values of $(a/2)Y$ and $b/(2Y)$ at panel edges |
+| `MIXTURE_CDF_PROBES` | `24` | Probes per side that locate the envelope drops |
+| `MIXTURE_CDF_REFINE` | `2` | Secant refinements of each drop |
+| `MIXTURE_CDF_REFINE_RANGE` | `(0.2, 0.8)` | Bracket fractions allowed in a refinement |
+| `MIXTURE_CDF_SPLITS` | `4` | Widest panels split in half |
+| `MIXTURE_CDF_SCALE_RANGE` | `(1e-11, 2)` | Range of the probe scale in log Y |
+| `MIXTURE_CDF_LOG_Y_MAX` | `700` | Absolute cap on log Y at nodes |
+| `MIXTURE_CDF_REACH_MIN` | `1e-3` | Smallest probe distance for the outer window |
+| `MIXTURE_CDF_REACH_PROBES` | `32` | Probes that size the outer window |
+| `MIXTURE_CDF_SERIES_RADIUS` | `0.1` | Taylor radius for $e^v-1-v$ |
+| `MIXTURE_CDF_SERIES_TERMS` | `12` | Incomplete gamma series terms for the power-law remainder |
+| `MIXTURE_CDF_NARROW` | `1e3` | Score amplitude above which density terms use Hermite nodes |
+| `MIXTURE_CDF_OUTER_PANELS` | `6` | Coarse panels per side for tilted derivatives |
+| `MIXTURE_CDF_OUTER_NODES` | `8` | GL nodes per coarse panel |
+| `MIXTURE_PPF_STEPS` | `80` | Iteration limit of the quantile solve |
+| `MIXTURE_PPF_TOL` | `1e-13` | Stopping tolerance on the log-probability residual |
+| `MIXTURE_PPF_ACCEPT` | `1e-9` | Largest accepted log-probability residual |
+| `MIXTURE_PPF_MARGIN` | `0.05` | Smallest bracket fraction for an interpolated step |
 | `TORSION_SPECTRAL_FLOOR` | `1e-12` | Relative spectral floor for Meucci torsion / ENB |
 | `MEAN_RISK_REACH_ATOL` | `1e-8` | Infinity-norm gap on \(M^\top w-c\) for a reduced target to be a portfolio |
 
@@ -338,7 +365,7 @@ See `tech_notes/gig_eta_to_theta.md` for derivations and benchmarks.
 | `design/em_framework.md` | Model/Fitter separation, η-rules, `Shrinkage`, covariance regularisations |
 | `design/solvers_and_bessel.md` | Bregman solver, GIG η→θ, Bessel regimes, CPU/GPU hybrid, RVS |
 | `design/agent_instructions_design.md` | How AGENTS.md, rules, skills, and design docs work together |
-| `tech_notes/` | Deep dives: Bessel survey, EM profiling, GIG optimization, GIG RVS benchmarks, distribution conversions, VG inverse-moment singularity, VG/NInvG marginal-pdf Bessel floor mismatch, gradient-fitting vs EM/MLE comparison, GIG concentration symbol $\omega$ |
+| `tech_notes/` | Deep dives: Bessel survey, EM profiling, GIG optimization, GIG RVS benchmarks, distribution conversions, VG inverse-moment singularity, VG/NInvG marginal-pdf Bessel floor mismatch, mixture CDF quadrature, gradient-fitting vs EM/MLE comparison, GIG concentration symbol $\omega$ |
 | `docs/theory/` | Library contracts for `gig`, `gh`, `varentropy`, `em_algorithm`, and `online_em`; derivations for the other theory pages, including `quadrature_scenarios.md` |
 | `docs/research/` | Published research notes (subordinator tracking); working notes in `research/` |
 | `references/distribution_packages.md` | Survey of TFP, FlowJAX, efax, GMMX |

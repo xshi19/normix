@@ -151,3 +151,61 @@ SCENARIO_QUAD_PANELS: int = 8
 SCENARIO_WINDOW_TILTS: tuple[float, ...] = (0.0, 1.0)
 SCENARIO_LOG_Y_MAX: float = 700.0
 CVAR_BISECT_STEPS: int = 60
+
+# ── Conditional-normal CDF quadrature ─────────────────────────────────
+
+#: Gauss–Legendre nodes per panel of the mixture CDF integral.
+MIXTURE_CDF_PANEL_NODES: int = 14
+
+#: Log-envelope drops that place panel edges. The last one ends the window.
+MIXTURE_CDF_DROPS: tuple[float, ...] = (0.7, 3.0, 8.0, 18.0, 36.0)
+
+#: Conditional z-scores whose roots in log Y are panel edges.
+MIXTURE_CDF_Z_LEVELS: tuple[float, ...] = (0.3, 1.5, 3.5, 7.0)
+
+#: Range of geometric z-score levels when the score decays to zero on one side.
+MIXTURE_CDF_DECAY_LEVELS: tuple[float, float] = (0.003, 9.0)
+
+#: Values of (a/2)Y and b/(2Y) that mark panel edges near the exponential walls.
+MIXTURE_CDF_WALLS: tuple[float, ...] = (0.003, 0.1, 1.5, 20.0)
+
+#: Probe points per side, and secant refinements, that locate the envelope drops.
+MIXTURE_CDF_PROBES: int = 24
+MIXTURE_CDF_REFINE: int = 2
+
+#: Bracket fractions allowed for one secant refinement.
+MIXTURE_CDF_REFINE_RANGE: tuple[float, float] = (0.2, 0.8)
+
+#: Number of widest panels split in half.
+MIXTURE_CDF_SPLITS: int = 4
+
+#: Admissible range of the probe scale in log Y.
+MIXTURE_CDF_SCALE_RANGE: tuple[float, float] = (1e-11, 2.0)
+
+#: Absolute cap on log Y at quadrature nodes.
+MIXTURE_CDF_LOG_Y_MAX: float = 700.0
+
+#: Smallest distance and number of geometric probes that size the outer window.
+MIXTURE_CDF_REACH_MIN: float = 1e-3
+MIXTURE_CDF_REACH_PROBES: int = 32
+
+#: Below this offset from the mode, exp(v) - 1 - v uses its Taylor series.
+MIXTURE_CDF_SERIES_RADIUS: float = 0.1
+
+#: Terms of the incomplete gamma series for the mass beyond a power-law edge.
+MIXTURE_CDF_SERIES_TERMS: int = 12
+
+#: Score amplitude 2*sqrt(d*g) above which density terms use Hermite nodes in the score.
+MIXTURE_CDF_NARROW: float = 1e3
+
+#: Coarse panels, and nodes per panel, beyond each edge for tilted derivatives.
+MIXTURE_CDF_OUTER_PANELS: int = 6
+MIXTURE_CDF_OUTER_NODES: int = 8
+
+#: Iteration limit, stopping tolerance and acceptance bound on the log-probability residual.
+MIXTURE_PPF_STEPS: int = 80
+MIXTURE_PPF_TOL: float = 1e-13
+MIXTURE_PPF_ACCEPT: float = 1e-9
+
+#: Smallest bracket fraction for an interpolated fallback step.
+MIXTURE_PPF_MARGIN: float = 0.05
