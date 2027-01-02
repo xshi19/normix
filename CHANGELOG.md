@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.5.2](https://github.com/xshi19/normix/compare/v0.5.1...v0.5.2) (2027-01-02)
+
+
+### Features
+
+* **gig:** diagnose moment projections and differentiate stable boundary fits ([f04572d](https://github.com/xshi19/normix/commit/f04572daedd70d215d5279c0b42ba55c23eea5c3))
+* **gig:** diagnose moment projections and differentiate stable boundary fits ([0642cbb](https://github.com/xshi19/normix/commit/0642cbb13303afc2fbec4b311b09d15719fa8090))
+
+
+### Bug Fixes
+
+* **distributions:** repair analytical family boundaries and inversion (PR 5) ([#212](https://github.com/xshi19/normix/issues/212)) ([accf695](https://github.com/xshi19/normix/commit/accf6957f24fb1b752f624dab90f5bd9c191f591))
+* **gig:** preserve entropy derivatives at zero rates ([d86fbb0](https://github.com/xshi19/normix/commit/d86fbb0fef815c5f758447fe491daf32af2ba328))
+* **gig:** preserve entropy derivatives at zero rates ([e5996d7](https://github.com/xshi19/normix/commit/e5996d7a1d27a5c19057a38d9406d31cb1b49a60))
+* **gig:** preserve inward CDF and quantile derivatives at zero rates ([b24c50d](https://github.com/xshi19/normix/commit/b24c50d3c94c503b79713556992025fc74af563c))
+* **gig:** preserve inward CDF and quantile derivatives at zero rates ([1c022fa](https://github.com/xshi19/normix/commit/1c022fa8b32c4612567d3a99b385acf25196c189))
+* **gig:** scale the face solve tolerance by reciprocal moment sensitivity ([bdc9368](https://github.com/xshi19/normix/commit/bdc936819af53b9327b36419b83930f9142277ab))
+* **gig:** separate boundary CDF and PPF values from their JVPs ([b8d654c](https://github.com/xshi19/normix/commit/b8d654cc68acf17935b3fcd5efdac7904b67fc19))
+* **gig:** unify GIG mode, CDF/PPF, and sampling boundaries (PR 4) ([#211](https://github.com/xshi19/normix/issues/211)) ([8e04076](https://github.com/xshi19/normix/commit/8e040768188c9893b98ca6838188ac9e4078483e))
+* **mixtures:** check the three-halves moment for mixed-drift covariances ([44223ff](https://github.com/xshi19/normix/commit/44223ffbeb63bd8bb301d878906bd9092e6cd3eb))
+* **mixtures:** consistent moment existence (B1) and exact boundary conditional moments (B2) ([#204](https://github.com/xshi19/normix/issues/204)) ([888ef86](https://github.com/xshi19/normix/commit/888ef862581e04273f3b7c761bffca4c3509c0a8))
+* **mixtures:** preserve exact GH faces under rescaling (B3) ([#210](https://github.com/xshi19/normix/issues/210)) ([93d881e](https://github.com/xshi19/normix/commit/93d881efe2943b7e3c2aa0fa5f87a432612c5727))
+* **mixtures:** preserve posterior curvature at zero drift ([dcf7a9a](https://github.com/xshi19/normix/commit/dcf7a9ad39f44fa13f813ceb2c5aa0d38329aa29))
+* **mixtures:** preserve posterior curvature at zero drift ([69e438c](https://github.com/xshi19/normix/commit/69e438c4dae12646fb9079a0f3e6fa3433ddd0f2))
+* **mixtures:** require absolute moments for mixed-drift covariances ([87a43d0](https://github.com/xshi19/normix/commit/87a43d0e09a5eff5ff60ac2c9548abac20de59da))
+* **solvers:** guarded CPU Newton polish and cancellation-scaled Armijo ([#209](https://github.com/xshi19/normix/issues/209)) ([233d74b](https://github.com/xshi19/normix/commit/233d74b0bea419eb77fecf77d2a95bf942e1c414))
+
+
+### Performance
+
+* **gig:** fuse eager validation and projection diagnostics with JAX ([b5f81a3](https://github.com/xshi19/normix/commit/b5f81a3f99745e9172d882887d084cdbfdfb074d))
+
+
+### Documentation
+
+* **design:** migrate decision rows to MADR records and sync shared skills ([#207](https://github.com/xshi19/normix/issues/207)) ([ef8e6fa](https://github.com/xshi19/normix/commit/ef8e6fa41616e434f258ffb0346ca4acd1c20771))
+* **design:** symmetric fits and multivariate Student-t (two independent designs) ([#197](https://github.com/xshi19/normix/issues/197)) ([90885e1](https://github.com/xshi19/normix/commit/90885e1c854c514fa96b8f027dd7291f0899fbfa))
+* fix broken links and the cross-link check ([#227](https://github.com/xshi19/normix/issues/227)) ([e23aaf9](https://github.com/xshi19/normix/commit/e23aaf9bde19b60dc34f112b4b042b180bb86639))
+* **gig:** derive the error bound for face inversion ([22070a2](https://github.com/xshi19/normix/commit/22070a2a34350e36e1fa0affa79534d30dee72a1))
+* **gig:** explain strict moment matching and record boundary derivatives in S14 ([e7d200a](https://github.com/xshi19/normix/commit/e7d200ae1f1b9863452e8b834ef7bac057234681))
+* **plans:** add the diagnostic and JIT fitting roadmaps ([#216](https://github.com/xshi19/normix/issues/216)) ([1c7b124](https://github.com/xshi19/normix/commit/1c7b124e1434e8b42461728b2975baf83c5502d1))
+* **review:** list unspecified choices in the pull request ([#215](https://github.com/xshi19/normix/issues/215)) ([38e4660](https://github.com/xshi19/normix/commit/38e4660308b7047736ffa1ae9fcbbef06180283f))
+* **rules:** streamline Python coding and numerical testing guidance ([#224](https://github.com/xshi19/normix/issues/224)) ([cc3714f](https://github.com/xshi19/normix/commit/cc3714f0b9ff8d774c9f604e551480de48704928))
+* **skills:** capture verified mistakes as candidate agent evaluations ([#225](https://github.com/xshi19/normix/issues/225)) ([b628645](https://github.com/xshi19/normix/commit/b628645fa5bed2c8812c3582b412051f168ae9bb))
+* **skills:** check boundary derivatives per output ([02d2ba4](https://github.com/xshi19/normix/commit/02d2ba45a3b5207f890af5fb1dc11ea7cbb46b88))
+* **skills:** separate shared workflows from Codex and Cursor instructions ([16f0058](https://github.com/xshi19/normix/commit/16f0058e4293a3f79c0244c50282af804f2ec9ef))
+* **skills:** separate shared workflows from Codex and Cursor instructions ([7e547aa](https://github.com/xshi19/normix/commit/7e547aad837dfa48069940a003e7b1c5e6aece8b))
+* **theory:** explain the three covariance moment thresholds ([2a77db1](https://github.com/xshi19/normix/commit/2a77db1b549da74e8627cc437935e6bc14f0ac9f))
+
 ## [0.5.1](https://github.com/xshi19/normix/compare/v0.5.0...v0.5.1) (2026-12-15)
 
 
