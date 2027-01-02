@@ -97,7 +97,7 @@ Release 1.2.x. <https://dlmf.nist.gov/>.
 (ghyp-cran)=
 **ghyp.** Weibel, M., Luethi, D., & Breymann, H.-E. (2024).
 *Generalized Hyperbolic Distribution and Its Special Cases*. R package,
-version 1.6.5. [CRAN](https://CRAN.R-project.org/package=ghyp).
+version 1.6.5. [CRAN](https://cran.r-project.org/web/packages/ghyp/index.html).
 
 (ghyp-vignette)=
 **ghyp vignette.** Weibel, M., Breymann, H.-E., & Lüthi, D. (2024).
